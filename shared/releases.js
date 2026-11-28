@@ -327,6 +327,16 @@ const arcadeReleases = {
       ],
     },
     {
+      app: "eroadtrip", version: "0.7.0", date: "2026-11-28", type: "feature", title: "Einfacher planen und losfahren",
+      author: "Michi", model: "Sol 6.2",
+      highlights: [
+        "Neue Routen öffnen mit vorgeschlagenen Ladestopps. Deine Änderungen bleiben gespeichert, und du kannst die Stopps auf einmal leeren.",
+        "Die Prognose zeigt den Punkteabzug für den Restakku und sagt dir, vor welchem Halt wie viel Energie fehlt.",
+        "Die Karte bleibt beim Scrollen sichtbar. Auf dem Telefon stehen Akku, nächster Wegweiser und Pause in einer Zeile.",
+        "Das Spielmenü bündelt Bestenliste und Einstellungen. Vor dem Losfahren siehst du, wie viel Geld nach dem Autokauf bleibt.",
+      ],
+    },
+    {
       app: "eroadtrip", version: "0.6.0", date: "2026-11-25", type: "feature", title: "Winterfahrt an den Gardasee",
       author: "Michi", model: "Sol 6.2",
       highlights: [

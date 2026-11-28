@@ -16,21 +16,19 @@
   <link rel="apple-touch-icon" sizes="180x180" href="../../apple-touch-icon.png" />
   <script>(function(){try{document.documentElement.setAttribute('data-theme',localStorage.getItem('arcade_theme')==='dark'?'dark':'light');}catch(e){}})();</script>
   <link rel="stylesheet" href="../../shared/arcade.css" />
-  <link rel="stylesheet" href="./styles.css?v=0.6.0" />
+  <link rel="stylesheet" href="./styles.css?v=0.7.0" />
+  <link rel="stylesheet" href="./controls.css?v=0.7.0" />
 </head>
 <body>
-  <header class="arcade-topbar">
+  <header class="arcade-topbar er-topbar">
     <div class="topbar-left">
-      <a href="../../index.html" class="back-hub-btn">← Dashboard</a>
-      <div class="topbar-title"><span class="er-title-prefix">⚡🚗 </span>e-Roadtrip<span class="er-title-subtitle">: Pixel Europe</span></div>
-      <button type="button" class="er-version-label" id="er-version-label" aria-haspopup="dialog" hidden></button>
+      <a href="../../index.html" class="back-hub-btn" aria-label="Zurück zum Dashboard">← <span>Zurück</span></a>
+      <div class="topbar-title">e-Roadtrip<span class="er-title-subtitle">: Pixel Europe</span></div>
     </div>
-    <div class="topbar-right">
-      <button type="button" id="btn-er-leaderboard" class="hub-action-btn secondary-btn" title="Bestenliste" aria-label="Bestenliste" aria-haspopup="dialog">🏆<span class="er-leaderboard-label"> Bestenliste</span></button>
-      <button type="button" id="btn-toggle-touch" class="hub-action-btn" title="Bildschirm-Touch-Steuerung ein/aus">🎮 Touch</button>
-      <button type="button" id="btn-reset-campaign" class="hub-action-btn" title="Kampagne zurücksetzen">🔄 Neu</button>
-      <button type="button" class="hub-action-btn" id="btn-arcade-theme" data-with-label="1" title="Hell-/Dunkel-Modus wechseln">☀️ Hell</button>
-      <button type="button" id="btn-mute" class="icon-btn" onclick="ArcadeAudio.toggleMute(this)" title="Ton AN/AUS">🔊</button>
+    <div class="er-topbar-actions">
+      <button type="button" class="er-topbar-pause" data-er-pause disabled>Pause</button>
+      <button type="button" id="btn-arcade-theme" aria-label="Hell- oder Dunkelmodus wechseln">☀️</button>
+      <button type="button" id="btn-er-menu" aria-label="Spielmenü öffnen" aria-haspopup="dialog" aria-controls="er-game-menu">☰</button>
     </div>
   </header>
 
@@ -45,6 +43,12 @@
           <button type="button" id="map-btn-fit" class="map-fab" title="Route zentrieren">🎯</button>
           <button type="button" id="map-btn-europe" class="map-fab" title="Ganz Europa">🌍</button>
         </div>
+        <div class="er-compact-drive">
+          <strong id="er-compact-soc"></strong>
+          <span id="er-compact-guide"></span>
+          <span id="er-compact-distance"></span>
+          <button type="button" class="er-compact-pause" data-er-pause aria-label="Pause" disabled>⏸</button>
+        </div>
         <div id="er-driving-hud" class="er-driving-hud hidden"></div>
         <div id="er-touch-controls" class="er-touch-controls hidden"></div>
       </section>
@@ -53,25 +57,52 @@
     </div>
   </main>
 
+  <dialog class="er-control-dialog" id="er-game-menu" aria-labelledby="er-menu-title">
+    <div class="er-menu-head">
+      <h2 id="er-menu-title">Spielmenü</h2>
+      <button type="button" id="btn-close-er-menu" aria-label="Spielmenü schließen" autofocus>✕</button>
+    </div>
+    <div class="er-menu-grid">
+      <button type="button" id="btn-er-leaderboard" aria-haspopup="dialog">Bestenliste</button>
+      <button type="button" id="btn-er-player" aria-haspopup="dialog">Name</button>
+      <button type="button" id="btn-er-feedback" aria-haspopup="dialog">Wünsche</button>
+      <button type="button" id="btn-toggle-touch" aria-pressed="false">Touch-Steuerung</button>
+      <button type="button" id="btn-mute" aria-label="Spielton umschalten" title="Spielton umschalten">🔊</button>
+      <button type="button" id="er-version-label" aria-haspopup="dialog" hidden></button>
+      <button type="button" id="btn-reset-campaign" aria-haspopup="dialog">Neu</button>
+    </div>
+  </dialog>
+  <dialog class="er-control-dialog" id="er-reset-dialog" aria-labelledby="er-reset-title" aria-describedby="er-reset-description">
+    <h2 id="er-reset-title">Kampagne löschen?</h2>
+    <p id="er-reset-description">Fortschritt, Auto und gespeicherte Ladestopps werden zurückgesetzt.</p>
+    <div class="er-menu-grid">
+      <button type="button" id="btn-cancel-reset" autofocus>Abbrechen</button>
+      <button type="button" id="btn-confirm-reset">Kampagne löschen</button>
+    </div>
+  </dialog>
+
   <div id="er-modal-overlay" class="er-modal-overlay hidden" role="dialog" aria-modal="true"></div>
   <div id="er-results-overlay" class="er-results-overlay hidden" role="dialog" aria-modal="true"></div>
 
   <script src="../../shared/arcade.js?v=0.4.1"></script>
   <script src="../../shared/burger-menu.js"></script>
-  <script src="../../shared/releases.js?v=0.6.0&amp;rev=6"></script>
-  <script src="../../shared/update-banner.js?v=0.6.0"></script>
+  <script src="../../shared/releases.js?v=0.7.0"></script>
+  <script src="../../shared/update-banner.js?v=0.7.0"></script>
   <script>
     (function () {
       const release = window.ArcadeUpdates?.latest('eroadtrip');
       if (!release) return;
       const button = document.getElementById('er-version-label');
-      button.textContent = 'v' + release.version;
-      button.setAttribute('aria-label', 'e-Roadtrip ' + button.textContent + ' – Changelog öffnen');
-      button.addEventListener('click', () => ArcadeUpdates.openChangelog('eroadtrip', button));
+      button.textContent = 'Changelog · v' + release.version;
+      button.setAttribute('aria-label', 'Changelog zu e-Roadtrip v' + release.version + ' öffnen');
+      button.addEventListener('click', () => {
+        document.getElementById('er-game-menu').close();
+        ArcadeUpdates.openChangelog('eroadtrip', document.getElementById('btn-er-menu'));
+      });
       button.hidden = false;
     })();
   </script>
   <script src="./dist/phaser.min.js"></script>
-  <script src="./dist/e-roadtrip.js?v=0.6.0&amp;rev=16"></script>
+  <script src="./dist/e-roadtrip.js?v=0.7.0"></script>
 </body>
 </html>

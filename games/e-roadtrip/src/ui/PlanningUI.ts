@@ -29,12 +29,15 @@ import { formatClock, formatConsumption } from './DrivingStatus';
 import { getBestPriceForStation } from '../sim/EnergyModel';
 import { isProviderSubscribed } from '../phaser/MapLayout';
 import { SoundFX } from '../phaser/SoundFX';
+import { suggestedLegs } from './PlanningStops';
+import { displaySoc, forecastRating, htmlText, NETWORK_LABELS, shortfallText, tripStartDisplay, wholeEuros } from './TripDisplay';
 
 /** Map filter "Alle Ladestationen" starts off so the planning map stays uncluttered. */
 export const DEFAULT_SHOW_ALL_CHARGERS = false;
 
 export interface PlanningCallbacks {
   onPlanChanged: () => void;
+  onStopsChanged: (legIndex?: number) => void;
   onSelectRoute: (routeId: string) => void;
   onSelectReturnRoute: (routeId: string) => void;
   onSelectLeg: (legIndex: number) => void;
@@ -43,27 +46,7 @@ export interface PlanningCallbacks {
   onResetProviderFilter: () => void;
   onStartTrip: () => void;
   onSelectLevel: (levelId: string) => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onZoomRoute: () => void;
-  onZoomEurope: () => void;
 }
-
-const NET_LABEL: Record<string, string> = {
-  tesla: 'Tesla SuC',
-  enbw: 'EnBW',
-  ewego: 'EWE Go',
-  electra: 'Electra+',
-  ionity: 'IONITY',
-  ac_village: 'AC Dorf',
-  fastned: 'Fastned',
-  totalenergies: 'TotalEnergies',
-  ac_dorfladen: 'AC-Dorfladen',
-  atlante: 'Atlante',
-  vianeo: 'ENGIE Vianeo',
-  a22: 'Autobrennero',
-  neogy: 'Neogy'
-};
 
 const NET_HEX: Record<ChargerNetwork, string> = {
   tesla: '#ef4444',
@@ -143,7 +126,7 @@ function summarizeRouteStats(opt: RouteOption): {
     edgeIds.add(l.edgeId);
   });
   const stations = CHARGERS.filter(c => edgeIds.has(c.edgeId));
-  const nets = Array.from(new Set(stations.map(s => NET_LABEL[s.network] || s.network)));
+  const nets = Array.from(new Set(stations.map(s => NETWORK_LABELS[s.network])));
   return {
     distKm: Math.round(distKm),
     elevGainM: Math.round(elevGainM),
@@ -176,7 +159,9 @@ export class PlanningUI {
     const selectedVehicle = getVehicleById(plan.vehicleId);
     const activeRoute = getActiveRouteOption(level, plan);
     const hasAlpinePass = activeRoute.legs.some(leg => alpineLeg(level.id, getEdgeById(leg.edgeId), leg)?.pass);
-    const budgetLeft = save.cashEur - (save.ownedVehicleId === selectedVehicle.id ? 0 : selectedVehicle.priceEur);
+    const start = tripStartDisplay(selectedVehicle, save, forecast.valid);
+    const proposedLegs = suggestedLegs(level, plan, save);
+    const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
     const clampedLegIdx = Math.max(0, Math.min(forecast.legForecasts.length - 1, selectedLegIndex));
 
     if (this.filterBarEl && providerFilter) {
@@ -197,26 +182,23 @@ export class PlanningUI {
               return `<option value="${l.id}" ${l.id === level.id ? 'selected' : ''}>${l.title}${lockTag}</option>`;
             }).join('')}
           </select>
-          <div class="er-budget-pill" title="Verfügbares Kapital nach Fahrzeugwahl">
-            💶 Budget: <strong>${save.cashEur.toLocaleString('de-DE')} €</strong>
+          <div class="er-budget-pill" title="Aktuell verfügbares Geld">
+            💶 Budget: <strong>${wholeEuros(save.cashEur)}</strong>
           </div>
         </div>
         <p class="plan-briefing">${level.briefingText}</p>
         ${level.playable && level.requiresWinterTires ? `<p class="plan-briefing">Winterreifen sind Pflicht und bereits montiert. Die Prognose rechnet mit Vorkonditionierung und einer typischen Wartezeit an den betroffenen Ladestationen.${hasAlpinePass ? ' Für den Pass sind Schneeketten und normale Rekuperation eingeplant.' : ''}</p>` : ''}
-        <p class="plan-briefing">Plane so, dass du mit wenig Restakku sicher ankommst. Ab 5 % Restakku gibt es im Ziel Punktabzug.</p>
+        <p class="plan-briefing">Plane zuerst genug Reichweite bis zu jedem Halt ein. Mehr Restakku am Ziel kann Punkte kosten. Die Prognose zeigt den Abzug für deinen Plan.</p>
         <div class="plan-rules-chips">
           ${level.specialRulesSummary.map(r => `<span class="rule-chip">${r}</span>`).join('')}
         </div>
-        <div class="map-zoom-bar">
-          <button type="button" class="er-mini-btn" id="btn-zoom-in" title="Hineinzoomen">➕ Zoom+</button>
-          <button type="button" class="er-mini-btn" id="btn-zoom-out" title="Herauszoomen">➖ Zoom-</button>
-          <button type="button" class="er-mini-btn" id="btn-zoom-route">🎯 Route</button>
-          <button type="button" class="er-mini-btn" id="btn-zoom-europe">🌍 Europa</button>
-          <span class="map-hint">Hover/Tipp öffnet einen Kasten · Anbieterfilter pinnt Kacheln der Etappe · Ring: 25–0 % in Grün, Gelb, Orange, Rot</span>
-        </div>
       </div>
 
-      ${this.renderForecastBanner(level, forecast, budgetLeft)}
+      ${this.renderForecastBanner(level, forecast, selectedVehicle, start)}
+      <div class="plan-stops-row">
+        <span>${hasSuggestions ? 'Vorschlag · ' : ''}${plan.plannedStops.length === 1 ? '1 geplanter Ladestopp' : `${plan.plannedStops.length} geplante Ladestopps`}</span>
+        ${plan.plannedStops.length ? '<button type="button" id="btn-clear-stops" class="plan-text-btn">Stopps leeren</button>' : ''}
+      </div>
       ${this.renderRouteComparisonBar(level, plan)}
 
       <div class="stage-quick-bar" aria-label="Aktive Etappe wählen">
@@ -234,24 +216,23 @@ export class PlanningUI {
         <span class="sqb-active-name">${forecast.legForecasts[clampedLegIdx]?.label || ''}</span>
       </div>
 
-      <div class="plan-tabs" role="tablist">
-        <button type="button" class="plan-tab ${this.activeTab === 'car' ? 'active' : ''}" data-ptab="car">🚗 1. Fahrzeug</button>
-        <button type="button" class="plan-tab ${this.activeTab === 'subs' ? 'active' : ''}" data-ptab="subs">💳 2. Lade-Abos</button>
-        <button type="button" class="plan-tab ${this.activeTab === 'route' ? 'active' : ''}" data-ptab="route">🗺️ 3. Etappen &amp; Lader</button>
+      <div class="plan-tabs" role="tablist" aria-label="Planungsbereiche">
+        ${(['car', 'subs', 'route'] as const).map((tab, index) =>
+          `<button type="button" id="plan-tab-${tab}" class="plan-tab ${this.activeTab === tab ? 'active' : ''}" data-ptab="${tab}" role="tab" aria-controls="plan-tab-panel" aria-selected="${this.activeTab === tab}" tabindex="${this.activeTab === tab ? 0 : -1}">${['🚗 1. Fahrzeug', '💳 2. Lade-Abos', '🗺️ 3. Etappen &amp; Lader'][index]}</button>`
+        ).join('')}
       </div>
 
-      <div class="plan-tab-body">
+      <div class="plan-tab-body" id="plan-tab-panel" role="tabpanel" aria-labelledby="plan-tab-${this.activeTab}">
         ${this.activeTab === 'car' ? this.renderVehiclesTab(plan, save) : ''}
         ${this.activeTab === 'subs' ? this.renderSubsTab(level, plan, selectedVehicle) : ''}
-        ${this.activeTab === 'route' ? this.renderRouteTab(level, plan, forecast, clampedLegIdx) : ''}
+        ${this.activeTab === 'route' ? this.renderRouteTab(level, plan, forecast, clampedLegIdx, proposedLegs) : ''}
       </div>
 
       <div class="plan-footer-cta">
         ${
           level.playable && level.order <= save.unlockedLevelOrder
-            ? `<button type="button" id="btn-start-trip" class="er-primary-btn ${forecast.valid ? '' : 'warn'}" ${budgetLeft < 0 ? 'disabled' : ''}>
-                ${budgetLeft < 0 ? '❌ Budget reicht nicht für dieses Fahrzeug' : forecast.valid ? `🚀 Roadtrip starten (${activeRoute.shortLabel})!` : '⚠️ Trotz Reichweiten-Warnung starten'}
-               </button>`
+            ? `${start.purchaseNote ? `<p class="plan-briefing">${start.purchaseNote}</p>` : ''}
+               <button type="button" id="btn-start-trip" class="er-primary-btn ${forecast.valid ? '' : 'warn'}" ${start.affordable ? '' : 'disabled'}>${start.label}</button>`
             : level.playable
               ? `<div class="er-locked-notice">Level ${level.order} wird freigeschaltet, sobald Level ${level.order - 1} abgeschlossen ist. Die Routen kannst du schon ansehen.</div>`
               : `<div class="er-locked-notice">Dieses kuratierte Szenario ist bereits datengetrieben inkl. 3 Routen-Alternativen vorbereitet. Level 1 ist sofort komplett spielbar!</div>`
@@ -281,9 +262,9 @@ export class PlanningUI {
             const on = filter[net] !== false;
             const sub = isProviderSubscribed(net, plan.subscriptionIds, car.isTesla);
             return `
-              <button type="button" class="mfb-chip ${on ? 'on' : 'off'} ${sub ? 'sub' : 'nosub'}" data-filter-net="${net}" title="${NET_LABEL[net]}${sub ? ' (Abo aktiv)' : ' (kein Abo)'}">
+              <button type="button" class="mfb-chip ${on ? 'on' : 'off'} ${sub ? 'sub' : 'nosub'}" data-filter-net="${net}" aria-pressed="${on}" title="${NETWORK_LABELS[net]}${sub ? ' (Abo aktiv)' : ' (kein Abo)'}">
                 <span class="mfb-dot" style="background:${on ? NET_HEX[net] : '#475569'}"></span>
-                <span>${NET_LABEL[net]}</span>
+                <span>${NETWORK_LABELS[net]}</span>
               </button>
             `;
           })
@@ -312,11 +293,18 @@ export class PlanningUI {
     });
   }
 
-  private renderForecastBanner(level: LevelConfig, f: PlanForecast, budgetLeft: number): string {
+  private renderForecastBanner(
+    level: LevelConfig, f: PlanForecast, vehicle: VehicleSpec, start: ReturnType<typeof tripStartDisplay>
+  ): string {
     const hrs = Math.floor(f.totalMinutes / 60);
     const mins = f.totalMinutes % 60;
     const nextCrit = f.firstStopArrivalSocPct <= 5 ? 'danger' : f.firstStopArrivalSocPct < 15 ? 'warn' : 'ok';
-    const finalCrit = f.finalArrivalSocPct <= 5 ? 'danger' : f.finalArrivalSocPct < 15 ? 'warn' : 'ok';
+    const rating = forecastRating(f);
+    const firstStopName = htmlText(f.firstStopName);
+    const summary = f.shortfall ? shortfallText(f.shortfall, vehicle.batteryKwh)
+      : rating.stable ? `Planung stabil · Min. SoC ${displaySoc(f.minSocEncountered)} · Schnitt ${formatConsumption(f.avgConsumptionKwh100)}`
+      : f.warnings.length ? 'Reichweite reicht laut Prognose · Hinweise beachten.'
+      : 'Reichweite reicht laut Prognose · hoher Restakku-Abzug.';
 
     return `
       <div class="forecast-strip">
@@ -334,20 +322,24 @@ export class PlanningUI {
           ${f.withoutMesseCharge ? '<span>Bei freiem Messe-Ladepunkt</span>' : ''}
         </div>
         <div class="fc-metric ${nextCrit}" title="Prognostizierter Akkustand bei Ankunft am nächsten geplanten Ziel">
-          <span>Ankunft: ${f.firstStopName.slice(0, 14)}</span>
-          <strong>${f.firstStopArrivalSocPct}% SoC</strong>
+          <span class="station-name" title="${firstStopName}">Ankunft: ${firstStopName}</span>
+          <strong>${displaySoc(f.firstStopArrivalSocPct)} SoC</strong>
         </div>
-        <div class="fc-metric ${finalCrit}" title="Prognostizierter Akkustand am finalen Ziel">
-          <span>Ziel-SoC / Budget</span>
-          <strong>${f.finalArrivalSocPct}% · ${Math.round(budgetLeft / 1000)}k€</strong>
-          ${f.withoutMesseCharge ? `<span>Ohne Messe-AC: ${f.withoutMesseCharge.reachable ? `${f.withoutMesseCharge.finalSocPct}% am Ziel` : 'Reichweite reicht nicht'}</span>` : ''}
+        <div class="fc-metric">
+          <span>Restakku-Wertung</span>
+          <strong>${rating.target}</strong>
+          <span>${rating.detail}</span>
+          ${f.withoutMesseCharge ? `<span>Ohne Messe-AC: ${f.withoutMesseCharge.reachable ? `${displaySoc(f.withoutMesseCharge.finalSocPct)} am Ziel` : 'Reichweite reicht nicht'}</span>` : ''}
+        </div>
+        <div class="fc-metric">
+          <span>${start.buying ? 'Rest nach Autokauf' : 'Budget mit eigenem Auto'}</span>
+          <strong>${start.affordable ? wholeEuros(start.balance) : 'Budget reicht nicht'}</strong>
         </div>
       </div>
-      ${
-        f.warnings.length > 0
-          ? `<div class="forecast-warnings">${f.warnings.map(w => `<div>⚠️ ${w}</div>`).join('')}</div>`
-          : `<div class="forecast-ok">✅ Planung stabil · Min. SoC ${f.minSocEncountered}% · Schnitt ${formatConsumption(f.avgConsumptionKwh100)}</div>`
-      }
+      <div class="${rating.stable ? 'forecast-ok' : 'forecast-warnings'}">
+        <div>${rating.stable ? '✓' : '⚠️'} ${htmlText(summary)}</div>
+        ${f.warnings.map(warning => `<div>${htmlText(warning)}</div>`).join('')}
+      </div>
     `;
   }
 
@@ -493,7 +485,8 @@ export class PlanningUI {
     level: LevelConfig,
     plan: TripPlan,
     forecast: PlanForecast,
-    selectedLegIndex: number
+    selectedLegIndex: number,
+    proposedLegs: ReadonlySet<number>
   ): string {
     const vehicle = getVehicleById(plan.vehicleId);
     const activeRoute = getActiveRouteOption(level, plan);
@@ -561,7 +554,7 @@ export class PlanningUI {
             const overnightNote = spec?.overnightAtEnd
               ? `<div class="leg-overnight">🏨 Abends Übernachtung. Hotel mit AC, Spa und Frühstücksbuffet: ${HOTEL_AC.lodgingEur}&nbsp;€.
                 ${hotelAc?.legIndex === lf.legIndex
-                  ? `Akku ${Math.round(hotelAc.arriveSoc)} → ${Math.round(hotelAc.departSoc)}&nbsp;% (${hotelAc.minutes} Min. Ladezeit). ${hotelAc.reachable ? `Am Reiseziel: ${Math.round(hotelAc.finalSocPct)}&nbsp;%.` : 'Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
+                  ? `Akku ${displaySoc(hotelAc.arriveSoc)} → ${displaySoc(hotelAc.departSoc)} (${hotelAc.minutes} Min. Ladezeit). ${hotelAc.reachable ? `Am Reiseziel: ${displaySoc(hotelAc.finalSocPct)}.` : 'Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
                   : 'Das Hotel ist mit dem aktuellen Ladeplan nicht erreichbar.'}
                 Die Hauptprognose rechnet mit der Hotelnacht und der Akkuladung bei Ankunft, wie im Budgethotel ohne AC. Schlafen im Auto kostet 2&nbsp;% Akku und birgt ein Einbruchrisiko von 10&nbsp;%.</div>`
               : '';
@@ -575,7 +568,7 @@ export class PlanningUI {
                   <span class="leg-meta">${lf.highwayName} · ${lf.distanceKm} km · ⛰️ +${lf.elevationGainM}/-${lf.elevationLossM}m · 🚦 Stau ${trafficPct}% · ${lf.weather}${edgeForLeg?.tollEur ? ` · Maut ${edgeForLeg.tollEur.toFixed(2)} €` : ''}</span>
                 </div>
                 <div class="leg-soc ${lf.endSocPct < 10 ? 'danger' : ''}">
-                  ${lf.startSocPct}% → <strong>${lf.endSocPct}%</strong>
+                  ${displaySoc(lf.startSocPct)} → <strong>${displaySoc(lf.endSocPct)}</strong>
                 </div>
               </div>
               <div class="leg-controls">
@@ -593,9 +586,9 @@ export class PlanningUI {
                           ss => `
                           <div class="planned-stop-pill">
                             <div class="psp-info">
-                              <span>⚡ <b>${ss.station.name}</b> · Ankunft <strong class="${ss.arriveSoc <= 8 ? 'text-danger' : ''}">${ss.arriveSoc}%</strong>${ss.blockedDepartSoc === undefined
-                                ? ` → Abfahrt <strong>${ss.departSoc}%</strong> (~${ss.minutes} Min · ${ss.costEur.toFixed(2)} €)`
-                                : ` · Abfahrt bei freiem Platz (50&nbsp;%): <strong>${ss.departSoc}%</strong> (${ss.minutes} Min · ${ss.costEur.toFixed(2)} €) · bei Belegung: <strong>${ss.blockedDepartSoc}%</strong>`}</span>
+                              <span>⚡ <b class="station-name" title="${htmlText(ss.station.name)}">${htmlText(ss.station.name)}</b>${proposedLegs.has(lf.legIndex) ? ' · Vorschlag' : ''} · Ankunft <strong class="${ss.arriveSoc <= 8 ? 'text-danger' : ''}">${displaySoc(ss.arriveSoc)}</strong>${ss.blockedDepartSoc === undefined
+                                ? ` → Abfahrt <strong>${displaySoc(ss.departSoc)}</strong> (~${ss.minutes} Min · ${ss.costEur.toFixed(2)} €)`
+                                : ` · Abfahrt bei freiem Platz (50&nbsp;%): <strong>${displaySoc(ss.departSoc)}</strong> (${ss.minutes} Min · ${ss.costEur.toFixed(2)} €) · bei Belegung: <strong>${displaySoc(ss.blockedDepartSoc)}</strong>`}</span>
                               <label class="psp-soc-ctl">
                                 Ladeziel <strong data-soc-readout="${ss.station.id}-${lf.legIndex}">${Math.min(100, Math.max(Math.ceil(ss.arriveSoc), ss.targetSocPct))}%</strong>
                                 <input type="range" class="stop-target-slider" data-chg-id="${ss.station.id}" data-leg-idx="${lf.legIndex}" min="${Math.min(99, Math.max(1, Math.ceil(ss.arriveSoc)))}" max="100" step="1" value="${Math.min(100, Math.max(Math.ceil(ss.arriveSoc), ss.targetSocPct))}" />
@@ -630,7 +623,7 @@ export class PlanningUI {
               return `
               <div class="chg-card ${plannedHere ? 'selected' : ''} ${subscribed ? 'with-sub' : 'roaming'}">
                 <div class="chg-top">
-                  <strong>[${NET_LABEL[st.network] || st.network}] ${st.name}</strong>
+                  <strong class="station-name" title="${htmlText(st.name)}">[${NETWORK_LABELS[st.network]}] ${htmlText(st.name)}</strong>
                   <span class="chg-kw">${st.maxKw} kW · ${st.stalls} Stalls</span>
                 </div>
                 <div class="chg-meta">
@@ -680,21 +673,10 @@ export class PlanningUI {
       this.cb.onSelectLevel((e.target as HTMLSelectElement).value);
     });
 
-    this.root.querySelector('#btn-zoom-in')?.addEventListener('click', () => {
+    this.root.querySelector('#btn-clear-stops')?.addEventListener('click', () => {
       SoundFX.click();
-      this.cb.onZoomIn();
-    });
-    this.root.querySelector('#btn-zoom-out')?.addEventListener('click', () => {
-      SoundFX.click();
-      this.cb.onZoomOut();
-    });
-    this.root.querySelector('#btn-zoom-route')?.addEventListener('click', () => {
-      SoundFX.click();
-      this.cb.onZoomRoute();
-    });
-    this.root.querySelector('#btn-zoom-europe')?.addEventListener('click', () => {
-      SoundFX.click();
-      this.cb.onZoomEurope();
+      plan.plannedStops = [];
+      this.cb.onStopsChanged();
     });
 
     this.root.querySelectorAll('.route-opt-card').forEach(card => {
@@ -733,11 +715,22 @@ export class PlanningUI {
       });
     });
 
-    this.root.querySelectorAll('.plan-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
+    const tabs = ['car', 'subs', 'route'] as const;
+    this.root.querySelectorAll<HTMLElement>('.plan-tab').forEach((btn, index) => {
+      const activate = (tab: typeof tabs[number]) => {
         SoundFX.click();
-        this.activeTab = (btn as HTMLElement).dataset.ptab as 'car' | 'subs' | 'route';
+        this.activeTab = tab;
         this.render(level, plan, save, forecast, selectedLegIndex, providerFilter, showChargerStations);
+        this.root.querySelector<HTMLElement>(`#plan-tab-${tab}`)?.focus({ preventScroll: true });
+      };
+      btn.addEventListener('click', () => activate(tabs[index]));
+      btn.addEventListener('keydown', event => {
+        const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+          : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+          : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        activate(tabs[next]);
       });
     });
 
@@ -808,7 +801,7 @@ export class PlanningUI {
       };
       slider.addEventListener('input', applyTarget);
       slider.addEventListener('change', () => {
-        if (applyTarget()) this.cb.onPlanChanged();
+        if (applyTarget()) this.cb.onStopsChanged(Number((slider as HTMLElement).dataset.legIdx));
       });
     });
 
@@ -820,7 +813,7 @@ export class PlanningUI {
         plan.plannedStops = plan.plannedStops.filter(
           s => !(s.chargerId === chgId && s.legIndex === legIdx)
         );
-        this.cb.onPlanChanged();
+        this.cb.onStopsChanged(legIdx);
       });
     });
 
@@ -835,8 +828,8 @@ export class PlanningUI {
         );
         if (!exists) {
           plan.plannedStops.push({ chargerId: chgId, legIndex: targetLeg, targetSocPct: 80 });
+          this.cb.onStopsChanged(targetLeg);
         }
-        this.cb.onPlanChanged();
       });
     });
 

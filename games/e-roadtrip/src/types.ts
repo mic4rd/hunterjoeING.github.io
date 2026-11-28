@@ -299,8 +299,10 @@ export interface RouteOption {
   chargingDensity: ChargingDensityKind;
   colorHex: number;
   legs: LevelRouteLegSpec[];
-  /** Charging stops for an internal reference plan. */
+  /** Charging stops for internal benchmarks and the default player suggestion. */
   defaultPlannedStops?: PlannedStop[];
+  /** An alternative player suggestion when the benchmark stops are too sparse. */
+  suggestedPlannedStops?: PlannedStop[];
 }
 
 export interface LevelConfig {
@@ -372,6 +374,12 @@ export interface LiveSocPrediction {
   isCriticalNext: boolean;
   isCriticalFinal: boolean;
   consumptionKwh100: number;
+  shortfall?: SocShortfall;
+}
+
+export interface SocShortfall {
+  targetName: string;
+  missingSocPct: number;
 }
 
 export interface IncidentLogEntry {
@@ -476,6 +484,8 @@ export interface CampaignSave {
   ownedVehicleId: string | null;
   unlockedLevelOrder: number;
   completedLevels: Record<string, { bestScore: number; bestMinutes: number }>;
+  /** Custom stops by level, direction and corridor. An empty list is a deliberate choice. */
+  planningStops?: Record<string, PlannedStop[]>;
 }
 
 export type BreakActivityKind = 'eat' | 'toilet' | 'dog' | 'children' | 'shopping';

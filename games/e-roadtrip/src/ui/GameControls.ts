@@ -1,0 +1,101 @@
+import { SoundFX } from '../phaser/SoundFX';
+
+declare global {
+  interface Window {
+    ArcadeFeedback?: { openModal: (target: string) => void };
+  }
+}
+
+type MapAction = 'in' | 'out' | 'fit' | 'europe';
+
+interface GameControlCallbacks {
+  setPaused: (value: boolean) => boolean;
+  reset: () => void;
+  boardId: () => string;
+  touchEnabled: () => boolean;
+  toggleTouch: () => boolean;
+  map: (action: MapAction) => void;
+}
+
+export class GameControls {
+  private readonly menu = document.querySelector<HTMLDialogElement>('#er-game-menu')!;
+  private readonly reset = document.querySelector<HTMLDialogElement>('#er-reset-dialog')!;
+  private readonly pauseButtons = document.querySelectorAll<HTMLButtonElement>('[data-er-pause]');
+  private driving = false;
+  private paused = false;
+
+  constructor(private readonly actions: GameControlCallbacks) {
+    const bind = (id: string, click: () => void) => document.getElementById(id)?.addEventListener('click', () => {
+      SoundFX.click();
+      click();
+    });
+    bind('btn-er-menu', () => this.openMenu());
+    bind('btn-close-er-menu', () => this.menu.close());
+    bind('btn-reset-campaign', () => this.fromMenu(() => this.reset.showModal()));
+    bind('btn-cancel-reset', () => this.reset.close());
+    bind('btn-confirm-reset', () => { this.reset.close(); this.actions.reset(); });
+    bind('btn-er-leaderboard', () => this.fromMenu(() => window.ArcadeScores?.openLeaderboardModal?.(actions.boardId())));
+    bind('btn-er-player', () => this.fromMenu(() => window.ArcadeScores?.openPlayerNameModal?.()));
+    bind('btn-er-feedback', () => this.fromMenu(() => window.ArcadeFeedback?.openModal('eroadtrip')));
+    document.getElementById('btn-mute')?.addEventListener('click', event => {
+      window.ArcadeAudio?.toggleMute?.(event.currentTarget as HTMLElement);
+    });
+
+    const touch = document.getElementById('btn-toggle-touch');
+    const setTouchLabel = (on: boolean) => {
+      if (!touch) return;
+      touch.textContent = on ? 'Touch-Steuerung an' : 'Touch-Steuerung aus';
+      touch.setAttribute('aria-pressed', String(on));
+    };
+    setTouchLabel(actions.touchEnabled());
+    bind('btn-toggle-touch', () => setTouchLabel(actions.toggleTouch()));
+
+    for (const action of ['in', 'out', 'fit', 'europe'] as const) {
+      const suffix = action === 'in' || action === 'out' ? `zoom-${action}` : action;
+      bind(`map-btn-${suffix}`, () => actions.map(action));
+    }
+    this.pauseButtons.forEach(button => button.addEventListener('click', () => this.togglePause()));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || this.menu.open || this.reset.open) return;
+      if (this.togglePause()) event.preventDefault();
+    });
+  }
+
+  private fromMenu(action: () => void): void {
+    this.menu.close();
+    action();
+  }
+
+  public openMenu(): void {
+    if (!this.paused) this.togglePause(false);
+    this.menu.showModal();
+  }
+
+  public setDriving(driving: boolean): void {
+    this.driving = driving;
+    this.paused = false;
+    this.updatePauseButtons();
+  }
+
+  private togglePause(playSound = true): boolean {
+    if (!this.driving || document.querySelector([
+      '#er-modal-overlay:not(.hidden)', '#er-results-overlay:not(.hidden)',
+      '#arcade-modal-root', '#arcade-auth-modal-root', 'dialog[open]'
+    ].join(', '))) return false;
+    if (!this.actions.setPaused(!this.paused)) return false;
+    this.paused = !this.paused;
+    this.updatePauseButtons();
+    if (playSound) SoundFX.click();
+    return true;
+  }
+
+  private updatePauseButtons(): void {
+    const label = this.paused ? 'Fortsetzen' : 'Pause';
+    this.pauseButtons.forEach(button => {
+      button.disabled = !this.driving;
+      button.textContent = button.classList.contains('er-compact-pause') ? (this.paused ? '▶' : '⏸') : label;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+    });
+  }
+}

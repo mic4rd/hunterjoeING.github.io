@@ -2,6 +2,7 @@ declare global {
   interface Window {
     ArcadeAudio?: {
       isMuted: () => boolean;
+      toggleMute: (button: HTMLElement) => void;
       click: () => void;
       pop: () => void;
       win: () => void;

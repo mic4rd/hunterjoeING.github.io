@@ -1,3 +1,4 @@
+import { displaySoc, htmlText } from './TripDisplay';
 import { LevelConfig, RunState } from '../types';
 import { getChargerById } from '../data/europeMap';
 import { getVehicleById } from '../data/vehicles';
@@ -36,6 +37,7 @@ export function renderVehicleTouchscreenHtml(
   const p0 = toPct(kmAtSocFloor(0));
   const stopPinPct = toPct(nextDistKm);
 
+  const stopName = htmlText(livePred.nextStopName);
   const arrSoc = livePred.predictedArrivalNextSocPct;
   const arrClass =
     arrSoc >= 15
@@ -62,12 +64,12 @@ export function renderVehicleTouchscreenHtml(
       <div class="vts-topbar">
         <span class="vts-dot"></span>
         <strong>Bordcomputer · ${vehicle.brand} Navi</strong>
-        <span class="vts-soc">${Math.round(currentSocPct)}% SoC</span>
+        <span class="vts-soc">${displaySoc(currentSocPct)} SoC</span>
       </div>
 
       <div class="vts-plan-row">
         <div><span>Route:</span> <b>${activeRoute.shortLabel}</b></div>
-        <div><span>Nächster Halt:</span> <b>${livePred.nextStopName.slice(0, 22)} (${livePred.distanceToNextKm} km)</b></div>
+        <div><span>Nächster Halt:</span> <b class="station-name" title="${stopName}">${stopName} (${livePred.distanceToNextKm} km)</b></div>
       </div>
 
       <div class="vts-track-wrap">
@@ -88,9 +90,9 @@ export function renderVehicleTouchscreenHtml(
       </div>
 
       <div class="vts-arrival-box ${arrClass}">
-        <span>Ankunft ${livePred.nextStopName.slice(0, 18)}:</span>
-        <strong>${arrSoc}% SoC</strong>
-        ${livePred.nextStopKind !== 'destination' ? `<small>🏁 Ziel: ${livePred.predictedFinalSocPct}%</small>` : ''}
+        <span class="station-name" title="${stopName}">Ankunft ${stopName}:</span>
+        <strong>${displaySoc(arrSoc)} SoC</strong>
+        ${livePred.nextStopKind !== 'destination' ? `<small>🏁 Ziel: ${displaySoc(livePred.predictedFinalSocPct)}</small>` : ''}
       </div>
 
       <div class="vts-stops-mini">

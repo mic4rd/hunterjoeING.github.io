@@ -17,7 +17,6 @@ Hinweise älter als 2 Tage gelten als verwaist und dürfen nach kurzer Rückfrag
 
 - 🔒 in Arbeit: games/podracer (Canyon Podracer v0.2.0 · Grafik, Canyon & Strecken/Gameplay) · Michi / Codex CLI · gpt-6.2-astra xhigh · codex/podracer-v0.2.0 · 2026-11-28
 - 🔒 in Arbeit: games/tower (Bastion TD v0.2.0) · Joe / Antigravity · feat/tower-v0.2.0 · 2026-11-28
-- 🔒 in Arbeit: games/e-roadtrip (e-Roadtrip UX-Quick-Wins) · Michi / Codex CLI · gpt-6.2-sol xhigh · codex/eroadtrip-ux-quick · 2026-11-28
 
 ---
 
@@ -50,12 +49,24 @@ Hinweise älter als 2 Tage gelten als verwaist und dürfen nach kurzer Rückfrag
 | 3D-Explainer: Kässbohrer PistenBully 800 W (`games/pistenbully-800w/`) v0.1.0 + Hub-/Nav-/Worker-Integration | Joe / Antigravity · Neon | `main` (via `feat/pistenbully-800w`, `080e08b`, Push auf Upstream `main`, kein PR) | ✅ Abgeschlossen und live (PistenBully 800 W v0.1.0, Arcade v0.6.0) |
 | 3D-Explainer: 2-Etagen-Gondelstation (`games/gondola-station/`) v0.1.0 → v0.2.0 (Galzigbahn-Funitel: Doppelseil & 4 Riesenräder) + Hub-/Nav-/Worker-Integration | Joe / Antigravity · Neon | `main` (via `feat/gondola-funitel-v0.2`, `4e7d03e`, Push auf Upstream `main`, kein PR) | ✅ Abgeschlossen und live (2-Etagen-Funitel v0.2.0, Arcade v0.7.1) |
 | Windkraftanlage 3D v0.2.0 · Küstenwetter, gerahmte Außenansicht, Windrichtung und Spitzenwirbel am höheren Turm, windbewegte Küstenwiese, brechende Wellenkämme und kontrastreicher Nachlauf, Froude-Tour mit Live-Rechnung, Planetengetriebe, aktive Azimutnachführung, hydraulische Parkbremse und Leistungskabel, Messmast und Lift mit Ausstiegsluke, Kontaktschatten, Grafikmenü, Röntgenblick und reparierbare Überdrehzahl | Michi / Codex CLI · gpt-6.2-astra xhigh · Orchestrator | `codex/wind-v0.2.0` · `101c281`, `5eeca82`, `9c285bd`, `8ed4d04`, `2e343b8`, Fork-HEAD `10b9c33` · Runden 5–8 SHA: (folgt) · kein PR | 🟡 Runde 4 im Fork getestet, Runden 5–8 lokal |
+| e-Roadtrip v0.7.0 · UX-Quick-Wins (Runde 1, Review-Punkte 1–7) | Michi / Codex CLI · gpt-6.2-sol xhigh | `codex/eroadtrip-ux-quick` · SHA: (folgt) · kein PR | 🟡 im Fork vorgesehen, Stand lokal |
 
-**Aktuelle Versionen** · `eroadtrip` v0.6.0 · `arcade` v0.7.1 · `wind_turbine` v0.1.3 live, v0.2.0 auf `codex/wind-v0.2.0` · `combustion_engine` v0.5.2 · `big_boy` v0.1.0 · `pistenbully_800w` v0.1.0 · `gondola_station` v0.2.0
+**Aktuelle Versionen** · `eroadtrip` v0.6.0 live, v0.7.0 auf `codex/eroadtrip-ux-quick` · `arcade` v0.7.1 · `wind_turbine` v0.1.3 live, v0.2.0 auf `codex/wind-v0.2.0` · `combustion_engine` v0.5.2 · `big_boy` v0.1.0 · `pistenbully_800w` v0.1.0 · `gondola_station` v0.2.0
 
 ---
 
 ## 2. Session-Log (Neueste Einträge oben)
+
+### 2026-11-28 – Michi / Codex CLI · gpt-6.2-sol xhigh – e-Roadtrip v0.7.0 UX-Quick-Wins, Runde 1
+
+- **Branch und Stand** · `codex/eroadtrip-ux-quick` ab `d0fa0d4` (Lock-Commit). SHA: (folgt). Stand im lokalen Arbeitsbaum, kein Push in den Fork oder Upstream, kein PR. Fork-Pages-Test-URL für diesen Stand folgt beim Orchestrator. Der eigene Lock-Hinweis ist auf dem Arbeitsbranch entfernt.
+- **Planung** · Vorschlagsstopps öffnen die Routen in Level 1–3. Bearbeitete und bewusst geleerte Stopplisten bleiben je Hin- und Rückroute gespeichert. Die drei Level-2-Vorschläge führen den MG4 mit zusätzlichen vorhandenen Ladepunkten ans Ziel. Reims–Nevers kann wegen des AC-Stopps das Zeitziel überschreiten. Die Reichweitenwarnung nennt den ersten nicht erreichbaren Halt und das Defizit in kWh. Grün setzt einen erreichbaren Plan, höchstens 50 Punkte Restakku-Abzug und keine weiteren Prognosehinweise voraus.
+- **Bedienung** · Die Karte bleibt links beim Scrollen des Planers sichtbar und trägt den einzigen Zoom. Die Spielleiste zeigt Zurück, Titel, Pause, Thema und Menü. Das Menü bündelt Bestenliste, Name, Wünsche, Touch, Ton, Changelog und „Neu“ mit Bestätigung. Escape schließt Menü und Bestätigung oder steuert die Pause in Stadt und Autobahn. Telefonzeile, 48-px-Fahrpads, volle Stationsnamen, Anbieterlabels und Kaufbetrag geprüft.
+- **Geprüft** · `npm run typecheck`, `npm run build`, `node --check` für Bundle und geänderte JS-/MJS-Dateien, `npm test` (173/173) und `git diff --check`. Die normale Release-Prüfung vergleicht Commits. Mit dem Arbeitsbaum ab Merge-Basis und den Versionsständen von `upstream/main` meldet dieselbe Prüflogik „Versionsprüfung bestanden: eroadtrip“.
+- **Browser** · Lokaler Headless-Chrome mit abgefangenen externen Anfragen. Planung und Aachen bei 1280 × 800 und 390 × 844 in Hell und Dunkel, außerdem drei erreichbare Level-2-Vorschläge, Autobahnpause, AC-Dialog, gespeicherte Leerung nach Reload und „Neu“ mit Abbruch und Bestätigung geprüft. Kontrast des Warn-Startknopfs 7,09:1. Keine Konsolenfehler, kein Score-POST. Die direkten Vorschau-URLs stehen in der Architektur.
+- **GitHub** · `gh issue list` und `gh pr list` geprüft. Upstream meldet das offene Tower-Issue #19 und keine offenen PRs. Im Fork sind Issues deaktiviert und keine PRs offen.
+- **Offen** · Probe auf echtem Mobilgerät. Ladedialog, Schonfrist in der ersten Stadt und Level-3-Regeln entlang der Route folgen in Runde 2.
+- Version/Release-Eintrag geprüft (shared/releases.js, Regel 10). e-Roadtrip v0.7.0, Michi · Sol 6.2, vier Spieler-Stichpunkte.
 
 ### 2026-11-28 – Michi / Codex CLI · gpt-6.2-astra xhigh – Windkraftanlage 3D v0.2.0
 
@@ -95,14 +106,5 @@ Hinweise älter als 2 Tage gelten als verwaist und dürfen nach kurzer Rückfrag
 - **GitHub** · Issue-/PR-Check (`gh issue list`, `gh pr list`): 0 offene Issues und 0 offene PRs in Upstream.
 - **Offen** · Sicht- und Performance-Probe auf echtem Mobilgerät sowie ggf. Feinschliff nach erstem Live-Feedback.
 - Version/Release-Eintrag geprüft (`shared/releases.js`, Regel 10, `pistenbully_800w` `v0.1.0` & `arcade` `v0.6.0`, Autor `Joe · Neon`, spoilerfrei).
-
-### 2026-11-27 – Joe / Antigravity · Neon – Union Pacific Big Boy 4014 3D v0.1.0 (Arcade v0.5.0)
-
-- **Branch / PR** · `feat/big-boy-3d` ab `main` (`ad63144`, Lock-Commit), Code-Commit `913f4a3` (+ Doku-/Merge-Commit), direkt in `main` gemergt und auf Upstream `hunterjoeING/hunterjoeING.github.io` gepusht (nach ausdrücklicher Freigabe von Joe, kein PR). Live: https://hunterjoeing.github.io/games/big-boy/
-- **Erledigt** · Komplett prozedurale Three.js-0.170.0-3D-Simulation der **Union Pacific Big Boy 4014** (`4-8-8-4`, `(2'D)D2' h4`, „Simple Articulated“) unter `games/big-boy/` (`specs.js`, `bb-kinematics.js`, `bb-physics.js`, `bb-textures.js`, `bb-model-chassis.js`, `bb-model-boiler.js`, `bb-particles.js`, `bb-pv-chart.js`, `bb-audio.js`, `bb-data.js`, `bb-main.js`, `index.html`, `styles.css`, `Architecture.md`, `tests/big-boy.test.mjs`). Prozedurale Offscreen-Canvas-PBR-Texturen (UP-Tiefschwarz, Graphit-Rauchkammer, gebürsteter Blankstahl, Messing/Kupfer, `4014`-Beschriftung & Kreideschrift „Big Boy“, Holzschwellen, Schotter, Glutbett), 16 Boxpok-Treibräder (68"), 4 identische 603×813-mm-Frischdampfzylinder, exakte Walschaerts-Steuerung an beiden Triebwerken mit 90°-Versatz und unabhängiger Front-/Heck-Phase (asynchroner 8-Schlag-Auspuff), 20°-Kurvenfahrt-Demo (`R = 87,3 m`) inkl. beweglichen Kugel-/Schiebegelenk-Dampfrohren, Kessel- & Zylinderschnitt (Stoker-Förderschnecke, Wasserbad, Heizrohre, Elesco-Überhitzer, Doppel-Blasrohr, Kolbenschieber), Thermodynamik-Overlay, Live-p-V-Indikatordiagramm (inkl. 75-%-/25-%-Referenzkurven), Web-Audio (synchronisierte Doppelschläge + 5-Klang-Pfeife) und geführte 8-Stationen-Tour. Nahtlos integriert in `index.html`, `shared/arcade.js`, `shared/burger-menu.js`, `shared/releases.js`, `cloudflare-worker/worker.js` und `sitemap.xml`. Lock-Hinweis entfernt; ältester Session-Eintrag (`ARC-01..22`) nach `HANDOFF-archive.md` verschoben.
-- **Geprüft** · `node --check` auf allen 16 geänderten/neuen `.js`/`.mjs`-Dateien; `node --test games/big-boy/tests/big-boy.test.mjs` (7/7 PASS: Z-Ebenen, Stangenlängen-Invarianz über 360° & alle Cut-Offs, 90°-Versatz, 190-mm-Walschaerts-Steuerzeiten, 87,3-m-Kurven-Artikulation, p-V-Thermodynamik); `releases.test.mjs` + `arcade-scores.test.mjs` (14/14 PASS); `games/combustion-engine/tests/index.js` (141/141 PASS); `node scripts/check-release-bump.mjs origin/main` („Versionsprüfung bestanden: big_boy, arcade“); JSON-LD & Importmaps validiert; `git diff --check`; Headless-Chrome/Playwright-WebGL-Sichtprüfung (Desktop 1280×780 Dark & Light, Kessel-/Zylinderschnitt, Kurvenfahrt, Tour, Mobile 390×844) mit 0 JS-/Page-Fehlern und anschließender Nachbesserung (Bloom-Schwelle, Weißwandbreite, Wasser-Querschnittsebene, Numberboard-Winkel, Theme-Wechsel-Transition, Kamera-Framing).
-- **GitHub** · Issue-/PR-Check (`gh issue list`, `gh pr list`): 0 offene Issues und 0 offene PRs in Upstream.
-- **Offen** · Sicht- und Performance-Probe auf echtem Mobilgerät sowie ggf. Feinschliff nach erstem Live-Feedback.
-- Version/Release-Eintrag geprüft (`shared/releases.js`, Regel 10, `big_boy` `v0.1.0` & `arcade` `v0.5.0`, Autor `Joe · Neon`, spoilerfrei).
 
 Ältere Einträge stehen im [Handoff-Archiv](HANDOFF-archive.md).

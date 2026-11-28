@@ -206,7 +206,7 @@ export default function register(test, game) {
         preset: 'montpellier_finish', cleanRun: clean, targetZone: scene.place.targetZone,
         bridge: { onCitySegmentComplete: (preset, cleanArrival) => host.handleCitySegmentComplete(preset, cleanArrival) },
         player: { ...MONTPELLIER_HOTEL_GOAL, rotation: Math.PI }, scale: { width: 320, height: 350 },
-        navArrow: fake, distText: fake, reverseHintText: fake
+        navArrow: fake, reverseHintText: fake
       });
       const tick = count => {
         for (let i = 0; i < count; i++) scene.updateNavigationAndArrival(0.05, false);
@@ -364,7 +364,9 @@ export default function register(test, game) {
       const arrival = (level.departureTimeHour * 60 + forecast.totalMinutes + delay) % (24 * 60);
       assert.ok(forecast.valid && forecast.minSocEncountered >= 3, `${route.id} ${vehicle}`);
       assert.ok(arrival >= 12 * 60 && arrival <= 17.5 * 60, formatClock(level, forecast.totalMinutes + delay));
-      const forecastHtml = game.PlanningUI.prototype.renderForecastBanner(level, forecast, 0);
+      const car = game.getVehicleById(vehicle);
+      const start = game.tripStartDisplay(car, { cashEur: 26000, ownedVehicleId: vehicle }, forecast.valid);
+      const forecastHtml = game.PlanningUI.prototype.renderForecastBanner(level, forecast, car, start);
       assert.ok(forecastHtml.includes(`Abfahrt 12:00 · Ankunft ca. ${formatClock(level, forecast.totalMinutes)}`));
       t.diagnostic(`${route.shortLabel} ${vehicle} ${speedDelta} km/h, ${stationIds.length} stops at ${targetSocPct}% + ${delay} min: ${formatClock(level, forecast.totalMinutes + delay)}`);
     }
@@ -418,7 +420,8 @@ export default function register(test, game) {
     controller.enterCitySegment('montpellier_finish');
     assert.equal(run.activeWeather, 'clear');
     assert.equal(run.isNight, false);
-    assert.match(root.querySelector('[data-field="clock"]').textContent, /☀️ Klar/);
+    assert.doesNotMatch(root.innerHTML, /data-field="clock"|data-field="pred"/);
+    assert.match(root.querySelector('[data-field="route"]').textContent, /Montpellier/);
     assert.deepEqual(starts.map(([scene, data]) => [scene, data.preset]), [['CityDriveScene', 'montpellier_finish']]);
     run.activeWeather = 'snow';
     run.isNight = true;
@@ -440,7 +443,8 @@ export default function register(test, game) {
     scene.updateCoastalLight(1.5);
     controller.enterCitySegment('aachen_start');
     assert.equal(run.isNight, false);
-    assert.match(root.querySelector('[data-field="clock"]').textContent, /☀️ Klar/);
+    assert.doesNotMatch(root.innerHTML, /data-field="clock"|data-field="pred"/);
+    assert.match(root.querySelector('[data-field="route"]').textContent, /Aachen/);
   });
 
   test('Level 2 previews use the midday itinerary, with both arrival variants clear at 14:00', t => {

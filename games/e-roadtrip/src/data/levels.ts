@@ -143,10 +143,10 @@ export const LEVELS: LevelConfig[] = [
       'porsche_taycan'
     ],
     specialRulesSummary: [
-      'Startbudget: 26.000 € – wähle MG4 Standard (LFP) oder den gebrauchten Tesla Model S 85 (2015)',
+      'Fahrzeugwahl zum Einstieg: MG4 Standard (LFP) oder gebrauchter Tesla Model S 85 (2015)',
       '3 wählbare Routen: Ruhr-Klassik (Stau/Top-Lader), Nord-Flachland (Eco) oder Sauerland-Süd (Berge/frei)',
       'Rückfahrt am Abend mit Regenfront & Nachtfahrt-Finale nach Aachen',
-      'Immer im Blick: Prognose-SoC am nächsten geplanten Ziel & Endziel'
+      'Planer und Autobahn zeigen den voraussichtlichen Akku am nächsten Halt und am Ziel.'
     ],
     briefingText:
       'Um 07:00 Uhr startest du am Aachener Dom zur Hannover Messe. Wähle eine der drei alternativen Routen und plane Ladestopps, Abos und Reisetempo so, dass Zeit, Kosten, Effizienz und Nerven perfekt balanciert sind!',
@@ -191,6 +191,13 @@ export const LEVELS: LevelConfig[] = [
         defaultPlannedStops: [
           { chargerId: 'chg_nancy_tesla', legIndex: 1, targetSocPct: 80 },
           { chargerId: 'chg_orange_tesla', legIndex: 3, targetSocPct: 70 }
+        ],
+        suggestedPlannedStops: [
+          { chargerId: 'chg_lux_ionity', legIndex: 0, targetSocPct: 85 },
+          { chargerId: 'chg_nancy_tesla', legIndex: 1, targetSocPct: 97 },
+          { chargerId: 'chg_beaune_ionity', legIndex: 2, targetSocPct: 50 },
+          { chargerId: 'chg_macon_electra', legIndex: 2, targetSocPct: 85 },
+          { chargerId: 'chg_orange_tesla', legIndex: 3, targetSocPct: 53 }
         ]
       },
       {
@@ -213,6 +220,14 @@ export const LEVELS: LevelConfig[] = [
         defaultPlannedStops: [
           { chargerId: 'chg_troyes_vianeo', legIndex: 1, targetSocPct: 75 },
           { chargerId: 'chg_millau_electra', legIndex: 3, targetSocPct: 70 }
+        ],
+        suggestedPlannedStops: [
+          { chargerId: 'chg_charleville_atlante', legIndex: 0, targetSocPct: 100 },
+          { chargerId: 'chg_troyes_vianeo', legIndex: 1, targetSocPct: 70 },
+          { chargerId: 'chg_nevers_atlante', legIndex: 1, targetSocPct: 60 },
+          { chargerId: 'chg_moulins_vianeo', legIndex: 2, targetSocPct: 100 },
+          { chargerId: 'chg_entraygues_dorfladen', legIndex: 3, targetSocPct: 98 },
+          { chargerId: 'chg_millau_electra', legIndex: 3, targetSocPct: 75 }
         ]
       },
       {
@@ -234,6 +249,13 @@ export const LEVELS: LevelConfig[] = [
         defaultPlannedStops: [
           { chargerId: 'chg_orleans_tesla', legIndex: 2, targetSocPct: 80 },
           { chargerId: 'chg_millau_electra', legIndex: 3, targetSocPct: 70 }
+        ],
+        suggestedPlannedStops: [
+          { chargerId: 'chg_valenciennes_tesla', legIndex: 1, targetSocPct: 45 },
+          { chargerId: 'chg_senlis_electra', legIndex: 1, targetSocPct: 75 },
+          { chargerId: 'chg_orleans_tesla', legIndex: 2, targetSocPct: 95 },
+          { chargerId: 'chg_clermont_ionity', legIndex: 2, targetSocPct: 100 },
+          { chargerId: 'chg_millau_electra', legIndex: 3, targetSocPct: 77 }
         ]
       }
     ],

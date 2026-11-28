@@ -40,7 +40,7 @@ export interface ArcadeScoresApi {
     top: { playerName: string; score: number; label: string }[];
   }>;
   getPlayerName(): string;
-  openPlayerNameModal(onSave: () => void, options: { dryRun: boolean }): void;
+  openPlayerNameModal(onSave?: () => void, options?: { dryRun: boolean }): void;
   openLeaderboardModal(boardId: string): void;
 }
 

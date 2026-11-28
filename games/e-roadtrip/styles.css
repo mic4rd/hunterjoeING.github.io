@@ -1,8 +1,7 @@
 html, body {
   min-height: 100%;
   margin: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow-x: clip;
 }
 
 body {
@@ -11,38 +10,6 @@ body {
   min-height: 100dvh;
   background: var(--bg-deep);
   color: var(--text-main);
-}
-
-.arcade-topbar {
-  flex: 0 0 auto;
-}
-
-.er-version-label {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: var(--bg-surface);
-  color: var(--text-main);
-  font: 600 12px var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.er-version-label:hover,
-.er-version-label:focus-visible {
-  border-color: var(--accent-gold);
-}
-
-@media (max-width: 560px) {
-  .arcade-topbar .topbar-left { flex-basis: 100%; }
-  .er-title-prefix, .er-title-subtitle { display: none; }
-}
-
-@media (max-width: 480px) {
-  .er-leaderboard-label { display: none; }
-  .arcade-topbar .topbar-right { flex: 0 1 auto; flex-wrap: wrap; }
 }
 
 .er-shell {
@@ -123,12 +90,12 @@ body {
 }
 
 .map-fab {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(15, 23, 42, 0.85);
-  color: #f8fafc;
+  background: var(--bg-surface);
+  color: var(--text-main);
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;
@@ -139,7 +106,7 @@ body {
 }
 .map-fab:hover {
   border-color: #38bdf8;
-  background: rgba(30, 41, 59, 0.96);
+  background: var(--bg-elevated);
 }
 
 .er-planner-panel {
@@ -219,16 +186,29 @@ body {
   color: var(--text-main);
 }
 
-.map-zoom-bar {
+.plan-stops-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.map-hint {
-  font-size: 11px;
-  color: var(--text-subtle);
+.plan-text-btn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  color: var(--text-main);
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.station-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .er-mini-btn {
@@ -251,7 +231,7 @@ body {
 
 .forecast-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
@@ -276,9 +256,9 @@ body {
 }
 
 .forecast-warnings {
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: var(--accent-red);
+  background: var(--bg-sand);
+  border: 1px solid var(--accent-gold);
+  color: var(--text-main);
   border-radius: 10px;
   padding: 7px 10px;
   font-size: 12px;
@@ -669,7 +649,7 @@ body {
   box-shadow: var(--shadow-btn);
 }
 .er-primary-btn.warn {
-  background: #d97706;
+  background: #92400e;
 }
 .er-primary-btn:disabled {
   opacity: 0.5;
@@ -720,6 +700,7 @@ html[data-theme="light"] .er-driving-hud {
   position: relative;
   z-index: 2;
 }
+.dhud-shortfall:not(:empty),
 .dhud-replan-feedback:not(:empty) {
   align-self: flex-start;
   position: relative;
@@ -730,6 +711,7 @@ html[data-theme="light"] .er-driving-hud {
   color: var(--text-main);
   font-size: 12px;
 }
+.dhud-shortfall:empty,
 .dhud-replan-feedback:empty {
   position: absolute;
 }
@@ -1692,7 +1674,7 @@ body .abm-backdrop {
   position: absolute;
   top: 10px;
   left: 10px;
-  right: 54px;
+  right: 60px;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -1713,25 +1695,27 @@ body .abm-backdrop {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 4px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(15, 23, 42, 0.86);
-  color: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-main);
   font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
 }
 .mfb-mode-btn.active {
-  border-color: #facc15;
-  color: #fef08a;
+  border-color: var(--accent-primary);
+  background: var(--bg-elevated);
 }
 .mfb-chip.off {
-  opacity: 0.45;
-  color: #94a3b8;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  text-decoration: line-through;
 }
 .mfb-chip.nosub.on {
-  color: #94a3b8;
   border-style: dashed;
 }
 .mfb-dot {
@@ -1744,9 +1728,9 @@ body .abm-backdrop {
   align-self: flex-start;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  color: #cbd5e1;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
   font-size: 10px;
 }
 .lg-dot {
@@ -2026,6 +2010,26 @@ body .abm-backdrop {
   border-color: var(--accent-primary);
 }
 
+@media (min-width: 921px) {
+  .er-workspace:not(.driving-active) {
+    --er-planning-height: max(320px, calc(100svh - 82px - env(safe-area-inset-top, 0px)));
+  }
+  .er-workspace:not(.driving-active) .er-stage-panel {
+    position: sticky;
+    top: 8px;
+    height: var(--er-planning-height);
+  }
+  .er-workspace:not(.driving-active) .er-planner-panel {
+    max-height: var(--er-planning-height);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  .er-workspace:not(.driving-active) .er-planner-panel > * {
+    flex-shrink: 0;
+  }
+}
+
 /* Responsive Mobile / Tablet Layout */
 @media (max-width: 920px) {
   .er-workspace {
@@ -2033,13 +2037,13 @@ body .abm-backdrop {
     grid-template-rows: auto auto;
   }
   .er-stage-panel {
-    height: clamp(260px, 46dvh, 440px);
+    height: clamp(260px, 46svh, 440px);
   }
   .er-workspace.driving-active {
     grid-template-rows: auto;
   }
   .er-workspace.driving-active .er-stage-panel {
-    height: clamp(360px, 78dvh, 720px);
+    height: clamp(360px, 78svh, 720px);
     display: flex;
     flex-direction: column;
   }
@@ -2068,13 +2072,6 @@ body .abm-backdrop {
   }
   .dhud-row, .dhud-controls {
     gap: 4px;
-  }
-  .dhud-row {
-    order: -2;
-  }
-  .dhud-pill {
-    padding: 2px 6px;
-    font-size: 11px;
   }
   .dhud-controls {
     padding: 4px 5px;
@@ -2111,9 +2108,6 @@ body .abm-backdrop {
   .stage-map {
     display: none;
   }
-  .forecast-strip {
-    grid-template-columns: repeat(3, 1fr);
-  }
   .route-compare-grid {
     grid-template-columns: 1fr;
   }
@@ -2133,9 +2127,10 @@ body .abm-backdrop {
     max-width: 620px;
   }
   .touch-pad {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     font-size: 16px;
+    background: color-mix(in srgb, var(--bg-elevated) 82%, transparent);
   }
 }
 
@@ -2145,7 +2140,7 @@ body .abm-backdrop {
   }
   .touch-right {
     display: grid;
-    grid-template-columns: repeat(2, 44px);
+    grid-template-columns: repeat(2, 48px);
   }
 }
 

@@ -8,6 +8,7 @@ import {
   PlannedStop,
   RouteOption,
   RunState,
+  SocShortfall,
   TripPlan,
   VehicleSpec
 } from '../types';
@@ -183,6 +184,8 @@ export interface PlanForecast {
   firstStopName: string;
   firstStopArrivalSocPct: number;
   finalArrivalSocPct: number;
+  exactFinalArrivalSocPct: number;
+  shortfall?: SocShortfall;
   withoutMesseCharge?: { finalSocPct: number; reachable: boolean };
   hotelAc?: { legIndex: number; arriveSoc: number; departSoc: number; minutes: number; finalSocPct: number; reachable: boolean };
   totalElevationGainM: number;
@@ -415,6 +418,10 @@ export function switchReturnRouteInPlan(level: LevelConfig, plan: TripPlan, rout
   return rebuildLegPlans(level, plan);
 }
 
+function forecastShortfall(targetName: string, minSoc: number): SocShortfall | undefined {
+  return minSoc <= 0 ? { targetName, missingSocPct: Math.max(0, -minSoc) } : undefined;
+}
+
 export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForecast {
   const vehicle = getVehicleById(plan.vehicleId);
   const legs = getActiveRouteLegs(level, plan);
@@ -436,6 +443,7 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
 
   let firstStopName = `Ziel ${getCityById(level.destinationCityId).name}`;
   let firstStopArrivalSocPct: number | null = null;
+  let shortfall: SocShortfall | undefined;
 
   const warnings: string[] = [];
   const legForecasts: LegForecast[] = [];
@@ -535,9 +543,7 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
         firstStopName = item.station.name;
       }
 
-      if (arriveSoc <= 0) {
-        warnings.push(`Liegenbleiber vor „${item.station.name}“ auf Etappe ${i + 1}!`);
-      }
+      shortfall ??= forecastShortfall(item.station.name, minSoc);
 
       const target = Math.min(100, Math.max(arriveSoc, item.stop.targetSocPct));
       let chargeMinutes = 0;
@@ -570,12 +576,12 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
 
     driveTo(1);
 
-    if (
-      (spec.citySegmentAtEnd === 'hannover_messe' || spec.destinationAtEnd) &&
-      firstStopArrivalSocPct === null
-    ) {
-      firstStopArrivalSocPct = Math.round(soc);
-      firstStopName = toCity.name;
+    if (isMesseVisit(spec) || spec.destinationAtEnd || spec.overnightAtEnd || i === legs.length - 1) {
+      shortfall ??= forecastShortfall(toCity.name, minSoc);
+      if (firstStopArrivalSocPct === null) {
+        firstStopArrivalSocPct = Math.round(soc);
+        firstStopName = toCity.name;
+      }
     }
     if (isMesseVisit(spec)) {
       dwellMinutes += MESSE_VISIT_MINUTES;
@@ -623,9 +629,7 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
     const policeRisk = policeRiskForSpeed(cruise, signLimit, edge.policeRiskBase);
 
     const breakdownRisk = soc < 0 || minSoc < 0;
-    if (soc < 0) {
-      warnings.push(`Akku leer auf Etappe ${i + 1} (${fromCity.name} → ${toCity.name})!`);
-    } else if (soc < 8 && i === legs.length - 1) {
+    if (minSoc > 0 && soc < 8 && i === legs.length - 1) {
       warnings.push(`Sehr knappe Restreichweite am Ziel (${Math.round(soc)} %)!`);
     }
 
@@ -690,6 +694,8 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
     firstStopName,
     firstStopArrivalSocPct,
     finalArrivalSocPct: Math.round(soc),
+    exactFinalArrivalSocPct: soc,
+    shortfall,
     hotelAc: hotelAc && { ...hotelAc, reachable: hotelAc.finalSocPct > 0 },
     withoutMesseCharge: socWithoutMesseCharge === undefined ? undefined : {
       finalSocPct: Math.round(socWithoutMesseCharge),
@@ -781,6 +787,8 @@ export function predictLiveTripSoc(
   const vehicle = getVehicleById(run.plan.vehicleId);
   const legs = getActiveRouteLegs(level, run.plan);
   let soc = opts?.overrideSocPct !== undefined ? opts.overrideSocPct : run.socPct;
+  let minSoc = soc;
+  let shortfall: SocShortfall | undefined;
   let socWithoutMesseCharge: number | undefined;
   const startLeg = Math.min(legs.length - 1, Math.max(0, run.currentLegIndex));
 
@@ -810,6 +818,8 @@ export function predictLiveTripSoc(
       const segKwh = roadEnergy(cursor * edge.distanceKm, segKm, soc, distAccum);
       const usedSoc = (segKwh / vehicle.batteryKwh) * 100;
       soc -= usedSoc;
+      minSoc = Math.min(minSoc, soc);
+      shortfall ??= forecastShortfall(item.station.name, minSoc);
       if (socWithoutMesseCharge !== undefined) {
         socWithoutMesseCharge -= usedSoc;
         if (socWithoutMesseCharge > 0) {
@@ -835,12 +845,14 @@ export function predictLiveTripSoc(
     const remKwh = roadEnergy(cursor * edge.distanceKm, remKm, soc, distAccum);
     const remSoc = (remKwh / vehicle.batteryKwh) * 100;
     soc -= remSoc;
+    minSoc = Math.min(minSoc, soc);
     if (socWithoutMesseCharge !== undefined) socWithoutMesseCharge -= remSoc;
     distAccum += remKm;
 
-    if (!nextTarget && (isMesseVisit(spec) || spec.destinationAtEnd || spec.overnightAtEnd)) {
+    if (isMesseVisit(spec) || spec.destinationAtEnd || spec.overnightAtEnd || i === legs.length - 1) {
       const toCity = getCityById(spec.reverse ? edge.fromCityId : edge.toCityId);
-      nextTarget = {
+      shortfall ??= forecastShortfall(toCity.name, minSoc);
+      nextTarget ??= {
         name: spec.destinationAtEnd ? `Ziel ${toCity.name}` : toCity.name,
         kind: spec.destinationAtEnd ? 'destination' : 'turnaround',
         distKm: Math.max(1, Math.round(distAccum)),
@@ -878,7 +890,8 @@ export function predictLiveTripSoc(
     predictedFinalSocWithoutMessePct: socWithoutMesseCharge === undefined ? undefined : Math.round(socWithoutMesseCharge),
     isCriticalNext: nextSoc <= 5,
     isCriticalFinal: finalSoc <= 5,
-    consumptionKwh100: liveCons100
+    consumptionKwh100: liveCons100,
+    shortfall
   };
 }
 

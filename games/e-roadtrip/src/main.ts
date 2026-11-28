@@ -36,7 +36,6 @@ import { newRunId, submitRun } from './sim/Leaderboard';
 import { applyPause, applyStress } from './sim/PauseEffects';
 import {
   CITY_TRANSITION_MINUTES,
-  createDefaultPlan,
   estimateHotelCharge,
   estimateMesseCharge,
   evaluateStopSkip,
@@ -72,7 +71,9 @@ import { DrivingHUD } from './ui/DrivingHUD';
 import { formatClock, formatConsumption, renderDriveStatus } from './ui/DrivingStatus';
 import { ChargingCompletePayload, EventModal } from './ui/EventModal';
 import { ResultsUI } from './ui/ResultsUI';
-import { SoundFX } from './phaser/SoundFX';
+import { createPlayerPlan, loadPlanningStops, rememberPlanningStops } from './ui/PlanningStops';
+import { displaySoc, htmlText, shortfallText } from './ui/TripDisplay';
+import { GameControls } from './ui/GameControls';
 
 function createDefaultProviderFilter(): ProviderFilterMap {
   return {
@@ -106,12 +107,13 @@ class ERoadtripController {
   private eventModal: EventModal;
   private resultsUI: ResultsUI;
   private stageWrapEl: HTMLElement;
+  private controls: GameControls;
 
   constructor() {
     this.save = loadCampaignSave();
     this.level = getLevelById('level_1_aachen_hannover');
     const startCarId = this.save.ownedVehicleId || 'mg4_standard';
-    this.plan = createDefaultPlan(this.level, startCarId);
+    this.plan = createPlayerPlan(this.level, startCarId, this.save);
 
     this.stageWrapEl = document.getElementById('er-workspace')!;
     this.plannerEl = document.getElementById('er-planner-panel')!;
@@ -159,6 +161,7 @@ class ERoadtripController {
       },
 
       onCityStressChanged: run => this.drivingHUD.updateStress(run),
+      onCityGuidanceChanged: guidance => this.drivingHUD.updateCityGuidance(guidance),
 
       onTriggerChargerSegment: (station: ChargerStation) => {
         this.handleRoadChargerArrival(station);
@@ -202,6 +205,7 @@ class ERoadtripController {
       onPlanChanged: () => {
         this.renderPlanning();
       },
+      onStopsChanged: legIndex => this.saveStops(legIndex),
       onSelectRoute: (routeId: string) => {
         this.selectRoute(routeId);
       },
@@ -226,22 +230,6 @@ class ERoadtripController {
       onStartTrip: () => this.startTrip(),
       onSelectLevel: (levelId: string) => {
         this.returnToPlanning(levelId);
-      },
-      onZoomIn: () => {
-        const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-        s?.zoomBy(1.25);
-      },
-      onZoomOut: () => {
-        const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-        s?.zoomBy(0.8);
-      },
-      onZoomRoute: () => {
-        const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-        s?.fitCameraToRoute();
-      },
-      onZoomEurope: () => {
-        const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-        s?.zoomFullEurope();
       }
     });
 
@@ -312,53 +300,29 @@ class ERoadtripController {
       }
     });
 
-    this.bindTopbarButtons();
+    this.controls = new GameControls({
+      setPaused: paused => {
+        const run = this.bridge.runState;
+        if (!run || run.completed || (paused && this.bridge.paused)) return false;
+        this.bridge.paused = paused;
+        this.drivingHUD.setPaused(paused);
+        return true;
+      },
+      reset: () => {
+        this.save = resetCampaignSave();
+        this.returnToPlanning(this.level.id);
+      },
+      boardId: () => this.level.boardId ?? 'eroadtrip_l1',
+      touchEnabled: () => this.drivingHUD.isTouchVisible(),
+      toggleTouch: () => this.drivingHUD.toggleTouchOverlay(),
+      map: action => {
+        const map = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
+        if (action === 'in' || action === 'out') map?.zoomBy(action === 'in' ? 1.28 : 0.78);
+        else if (action === 'fit') map?.fitCameraToRoute();
+        else map?.zoomFullEurope();
+      }
+    });
     this.bootPhaser();
-  }
-
-  private bindTopbarButtons(): void {
-    const touchBtn = document.getElementById('btn-toggle-touch');
-    if (touchBtn) {
-      touchBtn.textContent = this.drivingHUD.isTouchVisible() ? '🎮 Touch: AN' : '🎮 Touch: AUS';
-      touchBtn.addEventListener('click', () => {
-        SoundFX.click();
-        const on = this.drivingHUD.toggleTouchOverlay();
-        touchBtn.textContent = on ? '🎮 Touch: AN' : '🎮 Touch: AUS';
-      });
-    }
-
-    document.getElementById('btn-reset-campaign')?.addEventListener('click', () => {
-      SoundFX.click();
-      this.save = resetCampaignSave();
-      this.eventModal.close();
-      this.resultsUI.hide();
-      this.returnToPlanning(this.level.id);
-    });
-
-    document.getElementById('btn-er-leaderboard')?.addEventListener('click', () => {
-      window.ArcadeScores?.openLeaderboardModal?.(this.level.boardId ?? 'eroadtrip_l1');
-    });
-
-    document.getElementById('map-btn-zoom-in')?.addEventListener('click', () => {
-      SoundFX.click();
-      const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-      s?.zoomBy(1.28);
-    });
-    document.getElementById('map-btn-zoom-out')?.addEventListener('click', () => {
-      SoundFX.click();
-      const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-      s?.zoomBy(0.78);
-    });
-    document.getElementById('map-btn-fit')?.addEventListener('click', () => {
-      SoundFX.click();
-      const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-      s?.fitCameraToRoute();
-    });
-    document.getElementById('map-btn-europe')?.addEventListener('click', () => {
-      SoundFX.click();
-      const s = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-      s?.zoomFullEurope();
-    });
   }
 
   private bootPhaser(): void {
@@ -414,6 +378,7 @@ class ERoadtripController {
 
   private selectRoute(routeId: string): void {
     switchRouteInPlan(this.level, this.plan, routeId);
+    loadPlanningStops(this.level, this.plan, this.save);
     this.bridge.plan = this.plan;
     this.bridge.selectedLegIndex = 0;
     this.renderPlanning();
@@ -423,6 +388,7 @@ class ERoadtripController {
 
   private selectReturnRoute(routeId: string): void {
     switchReturnRouteInPlan(this.level, this.plan, routeId);
+    loadPlanningStops(this.level, this.plan, this.save);
     this.bridge.plan = this.plan;
     const legs = getActiveRouteLegs(this.level, this.plan);
     const firstReturn = legs.findIndex(leg => !!leg.reverse);
@@ -449,6 +415,12 @@ class ERoadtripController {
     } else {
       this.plan.plannedStops.push({ chargerId: station.id, legIndex, targetSocPct: 80 });
     }
+    this.saveStops(legIndex);
+  }
+
+  private saveStops(legIndex?: number): void {
+    rememberPlanningStops(this.level, this.plan, this.save, legIndex);
+    if (!new URLSearchParams(window.location.search).has('erpreview')) saveCampaignState(this.save);
     this.renderPlanning();
   }
 
@@ -543,11 +515,16 @@ class ERoadtripController {
     });
   }
 
+  private setDrivingMode(mode: 'city' | 'autobahn' | 'hidden'): void {
+    this.drivingHUD.setMode(mode);
+    this.controls?.setDriving(mode !== 'hidden');
+  }
+
   private enterCitySegment(preset: CityDrivePreset, chargerId?: string, previewFx = false): void {
     this.stopAllGameplayScenes();
     resetTouchInput();
     this.bridge.paused = false;
-    this.drivingHUD.setMode('city');
+    this.setDrivingMode('city');
     const titleMap = {
       charger_park: 'Ladepark → Freie Ladebucht',
       alpine_pass: this.bridge.runState?.alpinePass?.name ?? 'Alpenpass'
@@ -657,7 +634,7 @@ class ERoadtripController {
     this.stopAllGameplayScenes();
     resetTouchInput();
     this.bridge.paused = false;
-    this.drivingHUD.setMode('autobahn');
+    this.setDrivingMode('autobahn');
     if (this.bridge.runState) {
       this.bridge.runState.tailgateReady = false;
       this.bridge.runState.tailgatePulse = false;
@@ -844,13 +821,14 @@ class ERoadtripController {
     if (!preview) return;
     const stressedArrival = preview === 'level2arrival-stress';
     const kind = stressedArrival ? 'level2arrival' : preview;
-    if (kind === 'signs') return;
+    if (kind === 'menu') this.controls.openMenu();
+    if (kind === 'signs' || kind === 'plan' || kind === 'menu') return;
     if (kind === 'level2plan' || kind === 'level2hotel' || kind === 'level2arrival' || kind === 'level2rain' || kind === 'level2wc') {
       this.level = getLevelById('level_2_family_summer');
       this.bridge.level = this.level;
       this.save.unlockedLevelOrder = Math.max(this.save.unlockedLevelOrder, this.level.order);
       const carId = this.save.ownedVehicleId || 'mg4_standard';
-      this.plan = createDefaultPlan(this.level, carId);
+      this.plan = createPlayerPlan(this.level, carId, this.save);
       this.bridge.plan = this.plan;
       if (kind === 'level2plan') {
         this.renderPlanning();
@@ -1423,10 +1401,11 @@ class ERoadtripController {
       });
 
     const html = `
-      <p><b>Aktuelle Etappe:</b> ${run.currentLegIndex + 1} / ${legs.length} · <b>Akku:</b> ${Math.round(run.socPct)}%</p>
-      <p><b>🎯 Prognose nächstes Ziel (${livePred.nextStopName}, ${livePred.distanceToNextKm} km):</b> <strong>${livePred.predictedArrivalNextSocPct}% SoC</strong></p>
-      <p><b>🏁 Prognose Endziel:</b> <strong>${livePred.predictedFinalSocPct}% SoC</strong></p>
-      ${finalSocWithoutMesse === undefined ? '' : `<p><b>Bei belegtem Messeparkplatz:</b> ${finalSocWithoutMesse > 0 ? `${finalSocWithoutMesse}% SoC am Ziel` : 'Reichweite reicht nicht bis zum Ziel.'}</p>`}
+      <p><b>Aktuelle Etappe:</b> ${run.currentLegIndex + 1} / ${legs.length} · <b>Akku:</b> ${displaySoc(run.socPct)}</p>
+      <p><b>🎯 Prognose nächstes Ziel (${livePred.nextStopName}, ${livePred.distanceToNextKm} km):</b> <strong>${displaySoc(livePred.predictedArrivalNextSocPct)} SoC</strong></p>
+      ${livePred.shortfall ? `<p>${htmlText(shortfallText(livePred.shortfall, getVehicleById(run.plan.vehicleId).batteryKwh))}</p>` : ''}
+      <p><b>🏁 Prognose Endziel:</b> <strong>${displaySoc(livePred.predictedFinalSocPct)} SoC</strong></p>
+      ${finalSocWithoutMesse === undefined ? '' : `<p><b>Bei belegtem Messeparkplatz:</b> ${finalSocWithoutMesse > 0 ? `${displaySoc(finalSocWithoutMesse)} SoC am Ziel` : 'Reichweite reicht nicht bis zum Ziel.'}</p>`}
       <p><b>Geplante verbleibende Ladestopps:</b> ${upcoming.length > 0 ? upcoming.join(', ') : 'Keine mehr bis zum Ziel'}</p>
       <p><b>Prognose Schnittverbrauch:</b> ~${formatConsumption(forecast.avgConsumptionKwh100)}</p>
     `;
@@ -1444,7 +1423,7 @@ class ERoadtripController {
     if (!run || run.completed) return;
     const winter = this.level.id === WINTER_LEVEL_ID;
     if (!winter) applyMontpellierWeather(run);
-    this.drivingHUD.setMode('hidden');
+    this.setDrivingMode('hidden');
     resetTouchInput();
     this.stopAllGameplayScenes();
     this.stageWrapEl.classList.add('finale-active');
@@ -1480,7 +1459,7 @@ class ERoadtripController {
     if (!run || run.completed) return;
     run.completed = true;
     this.eventModal.close();
-    this.drivingHUD.setMode('hidden');
+    this.setDrivingMode('hidden');
     resetTouchInput();
     this.stopAllGameplayScenes();
 
@@ -1515,12 +1494,12 @@ class ERoadtripController {
     resetTouchInput();
 
     const carId = this.save.ownedVehicleId || 'mg4_standard';
-    this.plan = createDefaultPlan(this.level, carId);
+    this.plan = createPlayerPlan(this.level, carId, this.save);
     this.bridge.plan = this.plan;
 
     this.eventModal.close();
     this.resultsUI.hide();
-    this.drivingHUD.setMode('hidden');
+    this.setDrivingMode('hidden');
     this.stageWrapEl.classList.remove('driving-active', 'finale-active');
     this.plannerEl.classList.remove('hidden');
 

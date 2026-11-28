@@ -1,3 +1,4 @@
+import { displaySoc, htmlText, NETWORK_LABELS, shortfallText } from './TripDisplay';
 import {
   BreakActivityKind,
   ChargerStation,
@@ -231,8 +232,9 @@ export class EventModal {
           <div class="wife-map-eval">
             <div class="wme-head">
               <strong>🗺️ Alternativen live prüfen (während des Gesprächs)</strong>
-              <span>Aktuell: ${Math.round(run.socPct)}% SoC · Ankunft ${pred.nextStopName}: <b>${pred.predictedArrivalNextSocPct}%</b> · ${run.currentSpeedKmh} km/h</span>
+              <span>Aktuell: ${displaySoc(run.socPct)} SoC · Ankunft ${pred.nextStopName}: <b>${displaySoc(pred.predictedArrivalNextSocPct)}</b> · ${run.currentSpeedKmh} km/h</span>
             </div>
+            ${pred.shortfall ? `<div class="wme-note">${htmlText(shortfallText(pred.shortfall, getVehicleById(run.plan.vehicleId).batteryKwh))}</div>` : ''}
             <div class="wme-actions">
               ${
                 nearest
@@ -711,7 +713,7 @@ export class EventModal {
           ${mkBtn('toilet', '🚻 Toilette (5 Min)', true)}
           ${mkBtn('dog', '🐕 Hund Gassi (8 Min)', pax.hasDog)}
           ${mkBtn('children', '🛝 Kinder Spielplatz (10 Min)', pax.childrenCount > 0)}
-          ${mkBtn('shopping', '🛍️ Frau shoppen (10 Min · 50 €)', pax.hasWife)}
+          ${mkBtn('shopping', '🛍️ Shoppen · 10 Min · 50 €', pax.hasWife)}
         </div>
       `;
 
@@ -804,8 +806,8 @@ export class EventModal {
         <div class="er-modal-head">
           <span class="er-modal-icon">⚡</span>
           <div>
-            <div class="er-modal-kicker">${ac ? 'AC-Laden' : 'Schnellladen aktiv'} · ${station.network.toUpperCase()}</div>
-            <h3>${station.name}</h3>
+            <div class="er-modal-kicker">${ac ? 'AC-Laden' : 'Schnellladen aktiv'} · ${NETWORK_LABELS[station.network]}</div>
+            <h3 class="station-name" title="${htmlText(station.name)}">${htmlText(station.name)}</h3>
           </div>
           <div class="charge-when">
             <span class="charge-kw-pill">${Math.round(kwNow)} kW</span>
@@ -826,11 +828,12 @@ export class EventModal {
         <div class="charge-arrival-pred ${predClass}">
           <div>
             <span class="cap-kicker">🎯 Prognose bei Abstecken jetzt (${pctProgress}% SoC):</span>
-            <strong>Ankunft ${livePred.nextStopName} (${livePred.distanceToNextKm} km): ${livePred.predictedArrivalNextSocPct}% SoC</strong>
+            <strong>Ankunft ${htmlText(livePred.nextStopName)} (${livePred.distanceToNextKm} km): ${displaySoc(livePred.predictedArrivalNextSocPct)} SoC</strong>
+            ${livePred.shortfall ? `<span>${htmlText(shortfallText(livePred.shortfall, vehicle.batteryKwh))}</span>` : ''}
           </div>
           ${
             livePred.nextStopKind !== 'destination'
-              ? `<div class="cap-final">🏁 Ziel-Prognose: <strong>${livePred.predictedFinalSocPct}%</strong></div>`
+              ? `<div class="cap-final">🏁 Ziel-Prognose: <strong>${displaySoc(livePred.predictedFinalSocPct)}</strong></div>`
               : ''
           }
         </div>

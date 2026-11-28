@@ -44,6 +44,7 @@ export interface ERoadtripBridge {
   onMapSelectLeg: (legIndex: number) => void;
   onAutobahnHudTick: (run: RunState) => void;
   onCityStressChanged: (run: RunState) => void;
+  onCityGuidanceChanged?: (guidance: string) => void;
   onTriggerChargerSegment: (station: ChargerStation) => void;
   onTriggerCitySegment: (preset: CityDrivePreset) => void;
   onCitySegmentComplete: (preset: CityDrivePreset, cleanArrival: boolean) => void;

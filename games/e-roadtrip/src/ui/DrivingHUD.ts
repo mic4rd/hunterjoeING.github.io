@@ -8,6 +8,7 @@ import { getActiveRouteLegs, highwaySection, predictLiveTripSoc, snapSpeedKmh } 
 import { formatClock, formatConsumption, formatDrivingCosts } from './DrivingStatus';
 import { StopSkipCard, stopSkipCardHtml } from './StopSkipCard';
 import { speedSignHtml } from './speedSign';
+import { displaySoc, htmlText, shortfallText } from './TripDisplay';
 import {
   TouchControlKey,
   isTouchKeyHeld,
@@ -77,6 +78,9 @@ export class DrivingHUD {
   private shellKey = '';
   private readonly compactLayout = window.matchMedia('(max-width: 920px)');
   private replanFeedback = '';
+  private readonly compactSoc = document.getElementById?.('er-compact-soc');
+  private readonly compactGuide = document.getElementById?.('er-compact-guide');
+  private readonly compactDistance = document.getElementById?.('er-compact-distance');
   private replanFeedbackTimer?: number;
   private stopSkipCard?: StopSkipCard;
 
@@ -93,6 +97,7 @@ export class DrivingHUD {
     } catch (_) {
       this.forceTouchVisible = false;
     }
+    this.hudEl.classList.toggle('touch-device', this.forceTouchVisible);
     this.renderTouchControls();
     this.hudEl.addEventListener('pointerdown', ev => this.onHudPointer(ev));
     this.hudEl.addEventListener('click', ev => {
@@ -162,6 +167,8 @@ export class DrivingHUD {
 
   public setMode(mode: 'hidden' | 'autobahn' | 'city'): void {
     this.mode = mode;
+    this.hudEl.classList.toggle('city-hud', mode === 'city');
+    this.setPaused(false);
     if (mode === 'hidden') {
       window.clearTimeout(this.replanFeedbackTimer);
       this.replanFeedback = '';
@@ -174,6 +181,26 @@ export class DrivingHUD {
     this.updateTouchVisibility();
   }
 
+  public setPaused(paused: boolean): void {
+    this.hudEl.inert = paused;
+    this.touchEl.inert = paused;
+    if (paused) this.clearTouchStates();
+  }
+
+  public updateCityGuidance(text: string): void {
+    if (this.mode !== 'city') return;
+    this.setText('route', text);
+    this.setCompactGuide(text);
+  }
+
+  private setCompactGuide(text: string): void {
+    if (!this.compactGuide || !this.compactDistance || this.compactGuide.title === text) return;
+    const distance = text.match(/ · (\d+ k?m)$/);
+    this.compactGuide.textContent = distance ? text.slice(0, distance.index) : text;
+    this.compactDistance.textContent = distance ? distance[1] : '';
+    this.compactGuide.title = text;
+  }
+
   public toggleTouchOverlay(): boolean {
     this.forceTouchVisible = !this.forceTouchVisible;
     if (!this.forceTouchVisible) this.clearTouchStates();
@@ -184,6 +211,7 @@ export class DrivingHUD {
   private updateTouchVisibility(): void {
     const showTouch = this.mode === 'city' && this.forceTouchVisible;
     this.touchEl.classList.toggle('hidden', !showTouch);
+    this.hudEl.classList.toggle('touch-active', this.forceTouchVisible);
   }
 
   public update(level: LevelConfig, run: RunState, timeScale: number, citySubtitle?: string): void {
@@ -196,10 +224,12 @@ export class DrivingHUD {
     const vehicle = getVehicleById(run.plan.vehicleId);
 
     const pred = predictLiveTripSoc(level, run);
-    const socRound = Math.round(run.socPct);
-    const rangeEstKm = Math.round(
+    const socRound = Math.max(0, Math.round(run.socPct));
+    const rangeEstKm = Math.max(0, Math.round(
       ((run.socPct / 100) * vehicle.batteryKwh) / (Math.max(10, pred.consumptionKwh100) / 100)
-    );
+    ));
+    const compactSoc = `🔋 ${displaySoc(run.socPct)}${this.mode === 'city' ? ` · ${rangeEstKm} km` : ''}`;
+    if (this.compactSoc && this.compactSoc.textContent !== compactSoc) this.compactSoc.textContent = compactSoc;
 
     const nextSocClass =
       pred.predictedArrivalNextSocPct <= 5
@@ -259,6 +289,7 @@ export class DrivingHUD {
           <button type="button" class="dhud-action tailgate-btn hidden" id="btn-tailgate">Lichthupe</button>
         </div>
       </div>
+      <div class="dhud-shortfall" data-field="shortfall"></div>
       <div class="dhud-replan-feedback" data-field="replan-feedback" role="status"></div>
       ${stopSkipCardHtml}
       <details class="er-trip-computer" ${this.compactLayout.matches ? '' : 'open'}>
@@ -269,11 +300,7 @@ export class DrivingHUD {
           : `
       <div class="dhud-row">
         <div class="dhud-pill soc" data-pill="soc">🔋 <span data-field="soc"></span></div>
-        <div class="dhud-pill soc-pred" data-pill="pred">🎯 <span data-field="pred"></span></div>
-        <div class="dhud-pill">🛣️ <span data-field="route"></span></div>
-        <div class="dhud-pill">🕒 <span data-field="clock"></span></div>
-        <div class="dhud-pill" data-pill="stress"><span data-field="stress"></span></div>
-        <div class="dhud-pill">💶 <span data-field="cost"></span></div>
+        <div class="dhud-pill"><span data-field="route"></span></div>
       </div>
       <div class="dhud-controls">
         <div class="dhud-city-hint">
@@ -299,17 +326,21 @@ export class DrivingHUD {
         speedSlider.value = String(chosen);
       }
     }
-    this.setHtml('soc', `<strong>${socRound}%</strong> (~${rangeEstKm} km · ${formatConsumption(pred.consumptionKwh100, 'kWh/100')})`);
+    this.setHtml('soc', `<strong>${displaySoc(run.socPct)}</strong> (~${rangeEstKm} km${this.mode === 'autobahn' ? ` · ${formatConsumption(pred.consumptionKwh100, 'kWh/100')}` : ''})`);
+    this.hudEl.querySelector('[data-pill="soc"]')?.classList.toggle('low', socRound < 15);
+    if (this.mode === 'city') {
+      if (citySubtitle) this.updateCityGuidance(citySubtitle);
+      return;
+    }
     this.setHtml(
       'pred',
-      `<span>${pred.nextStopName} (${pred.distanceToNextKm} km):</span> <strong>Ankunft ${pred.predictedArrivalNextSocPct}%</strong>${
-        pred.nextStopKind !== 'destination' ? ` · 🏁 Ziel: <strong>${pred.predictedFinalSocPct}%</strong>` : ''
+      `<span title="${htmlText(pred.nextStopName)}">${htmlText(pred.nextStopName)} (${pred.distanceToNextKm} km):</span> <strong>Ankunft ${displaySoc(pred.predictedArrivalNextSocPct)}</strong>${
+        pred.nextStopKind !== 'destination' ? ` · 🏁 Ziel: <strong>${displaySoc(pred.predictedFinalSocPct)}</strong>` : ''
       }`
     );
-    this.setText(
-      'route',
-      citySubtitle || `${from.name} → ${to.name} (${Math.round(run.legProgressKm)}/${edge.distanceKm} km)`
-    );
+    this.setText('shortfall', pred.shortfall ? shortfallText(pred.shortfall, vehicle.batteryKwh) : '');
+    this.setCompactGuide(`${pred.nextStopName} · ${pred.distanceToNextKm} km`);
+    this.setText('route', `${from.name} → ${to.name} (${Math.round(run.legProgressKm)}/${edge.distanceKm} km)`);
     this.setText('clock', `${formatClock(level, run.elapsedMinutes)} · ${weatherBadge}`);
     this.updateStress(run);
     this.setText('cost', formatDrivingCosts(run));
@@ -321,10 +352,9 @@ export class DrivingHUD {
     const regenLabel = descent && regen && run.legProgressKm >= descent.startKm && run.legProgressKm <= descent.endKm
       ? `${REGEN_MODES[regen.mode].label} · +${regen.recoveredKwh.toFixed(1)} kWh` : '';
     this.setText('tempo-cap', [run.speedCapLabel, regenLabel].filter(Boolean).join(' · '));
-    this.hudEl.querySelector('[data-pill="soc"]')?.classList.toggle('low', socRound < 15);
     const predPill = this.hudEl.querySelector('[data-pill="pred"]');
     predPill?.classList.remove('low', 'warn', 'ok');
-    predPill?.classList.add(nextSocClass);
+    predPill?.classList.add(pred.shortfall ? 'low' : nextSocClass);
     this.hudEl.querySelectorAll<HTMLButtonElement>('[data-spd]').forEach(btn => {
       const active = chosen === Number(btn.dataset.spd);
       btn.classList.toggle('active', active);

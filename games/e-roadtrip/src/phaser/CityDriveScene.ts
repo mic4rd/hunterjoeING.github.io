@@ -90,7 +90,6 @@ export class CityDriveScene extends Phaser.Scene {
   private reverseHintText!: Phaser.GameObjects.Text;
   private navArrow!: Phaser.GameObjects.Triangle;
   private moveMinimap?: ReturnType<typeof createCityMinimap>;
-  private distText!: Phaser.GameObjects.Text;
 
   private cableGfx!: Phaser.GameObjects.Graphics;
   private nightOverlay!: Phaser.GameObjects.Rectangle;
@@ -950,18 +949,6 @@ export class CityDriveScene extends Phaser.Scene {
       .setStrokeStyle(1.5, 0x0f172a)
       .setDepth(22)
       .setScrollFactor(0);
-    this.distText = this.add
-      .text(0, 0, '', {
-        fontFamily: 'Plus Jakarta Sans, sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        backgroundColor: 'rgba(15, 23, 42, 0.88)',
-        padding: { x: 7, y: 3 }
-      })
-      .setOrigin(0.5)
-      .setDepth(22)
-      .setScrollFactor(0);
     this.reverseHintText = this.add
       .text(0, 0, '', {
         fontFamily: 'Plus Jakarta Sans, sans-serif',
@@ -1464,8 +1451,7 @@ export class CityDriveScene extends Phaser.Scene {
     const distToTarget = Phaser.Math.Distance.Between(this.player.x, this.player.y, targetX, targetY);
     this.navArrow.setPosition(this.scale.width / 2, 62);
     this.navArrow.setRotation(angleToTarget + Math.PI / 2);
-    this.distText.setPosition(this.scale.width / 2, 84);
-    this.reverseHintText.setPosition(this.scale.width / 2, 108);
+    this.reverseHintText.setPosition(this.scale.width / 2, 86);
 
     // Parking / Completion Check
     const inZone = Phaser.Geom.Rectangle.Contains(this.targetZone, this.player.x, this.player.y);
@@ -1492,11 +1478,11 @@ export class CityDriveScene extends Phaser.Scene {
       if (inZone) {
         this.completed = true;
         this.reverseHintText.setVisible(false);
-        this.distText.setText(doneLabel);
+        this.bridge.onCityGuidanceChanged?.(doneLabel);
         this.bridge.onCitySegmentComplete(this.preset, this.cleanRun);
       } else {
         const remaining = passNav?.distance ?? cityNav?.distance ?? distToTarget;
-        this.distText.setText(`${rampLabel} · ${Math.max(0, Math.round(remaining / 6))} m`);
+        this.bridge.onCityGuidanceChanged?.(`${rampLabel} · ${Math.max(0, Math.round(remaining / 6))} m`);
         const hint = this.passTraffic?.situation(this.player).hint;
         if (onIce || hint) this.reverseHintText.setText([onIce ? 'Glatteis' : '', hint].filter(Boolean).join(' · '))
           .setVisible(true);
@@ -1508,7 +1494,7 @@ export class CityDriveScene extends Phaser.Scene {
     } else if (parkingReady) {
       this.dwellInTargetSec += dt;
       const holdPct = Math.min(100, Math.round(this.dwellInTargetSec / CITY_PARKING_DWELL_SEC * 100));
-      this.distText.setText(`✓ Perfekt! Halten… (${holdPct}%)`);
+      this.bridge.onCityGuidanceChanged?.(`✓ Perfekt! Halten… (${holdPct}%)`);
       if (this.dwellInTargetSec >= CITY_PARKING_DWELL_SEC) {
         this.completed = true;
         this.reverseHintText.setVisible(false);
@@ -1523,7 +1509,7 @@ export class CityDriveScene extends Phaser.Scene {
       const goalHint = chargingBay ? 'Zu einer freien Ladebucht'
         : approach && !this.cityApproachReached ? approach.label
           : cityGuide?.label ?? 'Ins Ziel einparken';
-      this.distText.setText(chargingBay && !nearest
+      this.bridge.onCityGuidanceChanged?.(chargingBay && !nearest
         ? 'Alle Ladebuchten belegt'
         : `${goalHint} · ${Math.max(0, Math.round((cityNav?.distance ?? distToTarget) / 6))} m`);
     }
@@ -1540,7 +1526,7 @@ export class CityDriveScene extends Phaser.Scene {
     const portX = carX - Math.sin(this.player.rotation) * rear;
     const portY = carY + Math.cos(this.player.rotation) * rear;
 
-    this.distText.setText('🚶 Fahrer steigt aus & steckt Ladekabel an…');
+    this.bridge.onCityGuidanceChanged?.('🚶 Fahrer steigt aus & steckt Ladekabel an…');
     const driver = this.add.image(carX - 18, carY, 'ped_driver').setDepth(18);
 
     const statusTag = this.add

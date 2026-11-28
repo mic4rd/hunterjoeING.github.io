@@ -10,49 +10,7 @@ export default function register(test, game) {
   } = game;
   const { route1: level, route2: l2, mkRun, mkScene } = createFixtures(game);
 
-  test('Neu clears Level 3 charges from the planner and the forecast sent to the map', t => {
-    const winter = getLevelById(WINTER_LEVEL_ID);
-    const plan = createDefaultPlan(winter, 'mg4_standard');
-    const route = winter.routeOptions.find(option => option.id === plan.selectedRouteId);
-    plan.plannedStops.push({ ...route.defaultPlannedStops[0] });
-    const reset = new DomStub();
-    const root = new DomStub();
-    const getElementById = document.getElementById;
-    const requestAnimationFrame = window.requestAnimationFrame;
-    document.getElementById = id => id === 'btn-reset-campaign' ? reset : null;
-    window.requestAnimationFrame = () => {};
-    t.after(() => {
-      document.getElementById = getElementById;
-      window.requestAnimationFrame = requestAnimationFrame;
-    });
-
-    const bridge = { plan, level: winter };
-    let mapForecast;
-    const map = { scene: { isActive: () => true }, refreshDynamicState(forecast) { mapForecast = forecast; } };
-    const planner = new PlanningUI(root, {});
-    planner.activeTab = 'route';
-    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
-      level: winter, plan, bridge, save: { cashEur: 26000, ownedVehicleId: plan.vehicleId, unlockedLevelOrder: 3 },
-      eventModal: { close() {} }, resultsUI: { hide() {} }, drivingHUD: { setMode() {} },
-      stageWrapEl: new DomStub(), plannerEl: root, planningUI: planner, stopAllGameplayScenes() {},
-      game: { scene: { getScene: () => map, start() {} } }
-    });
-    controller.bindTopbarButtons();
-    controller.renderPlanning();
-    assert.match(root.innerHTML, /class="planned-stop-pill"/);
-    const arrivalWithCharge = mapForecast.finalArrivalSocPct;
-
-    reset.click();
-
-    assert.equal(bridge.level, winter);
-    assert.equal(bridge.plan, controller.plan);
-    assert.deepEqual(bridge.plan.plannedStops, []);
-    assert.doesNotMatch(root.innerHTML, /class="planned-stop-pill"/);
-    assert.ok(mapForecast.finalArrivalSocPct < Math.min(0, arrivalWithCharge));
-    assert.match(root.innerHTML, new RegExp(`Ziel-SoC / Budget</span>\\s*<strong>${mapForecast.finalArrivalSocPct}%`));
-  });
-
-  test('City property damage refreshes the stress pill while the notice pauses the drive', () => {
+  test('City property damage updates stress and pauses the drive while the notice is open', () => {
     const run = mkRun(level);
     const hudRoot = new DomStub();
     const modalRoot = new DomStub();
@@ -62,13 +20,13 @@ export default function register(test, game) {
     });
     hud.setMode('city');
     hud.update(level, run, 1, 'Stadtfahrt Aachen');
-    const stress = hudRoot.querySelector('[data-field="stress"]');
-    assert.match(stress.innerHTML, /😌 Stress: <strong>20%/);
+    assert.doesNotMatch(hudRoot.innerHTML, /data-field="stress"|data-field="pred"/);
+    assert.equal(run.stress, 20);
 
     assert.equal(evaluatePropertyDamage(50), null);
     controller.handlePropertyDamage(evaluatePropertyDamage(60));
 
-    assert.match(stress.innerHTML, /😐 Stress: <strong>30%<\/strong> · 🚻 70% · Hunger 90%/);
+    assert.equal(run.stress, 30);
     assert.equal(hudRoot.querySelector('[data-field="route"]').textContent, 'Stadtfahrt Aachen');
     assert.match(hudRoot.innerHTML, /<b>H<\/b>&nbsp;hupen/);
     assert.match(modalRoot.innerHTML, /Ein paar Kratzer am Auto/);

@@ -1,3 +1,4 @@
+import { displaySoc } from './TripDisplay';
 import type { LevelConfig, RunState } from '../types';
 import { totalRunCost } from '../sim/ScoringEngine';
 
@@ -22,7 +23,7 @@ export function formatDrivingCosts(run: RunState): string {
 export function renderDriveStatus(level: LevelConfig, run: RunState): string {
   return `<div class="er-modal-drive-status" aria-label="Fahrtstatus beim Öffnen">
     <span>Hunger <b>${Math.round(run.hungerNeed)} %</b></span>
-    <span>Akku <b>${Math.round(run.socPct)} %</b></span>
+    <span>Akku <b>${displaySoc(run.socPct)}</b></span>
     <span>Stress <b>${Math.round(run.stress)} %</b></span>
     <span>Ausgaben <b>${formatDrivingCosts(run)}</b></span>
     <time>${formatClock(level, run.elapsedMinutes)}</time>

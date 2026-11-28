@@ -74,6 +74,7 @@ export default function register(test, game) {
   function prepareCityUpdate(city, preset, level) {
     city.preset = preset;
     city.bridge.level = level;
+    city.bridge.onCityGuidanceChanged = text => { city.guidance = text; };
     city.bridge.touch = { left: false, right: false, up: false, down: false, brake: false };
     city.targetZone = city.place.targetZone;
     city.passThrough = city.place.passThrough;
@@ -613,12 +614,12 @@ export default function register(test, game) {
     start.update(0, 50);
     assert.equal(start.reverseHintText.text, 'Falsche Auffahrt · bitte wenden');
     assert.equal(start.reverseHintText.visible, true);
-    assert.match(start.distText.text, /Zur A44 · Aachen-Brand/);
+    assert.match(start.guidance, /Zur A44 · Aachen-Brand/);
     assert.equal(start.cleanRun, true);
     assert.deepEqual(completed, []);
     start.player.setPosition(start.targetZone.centerX, start.targetZone.centerY);
     start.update(50, 50);
-    assert.match(start.distText.text, /^A44 erreicht/);
+    assert.match(start.guidance, /^A44 erreicht/);
     assert.deepEqual(completed, [['aachen_start', true]]);
 
     const finish = createCity('aachen_finish', undefined, true, level1.defaultRouteId, true).city;
@@ -626,7 +627,7 @@ export default function register(test, game) {
     let confetti = 0;
     finish.triggerArrivalConfetti = () => { confetti++; };
     finish.update(0, 50);
-    assert.match(finish.distText.text, /Nach Hause · Pontviertel/);
+    assert.match(finish.guidance, /Nach Hause · Pontviertel/);
     finish.player.setPosition(finish.targetZone.centerX, finish.targetZone.centerY);
     for (let frame = 0; frame < 11; frame++) finish.update(50 + frame * 50, 50);
     assert.equal(confetti, 0);
@@ -771,7 +772,7 @@ export default function register(test, game) {
     start.update(0, 50);
     assert.equal(start.reverseHintText.visible, true);
     assert.match(start.reverseHintText.text, /Falsche Auffahrt/);
-    assert.match(start.distText.text, /A8 Salzburg/);
+    assert.match(start.guidance, /A8 Salzburg/);
     assert.equal(start.cleanRun, true);
     assert.deepEqual(completed, []);
     start.player.setPosition(start.targetZone.centerX, start.targetZone.centerY);
@@ -783,11 +784,11 @@ export default function register(test, game) {
     prepareCityUpdate(finish, 'innsbruck_finish', level);
     finish.bridge.onCitySegmentComplete = (...args) => completed.push(args);
     finish.update(0, 50);
-    assert.match(finish.distText.text, /Innsbruck-West/);
+    assert.match(finish.guidance, /Innsbruck-West/);
     const { goal } = finish.place.cityGuide.approach;
     finish.player.setPosition(goal.x, goal.y);
     finish.update(50, 50);
-    assert.match(finish.distText.text, /Hotelparkplatz/);
+    assert.match(finish.guidance, /Hotelparkplatz/);
     finish.player.setPosition(finish.targetZone.centerX, finish.targetZone.centerY);
     for (let frame = 0; frame < 11; frame++) finish.update(100 + frame * 50, 50);
     assert.equal(completed.length, 1);

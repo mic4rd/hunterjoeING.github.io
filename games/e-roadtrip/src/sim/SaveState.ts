@@ -12,7 +12,8 @@ export function loadCampaignSave(): CampaignSave {
         cashEur: typeof parsed.cashEur === 'number' ? parsed.cashEur : 26000,
         ownedVehicleId: typeof parsed.ownedVehicleId === 'string' ? parsed.ownedVehicleId : null,
         unlockedLevelOrder: typeof parsed.unlockedLevelOrder === 'number' ? parsed.unlockedLevelOrder : 1,
-        completedLevels: parsed.completedLevels && typeof parsed.completedLevels === 'object' ? parsed.completedLevels : {}
+        completedLevels: parsed.completedLevels && typeof parsed.completedLevels === 'object' ? parsed.completedLevels : {},
+        ...(parsed.planningStops && typeof parsed.planningStops === 'object' ? { planningStops: parsed.planningStops } : {})
       };
     }
   } catch (_) {}

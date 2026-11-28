@@ -115,7 +115,7 @@ export default function register(test) {
 
     const page = read(directory + 'index.html');
     const urls = [...page.matchAll(/\b(?:href|src)="([^"]+)"/g)].map(match => new URL(match[1], 'https://example.test/' + directory));
-    for (const path of ['./styles.css', './dist/e-roadtrip.js', '../../shared/releases.js', '../../shared/update-banner.js']) {
+    for (const path of ['./styles.css', './controls.css', './dist/e-roadtrip.js', '../../shared/releases.js', '../../shared/update-banner.js']) {
       const { pathname } = new URL(path, 'https://example.test/' + directory);
       const matches = urls.filter(url => url.pathname === pathname);
       assert.equal(matches.length, 1, path);
@@ -123,9 +123,9 @@ export default function register(test) {
     }
   });
 
-  test('the hub shows the unread v0.6 dot for the full release window', () => {
+  test('the hub shows the unread v0.7 dot for the full release window', () => {
     const window = { ARCADE_RELEASES: loadCatalog() };
-    let now = new Date(2026, 10, 25, 12).getTime();
+    let now = new Date(2026, 10, 28, 12).getTime();
     class FixedDate extends Date {
       constructor(value = now) { super(value); }
     }
@@ -140,14 +140,20 @@ export default function register(test) {
       }
     });
     const { badgeHtml, latest, markSeen } = window.ArcadeUpdates;
-    assert.equal(latest('eroadtrip').version, '0.6.0');
-    assert.match(badgeHtml('eroadtrip'), /arcade-update-dot.*Neues Update v0\.6/s);
-    now = new Date(2026, 11, 9, 12).getTime();
+    const release = latest('eroadtrip');
+    assert.equal(release.version, '0.7.0');
+    assert.equal(release.type, 'feature');
+    assert.equal(release.date, '2026-11-28');
+    assert.equal(release.author, 'Michi');
+    assert.equal(release.model, 'Sol 6.2');
+    assert.ok(release.highlights.length >= 3 && release.highlights.length <= 5);
+    assert.match(badgeHtml('eroadtrip'), /arcade-update-dot.*Neues Update v0\.7/s);
+    now = new Date(2026, 11, 12, 12).getTime();
     assert.match(badgeHtml('eroadtrip'), /arcade-update-dot/);
     markSeen('eroadtrip');
-    assert.match(badgeHtml('eroadtrip'), /Neues Update v0\.6/);
+    assert.match(badgeHtml('eroadtrip'), /Neues Update v0\.7/);
     assert.doesNotMatch(badgeHtml('eroadtrip'), /arcade-update-dot/);
-    now = new Date(2026, 11, 10, 12).getTime();
+    now = new Date(2026, 11, 13, 12).getTime();
     assert.equal(badgeHtml('eroadtrip'), '');
     assert.equal(badgeHtml('arcade'), '');
   });
