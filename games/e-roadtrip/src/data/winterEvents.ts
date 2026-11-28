@@ -16,7 +16,7 @@ export const WINTER_START_EVENT: GameEventDef = {
   title: 'Kaltstart in München · 06:30 Uhr · −8 °C',
   icon: '❄️',
   category: 'family',
-  description: 'Die Winterfahrt an den Gardasee beginnt. Vor der Abfahrt kannst du Akku und Innenraum vorwärmen.',
+  description: 'Die Winterreifen sind montiert. Vor der Abfahrt kannst du Akku und Innenraum vorwärmen. Kalt braucht der Akku anfangs mehr Energie.',
   choices: [
     choice('winter_precondition', 'Vorkonditionieren', `+${precondition.timeDeltaMin} Min · ${precondition.socDeltaPct} % Akku · warmer Innenraum`,
       'Akku und Innenraum sind warm. Ihr fahrt entspannt los.', precondition),

@@ -40,7 +40,8 @@ export default function register(test, game) {
     assert.equal(save.unlockedLevelOrder, 3);
     planner.render(level, plan, save, forecast);
     assert.match(root.innerHTML, /id="btn-start-trip"/);
-    assert.match(root.innerHTML, /Winterreifen sind Pflicht und bereits montiert/);
+    assert.match(root.innerHTML, /Winterregeln im Reiseplan/);
+    assert.doesNotMatch(root.innerHTML, /Winterreifen sind montiert/);
   });
 
   test('München departure applies either cold-start choice before the city and books the exit before the highway', t => {
@@ -58,6 +59,7 @@ export default function register(test, game) {
         eventModal: { showDynamicEvent(event, choose, resume) {
           assert.equal(event, WINTER_START_EVENT);
           assert.match(event.title, /München.*06:30.*−8 °C/);
+          assert.match(event.description, /Winterreifen sind montiert.*Kalt braucht der Akku/);
           assert.equal(controller.bridge.paused, true);
           assert.equal(controller.bridge.runState.elapsedMinutes, 0);
           choose(event.choices[precondition ? 0 : 1]);
@@ -109,7 +111,16 @@ export default function register(test, game) {
     assert.equal(nextWinterRoadEvent(level, run, a), 'evt_inntal_ski_jam');
     run.triggeredEventIds.push('evt_inntal_ski_jam');
     run.legProgressKm = 24;
-    assert.equal(nextWinterRoadEvent(level, run, border), 'evt_vignette_check');
+    const upcoming = nextWinterRoadEvent(level, run, border);
+    assert.equal(upcoming, 'evt_vignette_check');
+    const controller = Object.assign(controllerWithRun(run), {
+      drivingHUD: { clearTouchStates() {} },
+      eventModal: { showDynamicEvent(event) {
+        assert.equal(event.title, 'Vignette vor Kufstein');
+        assert.match(event.description, /Inntal-Autobahn beginnt gleich/);
+      } }
+    });
+    controller.handleDynamicEvent(upcoming);
     run.legProgressKm = 14;
     assert.equal(nextWinterRoadEvent(level, run, b), 'evt_snowplough_convoy');
     run.triggeredEventIds.push('evt_snowplough_convoy');

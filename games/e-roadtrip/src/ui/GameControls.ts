@@ -21,6 +21,7 @@ export class GameControls {
   private readonly menu = document.querySelector<HTMLDialogElement>('#er-game-menu')!;
   private readonly reset = document.querySelector<HTMLDialogElement>('#er-reset-dialog')!;
   private readonly pauseButtons = document.querySelectorAll<HTMLButtonElement>('[data-er-pause]');
+  private readonly soundButton = document.getElementById('btn-mute');
   private driving = false;
   private paused = false;
 
@@ -37,9 +38,11 @@ export class GameControls {
     bind('btn-er-leaderboard', () => this.fromMenu(() => window.ArcadeScores?.openLeaderboardModal?.(actions.boardId())));
     bind('btn-er-player', () => this.fromMenu(() => window.ArcadeScores?.openPlayerNameModal?.()));
     bind('btn-er-feedback', () => this.fromMenu(() => window.ArcadeFeedback?.openModal('eroadtrip')));
-    document.getElementById('btn-mute')?.addEventListener('click', event => {
-      window.ArcadeAudio?.toggleMute?.(event.currentTarget as HTMLElement);
+    this.soundButton?.addEventListener('click', () => {
+      window.ArcadeAudio?.toggleMute?.();
+      this.updateSoundLabel();
     });
+    this.updateSoundLabel();
 
     const touch = document.getElementById('btn-toggle-touch');
     const setTouchLabel = (on: boolean) => {
@@ -67,6 +70,7 @@ export class GameControls {
   }
 
   public openMenu(): void {
+    this.updateSoundLabel();
     if (!this.paused) this.togglePause(false);
     this.menu.showModal();
   }
@@ -87,6 +91,13 @@ export class GameControls {
     this.updatePauseButtons();
     if (playSound) SoundFX.click();
     return true;
+  }
+
+  private updateSoundLabel(): void {
+    if (!this.soundButton) return;
+    const muted = window.ArcadeAudio?.isMuted() ?? false;
+    this.soundButton.textContent = muted ? 'Ton aus' : 'Ton an';
+    this.soundButton.classList.toggle('muted', muted);
   }
 
   private updatePauseButtons(): void {

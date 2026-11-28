@@ -732,6 +732,10 @@ export default function register(test, game) {
     city.update(0, 16);
     assert.ok(city.carSpeed < 110 && run.elapsedMinutes > 0);
     assert.match(city.reverseHintText.text, /Überholen möglich/);
+    city.updateNavigationAndArrival(0, true);
+    assert.match(city.reverseHintText.text, /Glatteis · sanft lenken und bremsen/);
+    city.updateNavigationAndArrival(0, false);
+    assert.doesNotMatch(city.reverseHintText.text, /Glatteis/);
     const steerAlongStraight = (lane, until) => {
       for (let i = 0; i < 200 && !until(); i++) {
         const player = city.player;
@@ -831,6 +835,75 @@ export default function register(test, game) {
     for (const speed of [200, -200, 230]) assert.deepEqual(evaluatePropertyDamage(speed), airbag);
   });
 
+  test('The first Aachen departure impact stops and marks the car, a second one keeps the airbag tier', () => {
+    const { city } = createCity('aachen_start', undefined, true, route1.defaultRouteId, false, 1);
+    prepareCityUpdate(city, 'aachen_start', route1);
+    const run = mkRun(route1);
+    city.bridge.runState = run;
+    city.cameras = { main: { shake() {} } };
+    city.add.circle = sprite;
+    let expire;
+    city.time = { delayedCall(_ms, callback) { expire = callback; return { remove() {} }; } };
+
+    city.carSpeed = 200;
+    city.hitProperty('worldEdge', { x: 303, y: 180 });
+    assert.equal(city.carSpeed, 0);
+    assert.equal(city.bridge.paused, false);
+    assert.equal(run.aachenDepartureGraceUsed, true);
+    assert.deepEqual(city.damageEvents, []);
+    assert.equal(city.departureImpact.x, 303);
+    assert.equal(city.departureImpact.y, 180);
+    city.updateNavigationAndArrival(0, false);
+    assert.equal(city.reverseHintText.text, 'Zurück auf die Fahrspur');
+    assert.ok(city.navArrow.scale > 1.5);
+    city.carSpeed = 20;
+    city.updateNavigationAndArrival(0, false);
+    assert.equal(city.navArrow.scale, 1);
+    expire();
+
+    city.carSpeed = 200;
+    city.hitProperty('water');
+    assert.equal(city.bridge.paused, true);
+    assert.deepEqual(city.damageEvents, [evaluatePropertyDamage(200)]);
+  });
+
+  test('A hard contact with traffic also uses the departure grace once', () => {
+    const city = new CityDriveScene();
+    const run = mkRun(route1);
+    const collisions = [];
+    city.bridge = { runState: run, paused: false, onCollisionEvent: info => collisions.push(info) };
+    city.player = sprite(100, 100);
+    city.add = { circle: sprite };
+    city.time = { delayedCall() { return { remove() {} }; } };
+    city.cameras = { main: { shake() {} } };
+    city.physics = { world: { pause() {} } };
+
+    city.carSpeed = 230;
+    city.handleCollision('car', 100, 85, 10);
+    assert.equal(city.carSpeed, 0);
+    assert.equal(city.bridge.paused, false);
+    assert.equal(run.collisionsCount, 0);
+    assert.deepEqual(collisions, []);
+
+    city.carSpeed = 230;
+    city.handleCollision('car', 100, 85, 10);
+    assert.equal(city.bridge.paused, true);
+    assert.equal(collisions[0].playerAtFault, true);
+    assert.equal(run.collisionsCount, 1);
+  });
+
+  test('The hard-contact protection is limited to the first Level 1 city departure', () => {
+    const { useAachenDepartureGrace } = game;
+    const laterStops = ['charger_park', 'hannover_messe', 'aachen_finish', 'autobahn'];
+    for (const preset of laterStops) assert.equal(useAachenDepartureGrace(mkRun(route1), preset, 230), false);
+    assert.equal(useAachenDepartureGrace(mkRun(getLevelById('level_2_family_summer')), 'aachen_start', 230), false);
+    const run = mkRun(route1);
+    assert.equal(useAachenDepartureGrace(run, 'aachen_start', 199), false);
+    assert.equal(useAachenDepartureGrace(run, 'aachen_start', 200), true);
+    assert.equal(useAachenDepartureGrace(run, 'aachen_start', 200), false);
+    assert.equal(evaluatePropertyDamage(230).tier, 'airbag');
+  });
+
   test('Charger posts trigger property damage before the car bumper reaches the post', t => {
     t.mock.method(Math, 'random', () => 0.5);
     const station = getChargerById('chg_herford_tesla');
@@ -907,6 +980,7 @@ export default function register(test, game) {
       ['cyclist', 60, 85, 10, true], ['pedestrian', 120, 85, 10, true]
     ]) {
       const city = new CityDriveScene();
+      city.preset = 'koeln_ring';
       const run = mkRun();
       let collision;
       city.bridge = {

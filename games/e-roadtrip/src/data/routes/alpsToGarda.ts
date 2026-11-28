@@ -166,21 +166,21 @@ export const ALPS_TO_GARDA_ROUTES: RouteOption[] = [
   {
     id: 'l3_route_a_inntal', name: 'Route A · Brenner-Autobahn', shortLabel: 'Brenner-Autobahn',
     highwaySummary: 'A8/A93 → A12/A13 Brenner → A22/A4',
-    description: 'Die schnellste Route führt über Kufstein, Innsbruck und den Brenner (1.370 m). Dichter Ski- und Lkw-Verkehr. Vignette und Streckenmaut einplanen.',
+    description: 'Über den Brenner fährst du mit Vignette ab Kufstein, Licht im Inntal-Tunnel und Streckenmaut auf der A13.',
     elevationProfile: 'Hügelig', trafficRisk: 'Hoch', chargingDensity: 'Sehr dicht', colorHex: 0x3b82f6,
     legs: a, defaultPlannedStops: stops(a, ['innsbruck_tesla', 80], ['trento_ionity', 63])
   },
   {
     id: 'l3_route_b_fernpass_reschen', name: 'Route B · Fernpass & Reschenpass', shortLabel: 'Fernpass & Reschen',
     highwaySummary: 'A95/B2 → B179/B180 → SS40/SS38 → A22/A4',
-    description: 'Über den Fernpass (1.216 m) am Fernsteinsee und den Reschenpass (1.504 m), vorbei am Kirchturm im Reschensee. Maut erst ab der A22.',
+    description: 'Am Fernpass gilt vor der ersten Kehre Kettenpflicht, und die Maut beginnt erst auf der A22 hinter dem Reschenpass.',
     elevationProfile: 'Bergig / Pässe', trafficRisk: 'Niedrig', chargingDensity: 'Ausgewogen', colorHex: 0xf59e0b,
     legs: b, defaultPlannedStops: stops(b, ['imst_tesla', 82], ['trento_ionity', 63])
   },
   {
     id: 'l3_route_c_jaufenpass', name: 'Route C · Jaufenpass', shortLabel: 'Jaufenpass',
     highwaySummary: 'A8/A93 → A12/A13/A22 → SS44 Jaufenpass → A22/A4',
-    description: 'Hinter dem Brenner geht es bei Sterzing auf die enge Passstraße. Der Jaufenpass (2.094 m) verlangt in beiden Rampen vorsichtiges Fahren.',
+    description: 'Nach Vignette und Inntal-Tunnel beginnt am Jaufenpass die Kettenpflicht vor den ersten engen Kehren.',
     elevationProfile: 'Bergig / Pässe', trafficRisk: 'Mittel', chargingDensity: 'Ausgewogen', colorHex: 0x10b981,
     legs: c, defaultPlannedStops: stops(c, ['innsbruck_tesla', 76], ['sterzing_neogy', 77], ['trento_ionity', 63])
   }

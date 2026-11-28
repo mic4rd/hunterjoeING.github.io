@@ -9,7 +9,9 @@ import { getChargerById } from '../data/europeMap';
 import { MONTPELLIER_HOTEL_GOAL, MONTPELLIER_SEA } from '../data/cityLayouts/montpellier';
 import { isRearParked } from '../sim/ChargingBay';
 import { applyMontpellierWeather, MONTPELLIER_LIGHTING } from '../sim/CoastalLight';
-import { evaluatePropertyDamage, MIN_DAMAGE_IMPACT_PX_PER_SEC, recordConeHit, STATIC_CONTACT_CLEARANCE_PX } from '../sim/PropertyDamage';
+import {
+  evaluatePropertyDamage, MIN_DAMAGE_IMPACT_PX_PER_SEC, recordConeHit, STATIC_CONTACT_CLEARANCE_PX, useAachenDepartureGrace
+} from '../sim/PropertyDamage';
 import { pointInCityRect } from '../sim/WinterCity';
 import { createCityMinimap } from './MappedCityPainter';
 import { COASTAL_BACKGROUND, createSeaGlitter, followCoastalShadow } from './CoastalEffects';
@@ -44,6 +46,8 @@ type TurnSignal = -1 | 0 | 1;
 export const CITY_STOP_SPEED_PX_PER_SEC = 8;
 export const CITY_TURN_SIGNAL_HZ = 1.5;
 const CITY_PARKING_DWELL_SEC = 0.6;
+const AACHEN_IMPACT_NOTICE_MS = 4000;
+const AACHEN_IDLE_GUIDE_SCALE = 1.75;
 const SIGNAL_COLOR: Record<SignalPhase, number> = { green: 0x22c55e, amber: 0xfacc15, red: 0xef4444 };
 
 export class CityDriveScene extends Phaser.Scene {
@@ -147,6 +151,7 @@ export class CityDriveScene extends Phaser.Scene {
   private collisionGraceSec = 0;
   private collisionRecoveryHeading?: number;
   private bumpFeedbackSec = 0;
+  private departureImpact?: Phaser.GameObjects.Arc;
   private violationCooldownSec = 0;
   private stormFlashTimer = 4;
   private completed = false;
@@ -182,6 +187,7 @@ export class CityDriveScene extends Phaser.Scene {
     this.collisionGraceSec = 0;
     this.collisionRecoveryHeading = undefined;
     this.bumpFeedbackSec = 0;
+    this.departureImpact = undefined;
     this.propertyContacts.clear();
     this.cones = [];
     this.hitCones.clear();
@@ -511,7 +517,7 @@ export class CityDriveScene extends Phaser.Scene {
     return this.place.parkedVehicles?.some(rect => capsuleOverlapsRect(shape, rect)) ?? false;
   }
 
-  private hitProperty(contact: PropertyContact): void {
+  private hitProperty(contact: PropertyContact, at: { x: number; y: number } = this.player): void {
     const impactSpeed = Math.abs(this.carSpeed);
     this.carSpeed = 0;
     if (this.propertyContacts.has(contact) || this.collisionGraceSec > 0 || this.completed || this.bridge.paused) return;
@@ -522,11 +528,27 @@ export class CityDriveScene extends Phaser.Scene {
       return;
     }
     this.propertyContacts.add(contact);
+    if (damage.tier === 'airbag' && this.protectDepartureImpact(impactSpeed, at)) return;
     if (this.place.passRoad || this.place.cityGuide) this.cleanRun = false;
     SoundFX.bump();
     this.bridge.paused = true;
     this.physics.world.pause();
     this.bridge.onPropertyDamage(damage);
+  }
+
+  private protectDepartureImpact(speed: number, at: { x: number; y: number }): boolean {
+    if (!useAachenDepartureGrace(this.bridge.runState, this.preset, speed)) return false;
+    this.carSpeed = 0;
+    this.travelHeading = undefined;
+    SoundFX.bump();
+    this.cameras.main.shake(160, 0.005);
+    const marker = this.add.circle(at.x, at.y, 18, 0xfacc15, 0.24).setStrokeStyle(3, 0xfacc15).setDepth(18);
+    this.departureImpact = marker;
+    this.activeTimers.push(this.time.delayedCall(AACHEN_IMPACT_NOTICE_MS, () => {
+      marker.destroy();
+      this.departureImpact = undefined;
+    }));
+    return true;
   }
 
   private releasePropertyContacts(shape: Capsule): void {
@@ -616,22 +638,22 @@ export class CityDriveScene extends Phaser.Scene {
     if (moving) {
       if (this.place.passRoad && !passRoadContains(this.place.passRoad, shape)) {
         this.travelHeading = undefined;
-        this.hitProperty('passEdge');
+        this.hitProperty('passEdge', { x, y });
         return false;
       }
       if (!capsuleInsideWorld(shape, this.worldW, this.worldH)) {
-        this.hitProperty('worldEdge');
+        this.hitProperty('worldEdge', { x, y });
         return false;
       }
       const contact = this.obstacleRects.find(rect => capsuleOverlapsRect(shape, rect)) ??
         this.obstacleCircles.find(circle => capsulesOverlap(shape, circle)) ??
         (this.passTraffic && capsulesOverlap(shape, this.passTraffic.parked) ? this.passTraffic.parked : undefined);
       if (contact) {
-        this.hitProperty(contact);
+        this.hitProperty(contact, { x, y });
         return false;
       }
       if (this.hitsWater(shape)) {
-        this.hitProperty('water');
+        this.hitProperty('water', { x, y });
         return false;
       }
       if (this.hitsParkedVehicle(shape)) {
@@ -717,6 +739,7 @@ export class CityDriveScene extends Phaser.Scene {
       this.carSpeed = kind === 'obstacle' ? -this.carSpeed * 0.4 : 0;
       return;
     }
+    if (this.protectDepartureImpact(this.carSpeed, { x: otherX, y: otherY })) return;
 
     const fault = evaluateCollisionFault(
       kind,
@@ -1451,7 +1474,10 @@ export class CityDriveScene extends Phaser.Scene {
     const distToTarget = Phaser.Math.Distance.Between(this.player.x, this.player.y, targetX, targetY);
     this.navArrow.setPosition(this.scale.width / 2, 62);
     this.navArrow.setRotation(angleToTarget + Math.PI / 2);
-    this.reverseHintText.setPosition(this.scale.width / 2, 86);
+    const leavingAachen = this.preset === 'aachen_start' && this.bridge.level.order === 1;
+    const stopped = Math.abs(this.carSpeed) < CITY_STOP_SPEED_PX_PER_SEC;
+    this.navArrow.setScale(leavingAachen && stopped ? AACHEN_IDLE_GUIDE_SCALE : 1);
+    this.reverseHintText.setPosition(this.scale.width / 2, 86).setWordWrapWidth(this.scale.width - 24);
 
     // Parking / Completion Check
     const inZone = Phaser.Geom.Rectangle.Contains(this.targetZone, this.player.x, this.player.y);
@@ -1484,7 +1510,7 @@ export class CityDriveScene extends Phaser.Scene {
         const remaining = passNav?.distance ?? cityNav?.distance ?? distToTarget;
         this.bridge.onCityGuidanceChanged?.(`${rampLabel} · ${Math.max(0, Math.round(remaining / 6))} m`);
         const hint = this.passTraffic?.situation(this.player).hint;
-        if (onIce || hint) this.reverseHintText.setText([onIce ? 'Glatteis' : '', hint].filter(Boolean).join(' · '))
+        if (onIce || hint) this.reverseHintText.setText([onIce ? 'Glatteis · sanft lenken und bremsen' : '', hint].filter(Boolean).join(' · '))
           .setVisible(true);
       }
     } else if (parked) {
@@ -1517,6 +1543,7 @@ export class CityDriveScene extends Phaser.Scene {
     if (!this.completed && cityGuide?.wrongExits.some(exit => pointInCityRect(this.player, exit.zone))) {
       this.reverseHintText.setText(cityGuide.wrongExitHint ?? 'Falsche Auffahrt · bitte wenden').setVisible(true);
     }
+    if (this.departureImpact) this.reverseHintText.setText('Zurück auf die Fahrspur').setVisible(true);
   }
 
   private playDriverPlugInSequence({ x: pillarX, y: pillarY }: PaintedChargingBay['pillar']): void {

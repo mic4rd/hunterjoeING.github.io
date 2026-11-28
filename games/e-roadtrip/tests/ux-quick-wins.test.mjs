@@ -4,9 +4,9 @@ import { createFixtures } from './fixtures.mjs';
 
 export default function register(test, game) {
   const {
-    CHARGERS, DrivingHUD, EventModal, GameControls, NETWORK_LABELS, PlanningUI,
+    CHARGERS, DrivingHUD, ERoadtripController, EventModal, GameControls, NETWORK_LABELS, PlanningUI,
     QUIET_SOC_PENALTY_POINTS, createPlayerPlan, evaluateTripPlan, finalSocPenalty, forecastRating,
-    getChargerById, getLevelById, getVehicleById, isStationOnLeg, getActiveRouteLegs,
+    estimateChargeSession, getChargerById, getLevelById, getVehicleById, isStationOnLeg, getActiveRouteLegs,
     loadCampaignSave, loadPlanningStops, predictLiveTripSoc, rememberPlanningStops, resetCampaignSave,
     saveCampaignState, shortfallText, suggestedLegs, switchReturnRouteInPlan, switchRouteInPlan, tripStartDisplay
   } = game;
@@ -149,19 +149,81 @@ export default function register(test, game) {
     assert.equal(root.querySelector('[data-field="shortfall"]').textContent, shortfallText(prediction.shortfall, car.batteryKwh));
   });
 
-  test('The charging dialog shows display names and shopping copy', t => {
-    const station = getChargerById('chg_messe_ac_a2');
+  test('AC and DC charging dialogs show charge estimates, shop copy and a DC-only chart', t => {
     const root = new DomStub();
     const modal = new EventModal(root);
     t.after(() => modal.close());
-    modal.showChargingSession(station, route1, mkRun(route1), 80, () => assert.fail('unexpected charging completion'));
-    const details = ['#charge-dynamic-top', '#break-buttons-box', '#vts-mount']
-      .map(selector => root.querySelector(selector).innerHTML).join('');
-    assert.match(details, /AC-Laden · AC Dorf/);
-    assert.match(details, /Shoppen · 10 Min · 50 €/);
-    assert.doesNotMatch(details, /AC_VILLAGE|Frau shoppen/);
-    assert.doesNotMatch(details, negativePercent);
+    const run = mkRun(route1);
+    run.socPct = 43;
+    for (const [id, type, target] of [['chg_messe_ac_a2', 'AC-Laden', 80], ['chg_aachener_land_ionity', 'DC-Schnellladen', 72]]) {
+      const station = getChargerById(id);
+      modal.showChargingSession(station, route1, run, target, () => assert.fail('unexpected charging completion'));
+      const details = root.querySelector('#charge-dynamic-top').innerHTML.replace(/\s+/g, ' ');
+      const expected = estimateChargeSession(car, station, run.socPct, target, []);
+      assert.ok(details.includes(type));
+      assert.ok(details.includes(`Bis ${target} % dauert das ca. ${expected.durationMinutes} Min und kostet ca. ${expected.costEur.toFixed(2).replace('.', ',')} €`));
+      assert.ok(details.includes('Essen und Toilette laufen parallel'));
+      if (target === 80) {
+        assert.match(details, /AC Dorf.*7 kW, 0,49 €\/kWh/);
+        assert.doesNotMatch(details, /charge-curve-box|<svg/);
+      } else {
+        assert.match(details, /charge-curve-box/);
+        assert.match(details, />kW<.*>SoC %</);
+      }
+      assert.doesNotMatch(details, /AC_VILLAGE/);
+      assert.doesNotMatch(details, negativePercent);
+      assert.doesNotMatch(root.innerHTML, /vts-mount|er-vts-corner/);
+    }
+    assert.match(root.querySelector('#break-buttons-box').innerHTML, /Shoppen · 10 Min · 50 €/);
     assert.ok(CHARGERS.every(site => NETWORK_LABELS[site.network] && NETWORK_LABELS[site.network] !== site.network));
+  });
+
+  test('An already reached target offers skipping or raising it with a new quote', t => {
+    const root = new DomStub();
+    const modal = new EventModal(root);
+    t.after(() => modal.close());
+    const run = mkRun(route1);
+    run.socPct = 96;
+    const station = getChargerById('chg_messe_ac_a2');
+    const top = root.querySelector('#charge-dynamic-top');
+    const actions = root.querySelector('#charge-dynamic-actions');
+    let result;
+    const open = () => modal.showChargingSession(station, route1, run, 80, value => { result = value; });
+    open();
+    assert.match(top.innerHTML, /Ladeziel ist bereits erreicht/);
+    assert.doesNotMatch(top.innerHTML, /Geladen 0,0 kWh/);
+    assert.match(actions.innerHTML, /Nicht laden – weiterfahren/);
+    assert.doesNotMatch(actions.innerHTML, /komplett/i);
+    actions.querySelector('#btn-unplug').click();
+    assert.equal(result.addedKwh, 0);
+    assert.equal(result.minutesSpent, game.CHARGE_SETUP_MINUTES);
+    assert.equal(result.chargingCostEur, 0);
+    assert.equal(result.newSoc, 96);
+    open();
+    actions.querySelector('#btn-charge-more').click();
+    assert.match(top.innerHTML, /Bis 100 % dauert das/);
+    assert.match(actions.innerHTML, /Jetzt abstecken und weiterfahren/);
+  });
+
+  test('Level 3 shows one sentence for each route and includes all rules in the trip plan', () => {
+    const save = fresh();
+    const plan = createPlayerPlan(winter, car.id, save);
+    let opened = 0;
+    const { root } = render(winter, plan, save, { onOpenWinterRules() { opened += 1; } });
+    assert.equal((root.innerHTML.match(/class="roc-summary"/g) ?? []).length, 3);
+    for (const route of winter.routeOptions) assert.equal(root.innerHTML.split(route.description).length, 2);
+    for (const rule of winter.specialRulesSummary) assert.ok(!root.innerHTML.includes(rule));
+    root.querySelector('#btn-winter-rules').click();
+    assert.equal(opened, 1);
+
+    const run = mkRun(winter);
+    const modalRoot = new DomStub();
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+      level: winter, bridge: { runState: run }, drivingHUD: { clearTouchStates() {} }, eventModal: new EventModal(modalRoot)
+    });
+    controller.openLiveMapPeek();
+    assert.match(modalRoot.innerHTML, /Reiseplan/);
+    for (const rule of winter.specialRulesSummary) assert.ok(modalRoot.innerHTML.includes(rule));
   });
 
   test('Neu confirms before resetting and Escape reserves open dialogs before toggling pause', t => {
@@ -190,6 +252,10 @@ export default function register(test, game) {
     });
     t.after(() => Object.assign(document, originalDocument));
 
+    let muted = true;
+    const audio = window.ArcadeAudio;
+    window.ArcadeAudio = { ...audio, isMuted: () => muted, toggleMute: () => { muted = !muted; } };
+    t.after(() => { window.ArcadeAudio = audio; });
     const controls = new GameControls({
       setPaused: value => { pauseChanges.push(value); return true; },
       reset: () => { resets += 1; },
@@ -197,6 +263,11 @@ export default function register(test, game) {
     });
     controls.setDriving(true);
     get('btn-er-menu').click();
+    assert.equal(get('btn-mute').textContent, 'Ton aus');
+    get('btn-mute').click();
+    assert.equal(get('btn-mute').textContent, 'Ton an');
+    get('btn-mute').click();
+    assert.equal(get('btn-mute').textContent, 'Ton aus');
     get('btn-reset-campaign').click();
     assert.ok(reset.open);
     assert.equal(resets, 0);

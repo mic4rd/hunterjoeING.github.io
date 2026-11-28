@@ -273,7 +273,10 @@ export default function register(test, game) {
         enterAutobahn: () => drive.push('highway'),
         eventModal: {
           showDynamicEvent(event, choose, resume) {
-            if (event.id === 'evt_chain_requirement') choose(event.choices[Number(!fit)]);
+            if (event.id === 'evt_chain_requirement') {
+              assert.match(event.description, /Schneeketten vorgeschrieben.*Vor der ersten Kehre/);
+              choose(event.choices[Number(!fit)]);
+            }
             else {
               assert.equal(event.id, 'evt_chain_check');
               assert.equal(checked, true);

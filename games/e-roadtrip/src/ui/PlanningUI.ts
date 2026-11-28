@@ -11,7 +11,7 @@ import { VEHICLES, getVehicleById } from '../data/vehicles';
 import { SUBSCRIPTIONS, roamingPriceForProvider } from '../data/subscriptions';
 import { CHARGERS, getCityById, getEdgeById } from '../data/europeMap';
 import { LEVELS } from '../data/levels';
-import { alpineLeg } from '../sim/AlpineDriving';
+import { WINTER_LEVEL_ID } from '../sim/WinterDriving';
 import { HOTEL_AC, REST_AREA_STAY_MINUTES } from '../data/events';
 import {
   getActiveRouteLegs,
@@ -46,6 +46,7 @@ export interface PlanningCallbacks {
   onResetProviderFilter: () => void;
   onStartTrip: () => void;
   onSelectLevel: (levelId: string) => void;
+  onOpenWinterRules: () => void;
 }
 
 const NET_HEX: Record<ChargerNetwork, string> = {
@@ -157,8 +158,7 @@ export class PlanningUI {
     showChargerStations = DEFAULT_SHOW_ALL_CHARGERS
   ): void {
     const selectedVehicle = getVehicleById(plan.vehicleId);
-    const activeRoute = getActiveRouteOption(level, plan);
-    const hasAlpinePass = activeRoute.legs.some(leg => alpineLeg(level.id, getEdgeById(leg.edgeId), leg)?.pass);
+    const winter = level.id === WINTER_LEVEL_ID;
     const start = tripStartDisplay(selectedVehicle, save, forecast.valid);
     const proposedLegs = suggestedLegs(level, plan, save);
     const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
@@ -186,12 +186,11 @@ export class PlanningUI {
             💶 Budget: <strong>${wholeEuros(save.cashEur)}</strong>
           </div>
         </div>
-        <p class="plan-briefing">${level.briefingText}</p>
-        ${level.playable && level.requiresWinterTires ? `<p class="plan-briefing">Winterreifen sind Pflicht und bereits montiert. Die Prognose rechnet mit Vorkonditionierung und einer typischen Wartezeit an den betroffenen Ladestationen.${hasAlpinePass ? ' Für den Pass sind Schneeketten und normale Rekuperation eingeplant.' : ''}</p>` : ''}
+        ${winter ? '' : `<p class="plan-briefing">${level.briefingText}</p>`}
         <p class="plan-briefing">Plane zuerst genug Reichweite bis zu jedem Halt ein. Mehr Restakku am Ziel kann Punkte kosten. Die Prognose zeigt den Abzug für deinen Plan.</p>
-        <div class="plan-rules-chips">
+        ${winter ? '' : `<div class="plan-rules-chips">
           ${level.specialRulesSummary.map(r => `<span class="rule-chip">${r}</span>`).join('')}
-        </div>
+        </div>`}
       </div>
 
       ${this.renderForecastBanner(level, forecast, selectedVehicle, start)}
@@ -252,8 +251,9 @@ export class PlanningUI {
   ): void {
     if (!this.filterBarEl) return;
     const networks = filterNetworksForLevel(level);
+    const previousScroll = this.filterBarEl.querySelector<HTMLElement>('.mfb-row')?.scrollLeft ?? 0;
     this.filterBarEl.innerHTML = `
-      <div class="mfb-row">
+      <div class="mfb-row" role="group" aria-label="Ladeanbieter">
         <button type="button" class="mfb-mode-btn ${showChargerStations ? 'active' : ''}" id="btn-toggle-show-chargers" aria-pressed="${showChargerStations ? 'true' : 'false'}" title="An: alle Ladestationen entlang der gewählten Route, farbig mit Abo und grau bei Ad-hoc. Aus (Standard): nur die angehakten Anbieter auf der aktuellen Etappe und deine geplanten Stopps.">
           🔌 Alle Ladestationen
         </button>
@@ -279,6 +279,8 @@ export class PlanningUI {
       </div>
     `;
 
+    const row = this.filterBarEl.querySelector<HTMLElement>('.mfb-row');
+    if (row) row.scrollLeft = previousScroll;
     this.filterBarEl.querySelector('#btn-toggle-show-chargers')?.addEventListener('click', () => {
       SoundFX.click();
       this.cb.onToggleShowChargers();
@@ -359,6 +361,7 @@ export class PlanningUI {
               <span class="roc-km">${stats.distKm} km</span>
             </div>
             <div class="roc-hwy">${opt.highwaySummary}</div>
+            ${level.id === WINTER_LEVEL_ID ? `<div class="roc-summary">${htmlText(opt.description)}</div>` : ''}
             <div class="roc-badges">
               <span class="roc-pill traffic-${trafficCls}">🚦 Stau: ${opt.trafficRisk}</span>
               <span class="roc-pill">⛰️ ${opt.elevationProfile} (+${stats.elevGainM}m)</span>
@@ -384,7 +387,7 @@ export class PlanningUI {
         <div class="route-compare-grid">
           ${this.renderRouteOptionCards(level, 'out', outbound.id)}
         </div>
-        ${level.id === 'level_3_alps_winter' ? `<p class="plan-briefing">${outbound.description}</p>` : ''}
+        ${level.id === WINTER_LEVEL_ID ? '<button type="button" id="btn-winter-rules" class="plan-text-btn">Winterregeln im Reiseplan</button>' : ''}
         ${
           hasReturn && inbound
             ? `
@@ -510,7 +513,7 @@ export class PlanningUI {
       <div class="route-active-summary">
         <strong>Hinweg: ${activeRoute.name}</strong>
         ${returnRoute ? `<strong class="route-return-name">Rückweg: ${returnRoute.name}</strong>` : ''}
-        <p>${activeRoute.description}</p>
+        ${level.id === WINTER_LEVEL_ID ? '' : `<p>${activeRoute.description}</p>`}
         ${returnRoute && returnRoute.id !== activeRoute.id ? `<p>${returnRoute.description}</p>` : ''}
       </div>
       ${
@@ -671,6 +674,11 @@ export class PlanningUI {
     this.root.querySelector('#er-level-select')?.addEventListener('change', e => {
       SoundFX.click();
       this.cb.onSelectLevel((e.target as HTMLSelectElement).value);
+    });
+
+    this.root.querySelector('#btn-winter-rules')?.addEventListener('click', () => {
+      SoundFX.click();
+      this.cb.onOpenWinterRules();
     });
 
     this.root.querySelector('#btn-clear-stops')?.addEventListener('click', () => {

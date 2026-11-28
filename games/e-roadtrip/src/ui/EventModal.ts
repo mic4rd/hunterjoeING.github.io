@@ -1,6 +1,5 @@
-import { displaySoc, htmlText, NETWORK_LABELS, shortfallText } from './TripDisplay';
+import { displaySoc, htmlText, shortfallText } from './TripDisplay';
 import {
-  BreakActivityKind,
   ChargerStation,
   CollisionInfo,
   EventChoice,
@@ -12,42 +11,23 @@ import {
   WifeDialogueDef
 } from '../types';
 import { getVehicleById } from '../data/vehicles';
-import {
-  CHARGE_SETUP_MINUTES, getBestPriceForStation, getChargingPowerKw, isAcCharger, measureChargeStep
-} from '../sim/EnergyModel';
-import { applyPauseNeeds, PauseEffects } from '../sim/PauseEffects';
-import { findReachableAdditionalStop, MESSE_CHARGE_MINUTES, NO_REACHABLE_CHARGER, predictLiveTripSoc, stopKey } from '../sim/RoutePlanner';
+import { findReachableAdditionalStop, MESSE_CHARGE_MINUTES, NO_REACHABLE_CHARGER, predictLiveTripSoc } from '../sim/RoutePlanner';
 import { SoundFX } from '../phaser/SoundFX';
-import { playBreakPixelAnimation } from './BreakPixelAnim';
-import { renderVehicleTouchscreenHtml } from './TouchscreenWidget';
+import { renderChargingDialog, type ChargingCompletePayload } from './ChargingDialog';
 
-export interface ChargingCompletePayload {
-  addedKwh: number;
-  minutesSpent: number;
-  chargingCostEur: number;
-  newSoc: number;
-  activities: PauseEffects[];
-  takenBreaks: string[];
-}
+export type { ChargingCompletePayload } from './ChargingDialog';
 
 export class EventModal {
   private modalEl: HTMLElement;
-  private chargeTimer: number | null = null;
-  private stopBreakAnim: (() => void) | null = null;
+  private cleanCharging?: () => void;
 
   constructor(modalEl: HTMLElement, private renderDriveStatus = () => '') {
     this.modalEl = modalEl;
   }
 
   public close(): void {
-    if (this.chargeTimer !== null) {
-      window.clearInterval(this.chargeTimer);
-      this.chargeTimer = null;
-    }
-    if (this.stopBreakAnim) {
-      this.stopBreakAnim();
-      this.stopBreakAnim = null;
-    }
+    this.cleanCharging?.();
+    this.cleanCharging = undefined;
     this.modalEl.classList.add('hidden');
     this.modalEl.removeAttribute('aria-labelledby');
     this.modalEl.innerHTML = '';
@@ -598,333 +578,29 @@ export class EventModal {
     targetSocPct: number,
     onComplete: (payload: ChargingCompletePayload) => void
   ): void {
-    const vehicle = getVehicleById(run.plan.vehicleId);
-    let currentSoc = run.socPct;
-    let activeTarget = Math.min(100, Math.max(currentSoc, targetSocPct));
-    const tariff = getBestPriceForStation(station, run.plan.subscriptionIds, vehicle);
-    const ac = isAcCharger(station);
-    const curve = (ac ? [0, 100] : Array.from({ length: 101 }, (_, soc) => soc))
-      .map(soc => ({ soc, kw: getChargingPowerKw(vehicle, station, soc) }));
-    const w = 260;
-    const h = 76;
-    const maxKw = Math.max(10, Math.ceil(Math.max(...curve.map(p => p.kw)) / 10) * 10);
-    const chartX = (soc: number) => (soc / 100) * (w - 16) + 8;
-    const chartY = (kw: number) => h - 10 - (kw / maxKw) * (h - 20);
-    const curvePoints = curve.map(p => `${chartX(p.soc).toFixed(1)},${chartY(p.kw).toFixed(1)}`).join(' ');
-
-    let addedKwh = 0;
-    let chargeMinutes = CHARGE_SETUP_MINUTES;
-    let chargingCostEur = 0;
-    let activityEndMinute = 0;
-    let pauseCostEur = 0;
-    const sessionMinutes = () => Math.max(chargeMinutes, activityEndMinute);
-    const activities: PauseEffects[] = [];
-    const shownNeeds = { bladderNeed: run.bladderNeed, hungerNeed: run.hungerNeed, stress: run.stress };
-    let finished = currentSoc >= activeTarget;
-    let breakBusy = false;
-    const usedBreaks = new Set<BreakActivityKind>();
-    const takenBreakLabels: string[] = [];
-
-    SoundFX.plugIn();
-
-    // Build stable modal + top-right touchscreen shell so BreakPixelAnim canvas isn't destroyed on ticks!
-    this.modalEl.classList.remove('hidden');
-    this.modalEl.innerHTML = `
-      <div class="er-charge-layout">
-        <div id="vts-mount" class="er-vts-corner"></div>
-        <div class="er-modal-card charge-card">
-          <div id="charge-dynamic-top"></div>
-          <div id="break-stage-box" class="break-stage-box hidden">
-            <canvas id="break-anim-canvas" class="break-anim-canvas"></canvas>
-            <div id="break-stage-caption" class="break-stage-caption"></div>
-          </div>
-          <div id="break-buttons-box" class="break-buttons-box"></div>
-          <div id="charge-dynamic-actions" class="charge-btn-row"></div>
-        </div>
-      </div>
-    `;
-
-    const vtsMount = this.modalEl.querySelector('#vts-mount') as HTMLElement;
-    const dynTop = this.modalEl.querySelector('#charge-dynamic-top') as HTMLElement;
-    const breakStageBox = this.modalEl.querySelector('#break-stage-box') as HTMLElement;
-    const breakCanvas = this.modalEl.querySelector('#break-anim-canvas') as HTMLCanvasElement;
-    const breakCaption = this.modalEl.querySelector('#break-stage-caption') as HTMLElement;
-    const breakButtonsBox = this.modalEl.querySelector('#break-buttons-box') as HTMLElement;
-    const dynActions = this.modalEl.querySelector('#charge-dynamic-actions') as HTMLElement;
-
-    const triggerBreak = (kind: BreakActivityKind) => {
-      if (breakBusy || usedBreaks.has(kind)) return;
-      usedBreaks.add(kind);
-      breakBusy = true;
-      SoundFX.click();
-
-      const meta: Record<BreakActivityKind, PauseEffects & { label: string; minutes: number }> = {
-        eat: { label: '🍔 Etwas gegessen', minutes: 20, costEur: 20, stressDelta: -10, hungerDelta: -60 },
-        toilet: { label: '🚻 Toilettenpause', minutes: 5, stressDelta: -6, resetBladder: true },
-        dog: { label: '🐕 Mit Hund Gassi gegangen', minutes: 8, stressDelta: -14 },
-        children: { label: '🛝 Kinder auf dem Spielplatz', minutes: 10, stressDelta: -16 },
-        shopping: { label: '🛍️ Shoppen', minutes: 10, costEur: 50, stressDelta: -18 }
-      };
-
-      const { label, minutes, ...effects } = meta[kind];
-      const before = { ...shownNeeds };
-      activityEndMinute = sessionMinutes() + minutes;
-      pauseCostEur += effects.costEur ?? 0;
-      activities.push(effects);
-      applyPauseNeeds(shownNeeds, effects);
-      const caption = `${label} (${minutes} Min). Toilettendrang ${Math.round(before.bladderNeed)} → ${Math.round(shownNeeds.bladderNeed)} %, Hunger ${Math.round(before.hungerNeed)} → ${Math.round(shownNeeds.hungerNeed)} %, Stress ${Math.round(before.stress)} → ${Math.round(shownNeeds.stress)} %.`;
-      takenBreakLabels.push(label);
-      renderChargeNumbers();
-
-      breakStageBox.classList.remove('hidden');
-      breakCaption.textContent = caption;
-      renderActionsAndBreaks();
-
-      if (this.stopBreakAnim) this.stopBreakAnim();
-      this.stopBreakAnim = playBreakPixelAnimation(breakCanvas, kind, 2800, () => {
-        while (!finished && chargeMinutes < activityEndMinute) {
-          chargeOneStep(activityEndMinute);
-        }
-        breakBusy = false;
-        breakStageBox.classList.add('hidden');
-        renderChargeNumbers();
-        renderActionsAndBreaks();
-      });
-    };
-
-    const renderActionsAndBreaks = () => {
-      const pax = level.passengers;
-      const mkBtn = (kind: BreakActivityKind, text: string, show: boolean) => {
-        if (!show) return '';
-        const used = usedBreaks.has(kind);
-        return `
-          <button type="button" class="er-mini-btn break-btn ${used ? 'used' : ''}" data-break="${kind}" ${breakBusy || used ? 'disabled' : ''}>
-            ${used ? '✓ ' : ''}${text}
-          </button>
-        `;
-      };
-
-      breakButtonsBox.innerHTML = `
-        <div class="break-box-title">
-          ☕ Pausen-Aktivitäten während des Ladens ${breakBusy ? '<span class="break-lock-badge">🔒 Pause läuft – Laden nicht unterbrechbar</span>' : ''}
-        </div>
-        <div class="break-btn-grid">
-          ${mkBtn('eat', '🍔 Etwas essen (20 Min · 20 €)', true)}
-          ${mkBtn('toilet', '🚻 Toilette (5 Min)', true)}
-          ${mkBtn('dog', '🐕 Hund Gassi (8 Min)', pax.hasDog)}
-          ${mkBtn('children', '🛝 Kinder Spielplatz (10 Min)', pax.childrenCount > 0)}
-          ${mkBtn('shopping', '🛍️ Shoppen · 10 Min · 50 €', pax.hasWife)}
-        </div>
-      `;
-
-      breakButtonsBox.querySelectorAll('.break-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const k = (btn as HTMLElement).dataset.break as BreakActivityKind | undefined;
-          if (k) triggerBreak(k);
-        });
-      });
-
-      dynActions.innerHTML = `
-        ${
-          activeTarget < 100
-            ? `<button type="button" class="er-mini-btn" id="btn-charge-more" ${breakBusy ? 'disabled' : ''}>+10 % Ziel (${Math.round(Math.min(100, activeTarget + 10))}%)</button>`
-            : ''
-        }
-        <button type="button" class="er-primary-btn" id="btn-unplug" ${breakBusy ? 'disabled' : ''}>
-          ${
-            breakBusy
-              ? '⏳ Pause aktiv – Abstecken gesperrt…'
-              : finished
-                ? '🔌 Ladevorgang komplett – Weiterfahren!'
-                : '🔌 Jetzt abstecken & weiterfahren'
-          }
-        </button>
-      `;
-
-      dynActions.querySelector('#btn-charge-more')?.addEventListener('click', () => {
-        if (breakBusy) return;
-        SoundFX.click();
-        if (finished) chargeMinutes = sessionMinutes();
-        activeTarget = Math.min(100, activeTarget + 10);
-        finished = false;
-        renderChargeNumbers();
-        renderActionsAndBreaks();
-        startTicker();
-      });
-
-      dynActions.querySelector('#btn-unplug')?.addEventListener('click', () => {
-        if (breakBusy) return;
-        SoundFX.click();
-        this.close();
-        onComplete({
-          addedKwh,
-          minutesSpent: sessionMinutes(),
-          chargingCostEur: Number(chargingCostEur.toFixed(2)),
-          newSoc: currentSoc,
-          activities,
-          takenBreaks: takenBreakLabels
-        });
-      });
-    };
-
-    const renderChargeNumbers = () => {
-      const kwNow = getChargingPowerKw(vehicle, station, currentSoc);
-      const pctProgress = Math.min(100, Math.round(currentSoc));
-      const livePred = predictLiveTripSoc(level, run, {
-        overrideSocPct: currentSoc,
-        skipStopKey: stopKey(run.currentLegIndex, station.id)
-      });
-      const predClass =
-        livePred.predictedArrivalNextSocPct <= 5
-          ? 'danger'
-          : livePred.predictedArrivalNextSocPct < 15
-            ? 'warn'
-            : 'ok';
-
-      const dotX = chartX(currentSoc);
-      const dotY = chartY(kwNow);
-
-      vtsMount.innerHTML = renderVehicleTouchscreenHtml(level, run, currentSoc, station.id);
-
-      const clockTotal = Math.round(level.departureTimeHour * 60 + run.elapsedMinutes + sessionMinutes());
-      const clockH = String(Math.floor(clockTotal / 60) % 24).padStart(2, '0');
-      const clockM = String(clockTotal % 60).padStart(2, '0');
-      const weatherLabel =
-        run.activeWeather === 'rain'
-          ? '🌧️ Regen'
-          : run.activeWeather === 'snow'
-            ? '❄️ Schnee'
-            : run.activeWeather === 'storm'
-              ? '⛈️ Gewitter'
-              : run.isNight
-                ? '🌙 Nacht'
-                : '☀️ Klar';
-      const meter = (label: string, value: number, tone: string) =>
-        `<div class="need-meter ${tone}"><span>${label}</span><strong>${Math.round(value)}%</strong><i style="width:${Math.max(0, Math.min(100, value))}%"></i></div>`;
-
-      dynTop.innerHTML = `
-        <div class="er-modal-head">
-          <span class="er-modal-icon">⚡</span>
-          <div>
-            <div class="er-modal-kicker">${ac ? 'AC-Laden' : 'Schnellladen aktiv'} · ${NETWORK_LABELS[station.network]}</div>
-            <h3 class="station-name" title="${htmlText(station.name)}">${htmlText(station.name)}</h3>
-          </div>
-          <div class="charge-when">
-            <span class="charge-kw-pill">${Math.round(kwNow)} kW</span>
-            <span class="charge-clock">${clockH}:${clockM} · ${weatherLabel}</span>
-          </div>
-        </div>
-        <div class="need-meters">
-          ${meter('🚻 Toilettendrang', shownNeeds.bladderNeed, 'bladder')}
-          ${meter('🍽️ Hunger', shownNeeds.hungerNeed, 'hunger')}
-          ${meter('😤 Stress', shownNeeds.stress, 'stress')}
-        </div>
-
-        <div class="charge-soc-bar-wrap">
-          <div class="charge-soc-bar" style="width:${pctProgress}%"></div>
-          <span class="charge-soc-label">${pctProgress}% SoC (Ziel ${Math.round(activeTarget)}%)</span>
-        </div>
-
-        <div class="charge-arrival-pred ${predClass}">
-          <div>
-            <span class="cap-kicker">🎯 Prognose bei Abstecken jetzt (${pctProgress}% SoC):</span>
-            <strong>Ankunft ${htmlText(livePred.nextStopName)} (${livePred.distanceToNextKm} km): ${displaySoc(livePred.predictedArrivalNextSocPct)} SoC</strong>
-            ${livePred.shortfall ? `<span>${htmlText(shortfallText(livePred.shortfall, vehicle.batteryKwh))}</span>` : ''}
-          </div>
-          ${
-            livePred.nextStopKind !== 'destination'
-              ? `<div class="cap-final">🏁 Ziel-Prognose: <strong>${displaySoc(livePred.predictedFinalSocPct)}</strong></div>`
-              : ''
-          }
-        </div>
-
-        <div class="charge-curve-box">
-          <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-            <polyline fill="none" stroke="rgba(148,163,184,0.3)" stroke-width="1" points="8,${h - 10} ${w - 8},${h - 10}" />
-            <polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="${curvePoints}" />
-            <line x1="${dotX.toFixed(1)}" y1="6" x2="${dotX.toFixed(1)}" y2="${h - 10}" stroke="#22c55e" stroke-dasharray="3 2" />
-            <circle cx="${dotX.toFixed(1)}" cy="${dotY.toFixed(1)}" r="5" fill="#22c55e" stroke="#ffffff" stroke-width="1.5" />
-          </svg>
-        </div>
-
-        <div class="charge-stats-grid">
-          <div><span>Geladen</span><strong>+${addedKwh.toFixed(1)} kWh</strong></div>
-          <div><span>Zeit vor Ort</span><strong>${Math.round(sessionMinutes())} Min</strong></div>
-          <div>
-            <span>Tarif</span>
-            <strong>${tariff.pricePerKwh.toFixed(2)} €/kWh</strong>
-            ${tariff.hasSubscriptionDiscount ? `<small style="opacity:0.7;text-decoration:line-through">${tariff.pricePerKwhWithoutSub.toFixed(2)} €</small>` : ''}
-          </div>
-          <div><span>Laden + Shop</span><strong>${(chargingCostEur + pauseCostEur).toFixed(2)} €</strong></div>
-        </div>
-
-        ${
-          tariff.hasMcDonaldsBonus
-            ? `<div class="mcd-bonus-banner">🍔 EWE Go @ McDonald’s Partner-Standort: Komfort-Bonus (-12 Stress)!</div>`
-            : `<div class="charge-tarif-note">Abgerechnet über: <b>${tariff.usedSubscriptionName}</b></div>`
-        }
-      `;
-    };
-
-    const chargeOneStep = (untilMinute = Infinity) => {
-      let nextSoc = Math.min(activeTarget, currentSoc + 1);
-      let step = measureChargeStep(vehicle, station, currentSoc, nextSoc);
-      const remainingMinutes = untilMinute - chargeMinutes;
-      if (step.minutes > remainingMinutes) {
-        // Ein Pausenende kann mitten in einen animierten Prozent-Schritt fallen.
-        let low = currentSoc;
-        let high = nextSoc;
-        for (let i = 0; i < 24; i++) {
-          const mid = (low + high) / 2;
-          if (measureChargeStep(vehicle, station, currentSoc, mid).minutes > remainingMinutes) high = mid;
-          else low = mid;
-        }
-        nextSoc = low;
-        step = measureChargeStep(vehicle, station, currentSoc, nextSoc);
-        chargeMinutes = untilMinute;
-      } else {
-        chargeMinutes += step.minutes;
-      }
-      currentSoc = nextSoc;
-      addedKwh += step.billedKwh;
-      chargingCostEur += step.billedKwh * tariff.pricePerKwh;
-      if (currentSoc >= activeTarget) {
-        finished = true;
-        SoundFX.chargeDone();
-        if (this.chargeTimer !== null) window.clearInterval(this.chargeTimer);
-        this.chargeTimer = null;
-      }
-    };
-
-    const startTicker = () => {
-      if (finished || this.chargeTimer !== null) return;
-      this.chargeTimer = window.setInterval(() => {
-        if (breakBusy && chargeMinutes >= activityEndMinute) return;
-        chargeOneStep(breakBusy ? activityEndMinute : Infinity);
-        renderChargeNumbers();
-        if (finished) renderActionsAndBreaks();
-      }, 360);
-    };
-
-    renderChargeNumbers();
-    renderActionsAndBreaks();
-    startTicker();
+    this.close();
+    this.cleanCharging = renderChargingDialog(this.modalEl, station, level, run, targetSocPct, payload => {
+      this.close();
+      onComplete(payload);
+    });
   }
 
-  public showMapPeek(summaryHtml: string, onClose: () => void): void {
+  public showMapPeek(
+    summaryHtml: string, onClose: () => void, heading = 'Aktuelle Etappen & Restakku', backLabel = 'Zurück ans Steuer'
+  ): void {
     this.modalEl.classList.remove('hidden');
     this.modalEl.innerHTML = `
       <div class="er-modal-card">
         <div class="er-modal-head">
           <span class="er-modal-icon">🗺️</span>
           <div>
-            <div class="er-modal-kicker">Live-Routenstatus</div>
-            <h3>Aktuelle Etappen &amp; Restakku</h3>
+            <div class="er-modal-kicker">Routenstatus</div>
+            <h3>${htmlText(heading)}</h3>
           </div>
         </div>
         ${this.renderDriveStatus()}
         <div class="er-modal-body">${summaryHtml}</div>
-        <button type="button" class="er-primary-btn" id="btn-map-close">Zurück ans Steuer →</button>
+        <button type="button" class="er-primary-btn" id="btn-map-close">${htmlText(backLabel)} →</button>
       </div>
     `;
     this.modalEl.querySelector('#btn-map-close')?.addEventListener('click', () => {

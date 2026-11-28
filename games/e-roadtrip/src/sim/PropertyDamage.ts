@@ -1,4 +1,4 @@
-import type { RunState } from '../types';
+import type { CityDrivePreset, RunState } from '../types';
 import { applyStress } from './PauseEffects';
 
 /** Below this speed, city and pass contacts only give bump feedback. */
@@ -19,6 +19,13 @@ export function evaluatePropertyDamage(speedPxPerSec: number): PropertyDamage | 
   if (impactSpeed >= AIRBAG_IMPACT_PX_PER_SEC) return AIRBAG;
   if (impactSpeed >= DENT_IMPACT_PX_PER_SEC) return DENT;
   return SCRATCH;
+}
+
+export function useAachenDepartureGrace(run: RunState | null, preset: CityDrivePreset, speed: number): boolean {
+  if (!run || run.levelId !== 'level_1_aachen_hannover' || preset !== 'aachen_start' ||
+      run.aachenDepartureGraceUsed || Math.abs(speed) < AIRBAG_IMPACT_PX_PER_SEC) return false;
+  run.aachenDepartureGraceUsed = true;
+  return true;
 }
 
 export function recordConeHit(

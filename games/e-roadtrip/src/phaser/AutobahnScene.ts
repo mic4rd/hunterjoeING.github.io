@@ -599,7 +599,7 @@ export class AutobahnScene extends Phaser.Scene {
 
     run.currentSpeedKmh = this.playerSpeedKmh;
     run.speedCapKmh = speedCap;
-    const roadNotice = inTunnel ? 'Tunnel · Abschnittskontrolle' : nearTunnel ? `Tunnel voraus · ${tunnel.limitKmh} km/h` :
+    const roadNotice = inTunnel ? 'Tunnel · Abschnittskontrolle · Licht an' : nearTunnel ? `Tunnel voraus · ${tunnel.limitKmh} km/h · Licht an` :
       inConvoy ? 'Schneepflug-Kolonne' : inWork ? 'Baustelle' : undefined;
     const tunnelNoticeChanged = !!tunnel && run.speedCapLabel !== roadNotice;
     run.speedCapLabel = roadNotice;

@@ -1,4 +1,4 @@
-import type { CampaignSave, ChargerNetwork, SocShortfall, VehicleSpec } from '../types';
+import type { CampaignSave, ChargerNetwork, LevelConfig, SocShortfall, VehicleSpec } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
 import { getResaleValue } from '../sim/SaveState';
 import { finalSocPenalty } from '../sim/ScoringEngine';
@@ -53,4 +53,13 @@ export function tripStartDisplay(vehicle: VehicleSpec, save: CampaignSave, reach
 
 export function htmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function renderWinterRules(level: LevelConfig): string {
+  return `
+    <section class="winter-rules">
+      <h4>Winterregeln</h4>
+      <ul>${level.specialRulesSummary.map(rule => `<li>${htmlText(rule)}</li>`).join('')}</ul>
+    </section>
+  `;
 }

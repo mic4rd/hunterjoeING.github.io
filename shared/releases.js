@@ -330,10 +330,11 @@ const arcadeReleases = {
       app: "eroadtrip", version: "0.7.0", date: "2026-11-28", type: "feature", title: "Einfacher planen und losfahren",
       author: "Michi", model: "Sol 6.2",
       highlights: [
-        "Neue Routen öffnen mit vorgeschlagenen Ladestopps. Deine Änderungen bleiben gespeichert, und du kannst die Stopps auf einmal leeren.",
-        "Die Prognose zeigt den Punkteabzug für den Restakku und sagt dir, vor welchem Halt wie viel Energie fehlt.",
-        "Die Karte bleibt beim Scrollen sichtbar. Auf dem Telefon stehen Akku, nächster Wegweiser und Pause in einer Zeile.",
-        "Das Spielmenü bündelt Bestenliste und Einstellungen. Vor dem Losfahren siehst du, wie viel Geld nach dem Autokauf bleibt.",
+        "Vorgeschlagene Ladestopps helfen beim Einstieg. Der Planer merkt sich deine Änderungen und zeigt Reichweite, Restakku-Punkte und den Betrag nach dem Autokauf.",
+        "Die Karte bleibt beim Scrollen sichtbar. Auf dem Handy stehen Akku, Wegweiser und Pause in einer Zeile. Bestenliste und Einstellungen liegen im Spielmenü.",
+        "Der Ladedialog erklärt Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve, und Pausen laufen parallel.",
+        "Der erste harte Stoß beim Start in Aachen lässt dich weiterfahren. Eine Markierung und ein Hinweis helfen dir zurück auf die Fahrspur.",
+        "Winterhinweise erscheinen auf der Strecke, wenn du sie brauchst. Im Reiseplan kannst du alle Regeln nachlesen.",
       ],
     },
     {

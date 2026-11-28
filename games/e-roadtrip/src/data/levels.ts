@@ -319,13 +319,13 @@ export const LEVELS: LevelConfig[] = [
     requiresWinterTires: true,
     scoringWeights: { time: 0.25, cost: 0.20, stress: 0.25, efficiency: 0.20, decisions: 0.10 },
     specialRulesSummary: [
-      'Vorwärmen kostet Zeit und Akku. Beim Kaltstart steigt zunächst der Verbrauch, und die Familie friert.',
-      'Bei Kettenpflicht kannst du vor den Kehren in der Bucht Schneeketten anlegen. Ohne Ketten droht eine Kontrolle.',
+      'Start in München: Winterreifen sind montiert. Vorwärmen kostet Zeit und Akku. Beim Kaltstart steigt der Verbrauch, und die Familie friert.',
+      'Fernpass und Jaufenpass: In der Bucht vor den Kehren kannst du Schneeketten anlegen. Ohne Ketten droht eine Kontrolle.',
       'Glatteis liegt auch in den Kehren. Überhole Lkw nur bei freier Sicht und gestrichelter Mittellinie. Achte auf Warndreiecke.',
       'Bergab bestimmst du die Rekuperation. Ein voller Akku nimmt wenig Energie auf, und die Bremsen können heiß werden.',
       'Am Berglader kannst du bei einer Schlange warten, weiterfahren oder einen langsameren Ladepunkt wählen.',
-      'Die Abschnittskontrolle im Inntal-Tunnel misst das Durchschnittstempo. Bei Sperrung kannst du warten oder ausweichen.',
-      'Stau, Schneepflüge und Lawinensperren können die Route verzögern. Für die Inntal-Autobahn brauchst du eine Vignette.'
+      'Inntal-Tunnel: Licht an. Die Abschnittskontrolle misst das Durchschnittstempo. Bei Sperrung kannst du warten oder ausweichen.',
+      'Vor Kufstein: Für die Inntal-Autobahn brauchst du eine Vignette. Stau, Schneepflüge und Lawinensperren können Zeit kosten.'
     ],
     briefingText:
       'Um 06:30 Uhr startet ihr bei −8 °C am Marienplatz. Fahrt über den Brenner, über Fernpass und Reschen oder über den Jaufenpass. Oben warten Schnee und Kehren, unten die Wintersonne am Gardasee. Euer Ziel ist die Scaligerburg in Sirmione.',

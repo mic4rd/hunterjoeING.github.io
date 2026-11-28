@@ -52,13 +52,13 @@ export default function register(test, game) {
     scene.update(0, 50);
     assert.equal(run.legProgressKm, approachKm);
     scene.update(50, 50);
-    assert.match(run.speedCapLabel, /Tunnel voraus · 80 km\/h/);
+    assert.match(run.speedCapLabel, /Tunnel voraus · 80 km\/h · Licht an/);
     assert.equal(scene.nightOverlay.alpha, 0);
     for (let i = 0; i < 450 && run.legProgressKm < startKm; i++) scene.update(100 + i * 50, 50);
     assert.equal(run.legProgressKm, startKm);
     scene.update(25_000, 50);
     assert.equal(run.highwaySignKmh, limitKmh);
-    assert.match(run.speedCapLabel, /Abschnittskontrolle/);
+    assert.match(run.speedCapLabel, /Abschnittskontrolle · Licht an/);
     assert.ok(scene.nightOverlay.alpha > 0.55 && scene.playerHeadlight.alpha > 0.7);
     for (let i = 0; i < 450 && run.legProgressKm < endKm; i++) scene.update(25_100 + i * 50, 50);
     assert.equal(run.legProgressKm, endKm);

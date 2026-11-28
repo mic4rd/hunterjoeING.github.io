@@ -425,6 +425,7 @@ export interface RunState {
   goodReplanCount: number;
   chargingEfficiencyBonus: number;
   collisionsCount: number;
+  aachenDepartureGraceUsed?: boolean;
   completedStopKeys: string[];
   skippedStopKeys: string[];
   /** Voluntary road skip that can be undone until its exit has been passed. */

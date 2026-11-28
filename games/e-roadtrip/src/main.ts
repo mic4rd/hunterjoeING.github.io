@@ -72,7 +72,7 @@ import { formatClock, formatConsumption, renderDriveStatus } from './ui/DrivingS
 import { ChargingCompletePayload, EventModal } from './ui/EventModal';
 import { ResultsUI } from './ui/ResultsUI';
 import { createPlayerPlan, loadPlanningStops, rememberPlanningStops } from './ui/PlanningStops';
-import { displaySoc, htmlText, shortfallText } from './ui/TripDisplay';
+import { displaySoc, htmlText, renderWinterRules, shortfallText } from './ui/TripDisplay';
 import { GameControls } from './ui/GameControls';
 
 function createDefaultProviderFilter(): ProviderFilterMap {
@@ -228,6 +228,7 @@ class ERoadtripController {
         this.renderPlanning();
       },
       onStartTrip: () => this.startTrip(),
+      onOpenWinterRules: () => this.eventModal.showMapPeek(renderWinterRules(this.level), () => undefined, 'Reiseplan', 'Zurück zur Planung'),
       onSelectLevel: (levelId: string) => {
         this.returnToPlanning(levelId);
       }
@@ -821,22 +822,24 @@ class ERoadtripController {
     if (!preview) return;
     const stressedArrival = preview === 'level2arrival-stress';
     const kind = stressedArrival ? 'level2arrival' : preview;
-    if (kind === 'menu') this.controls.openMenu();
-    if (kind === 'signs' || kind === 'plan' || kind === 'menu') return;
-    if (kind === 'level2plan' || kind === 'level2hotel' || kind === 'level2arrival' || kind === 'level2rain' || kind === 'level2wc') {
-      this.level = getLevelById('level_2_family_summer');
+    const level2 = ['level2plan', 'level2hotel', 'level2arrival', 'level2rain', 'level2wc'].includes(kind);
+    if (level2 || kind === 'level3plan') {
+      this.level = getLevelById(level2 ? 'level_2_family_summer' : WINTER_LEVEL_ID);
       this.bridge.level = this.level;
-      this.save.unlockedLevelOrder = Math.max(this.save.unlockedLevelOrder, this.level.order);
-      const carId = this.save.ownedVehicleId || 'mg4_standard';
-      this.plan = createPlayerPlan(this.level, carId, this.save);
+      if (level2) this.save.unlockedLevelOrder = Math.max(this.save.unlockedLevelOrder, this.level.order);
+      this.plan = createPlayerPlan(this.level, this.save.ownedVehicleId || 'mg4_standard', this.save);
       this.bridge.plan = this.plan;
-      if (kind === 'level2plan') {
-        this.renderPlanning();
-        this.game.scene.start('EuropeMapScene', { bridge: this.bridge });
-        const map = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-        map?.fitCameraToRoute();
-        return;
+      if (kind.endsWith('plan')) this.renderPlanning();
+    }
+    if (['signs', 'plan', 'menu', 'level2plan', 'level3plan'].includes(kind)) {
+      if (kind === 'menu') {
+        const map = this.game.scene.getScene('EuropeMapScene');
+        map.events.once(Phaser.Scenes.Events.CREATE, () => {
+          this.game.events.once(Phaser.Core.Events.POST_RENDER, () => this.controls.openMenu());
+        });
       }
+      this.game.scene.start('EuropeMapScene', { bridge: this.bridge });
+      return;
     }
     const clonedPlan: TripPlan = JSON.parse(JSON.stringify(this.plan));
     this.bridge.plan = clonedPlan;
@@ -979,10 +982,14 @@ class ERoadtripController {
       run.hungerNeed = 64;
       run.bladderNeed = 48;
       this.openHannoverMesse(run);
-    } else if (kind === 'ac') {
+    } else if (kind === 'ac' || kind === 'ac-full' || kind === 'dc') {
       const run = this.bridge.runState;
-      const station = getChargerById('chg_messe_ac_a2');
+      const station = getChargerById(kind === 'dc' ? 'chg_aachener_land_ionity' : 'chg_messe_ac_a2');
       if (!run || !station) return;
+      const legs = getActiveRouteLegs(this.level, run.plan);
+      run.currentLegIndex = Math.max(0, legs.findIndex(leg => isStationOnLeg(station, leg)));
+      run.legProgressKm = station.edgeProgress * getEdgeById(station.edgeId).distanceKm;
+      run.socPct = kind === 'ac-full' ? 96 : kind === 'ac' ? 57 : 34;
       this.bridge.paused = true;
       this.eventModal.showChargingSession(station, this.level, run, 80, () => undefined);
     }
@@ -1149,7 +1156,7 @@ class ERoadtripController {
       ? estimateHotelCharge(getVehicleById(run.plan.vehicleId), run.socPct) : undefined;
     const place = eventId === 'evt_hotel_overnight' ? this.legArrivalCityName() : '';
     const shown = this.level.id === WINTER_LEVEL_ID && eventId === 'evt_vignette_check'
-        ? { ...baseEvt, description: 'Für die österreichische Inntal-Autobahn brauchst du eine Vignette.' }
+        ? { ...baseEvt, title: 'Vignette vor Kufstein', description: 'Die österreichische Inntal-Autobahn beginnt gleich. Für die Weiterfahrt brauchst du eine Vignette.' }
         : eventId === 'evt_hotel_overnight'
         ? {
             ...baseEvt,
@@ -1408,10 +1415,11 @@ class ERoadtripController {
       ${finalSocWithoutMesse === undefined ? '' : `<p><b>Bei belegtem Messeparkplatz:</b> ${finalSocWithoutMesse > 0 ? `${displaySoc(finalSocWithoutMesse)} SoC am Ziel` : 'Reichweite reicht nicht bis zum Ziel.'}</p>`}
       <p><b>Geplante verbleibende Ladestopps:</b> ${upcoming.length > 0 ? upcoming.join(', ') : 'Keine mehr bis zum Ziel'}</p>
       <p><b>Prognose Schnittverbrauch:</b> ~${formatConsumption(forecast.avgConsumptionKwh100)}</p>
+      ${this.level.id === WINTER_LEVEL_ID ? renderWinterRules(this.level) : ''}
     `;
     this.eventModal.showMapPeek(html, () => {
       this.bridge.paused = false;
-    });
+    }, 'Reiseplan');
   }
 
   private handleDestinationArrival(cleanArrival = true, beachArrival = false): void {
