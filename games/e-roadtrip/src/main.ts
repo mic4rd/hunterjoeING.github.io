@@ -900,6 +900,23 @@ class ERoadtripController {
     this.plannerEl.classList.add('hidden');
     window.requestAnimationFrame(() => this.refreshStageSize());
 
+    if (kind === 'results') {
+      const run = this.bridge.runState;
+      const forecast = evaluateTripPlan(this.level, clonedPlan);
+      const finalLeg = forecast.legForecasts[forecast.legForecasts.length - 1];
+      run.currentLegIndex = finalLeg.legIndex;
+      run.legProgressKm = finalLeg.distanceKm;
+      run.socPct = forecast.exactFinalArrivalSocPct;
+      run.elapsedMinutes = forecast.totalMinutes;
+      run.distanceDrivenKm = forecast.totalDistanceKm;
+      run.energyUsedKwh = forecast.avgConsumptionKwh100 * forecast.totalDistanceKm / 100;
+      run.chargingCostEur = forecast.estimatedChargingCostEur;
+      run.subscriptionCostEur = forecast.subscriptionCostEur;
+      run.tollsEur = forecast.tollsEur;
+      this.finishLevel(true);
+      return;
+    }
+
     if (kind === 'level2hotel' || kind === 'level2arrival' || kind === 'level2rain' || kind === 'level2wc') {
       const run = this.bridge.runState;
       const legs = getActiveRouteLegs(this.level, clonedPlan);
@@ -1526,6 +1543,11 @@ class ERoadtripController {
       });
       this.openDealer(preview === 'dealer' ? FIRST_LEVEL_ID : 'level_2_family_summer',
         preview === 'dealer-tradein' ? 'tesla_model_s_2015' : undefined);
+    } else if (preview === 'results') {
+      const fresh = migrateCampaignSave();
+      this.save = buyVehicle(fresh, this.level, 'mg4_standard') ?? fresh;
+      this.plan = createPlayerPlan(this.level, 'mg4_standard', this.save);
+      this.maybeStartPreview();
     } else if (preview) {
       if (!this.save.ownedVehicleId) this.save = buyVehicle(this.save, this.level, this.plan.vehicleId) ?? this.save;
       this.planningUI.setView(planningPreviewView(preview));

@@ -26,7 +26,7 @@ const modules = [
   'phaser/ChargerBadges', 'phaser/CityDriveScene', 'phaser/PlacePainter', 'phaser/AutobahnScene', 'phaser/MontpellierFinaleScene',
   'phaser/AutobahnCockpit', 'phaser/ShowroomGeometry', 'phaser/ShowroomCar', 'phaser/ShowroomRaster',
   'ui/DealerUI', 'ui/EventModal', 'ui/DrivingHUD', 'ui/HighwayDisplay', 'ui/DrivingStatus', 'ui/PlanningUI', 'ui/PlanningStops', 'ui/TripDisplay',
-  'ui/GameControls', 'ui/ResultsUI', 'ui/PufferPoker', 'ui/PlanningView', 'ui/PlanningAdvice', 'ui/PlanningForecast'
+  'ui/GameControls', 'ui/ResultsUI', 'ui/PlanningView', 'ui/PlanningAdvice', 'ui/PlanningForecast'
 ];
 
 try {

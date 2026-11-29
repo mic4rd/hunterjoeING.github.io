@@ -36,7 +36,6 @@ import {
 import { SoundFX } from './SoundFX';
 import { EuropeMapLabels, northCoastLine, scenicMapColor, type MapDecoration } from './EuropeMapLabels';
 import { overviewMapZoom, routeMapView } from './EuropeMapLabelLayout';
-import { createMapPufferBadge } from './MapPufferBadge';
 
 interface ChargerPinNode extends CardLayoutNode {
   station: ChargerStation;
@@ -742,11 +741,6 @@ export class EuropeMapScene extends Phaser.Scene {
     this.routePillsLayer.removeAll(true);
     this.stageLabelsLayer.removeAll(true);
     this.routeDecorations = [];
-    if (!this.bridge.runState) {
-      const arrival = createMapPufferBadge(this, getCityById(this.bridge.level.destinationCityId), forecast, this.currentIsLight);
-      this.stageLabelsLayer.add(arrival.object);
-      this.routeDecorations.push(arrival);
-    }
 
     const activeRoute = getActiveRouteOption(this.bridge.level, this.bridge.plan);
     const activeLegs = getActiveRouteLegs(this.bridge.level, this.bridge.plan);

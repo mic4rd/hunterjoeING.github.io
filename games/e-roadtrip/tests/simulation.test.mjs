@@ -7,7 +7,7 @@ export default function register(test, game) {
     createDefaultPlan, switchRouteInPlan, switchReturnRouteInPlan, getActiveRouteLegs, getMapChargerLegIndex, evaluateTripPlan,
     stopKey, isPendingStop, predictLiveTripSoc, plannedRoadStopsOnLeg, getMesseChargerForVisit,
     estimateMesseCharge, evaluateRun, findReachableAdditionalStop, getBestPriceForStation,
-    computeSubscriptionTripCost, buildRemainingRoute, levelHasReturnRoutes, LEVELS, finalSocPenalty,
+    computeSubscriptionTripCost, buildRemainingRoute, levelHasReturnRoutes, LEVELS,
     evaluateStopSkip, getApproachingRoadStop, isSkippableRoadStop, SKIP_PROMPT_KM, SKIP_RESERVE_SOC_PCT
   } = game;
   const l1 = getLevelById('level_1_aachen_hannover');
@@ -55,27 +55,28 @@ export default function register(test, game) {
     }
   });
 
-  test('Final SoC penalties use the unrounded end-of-run percentage and half-open tiers', () => {
-    const cases = [[0, 0], [4.99, 0], [5, 50], [9.99, 50], [10, 75],
-      [12, 75], [15, 100], [19.99, 100], [20, 150], [100, 150]];
-    for (const [soc, points] of cases) assert.equal(finalSocPenalty(soc), points);
-
+  test('Completed runs with different arrival SoC get the same score, prize and grade', () => {
     const { mkRun } = createFixtures(game);
     for (const level of LEVELS) {
-      const run = mkRun(level);
-      run.socPct = 4.99;
-      const base = evaluateRun(level, run, true).totalScore;
-      for (const [socPct, points] of cases) {
-        const result = evaluateRun(level, { ...run, socPct }, true);
-        assert.equal(result.finalSocPct, socPct);
-        assert.equal(result.finalSocPenalty, points);
-        assert.equal(result.totalScore, Math.max(0, base - points));
-      }
+      const run = {
+        ...mkRun(level), completed: true, elapsedMinutes: level.targetArrivalMinutes,
+        distanceDrivenKm: 650, energyUsedKwh: 120, chargingCostEur: 60
+      };
+      const low = evaluateRun(level, { ...run, socPct: 3 }, true);
+      const high = evaluateRun(level, { ...run, socPct: 80 }, true);
+      assert.equal(low.finalSocPct, 3);
+      assert.equal(high.finalSocPct, 80);
+      assert.equal(high.totalScore, low.totalScore);
+      assert.equal(high.prizeMoneyEur, low.prizeMoneyEur);
+      assert.equal(high.gradeLabel, low.gradeLabel);
+      assert.ok(Number.isInteger(high.totalScore) && high.totalScore >= 100 && high.totalScore <= 1000);
     }
+
     const poorRun = { ...mkRun(l2), elapsedMinutes: 2000, propertyDamageEur: 5000,
       stress: 100, peakStress: 100, energyUsedKwh: 200, collisionsCount: 10 };
-    assert.equal(evaluateRun(l2, poorRun, false).totalScore, 0);
+    assert.ok(evaluateRun(l2, poorRun, false).totalScore >= 100);
     assert.equal(evaluateRun(l2, poorRun, false).gameOver, false);
+    assert.equal(evaluateRun(l2, poorRun, false, true).totalScore, 0);
   });
 
   test('Road skips use the exact 10% arrival reserve at the next pending charger', () => {

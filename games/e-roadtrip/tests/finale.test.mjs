@@ -200,13 +200,60 @@ export default function register(test, game) {
     assert.equal(show.length, 1);
   });
 
-  test('A completed results panel explains the exact final battery penalty', () => {
+  test('A completed results panel keeps the arrival battery as information without points', () => {
     const run = { ...mkRun(route2), socPct: 12 };
     const root = new DomStub();
     const results = new ResultsUI(root, {});
     results.show({ ...route2, boardId: undefined }, run, evaluateRun(route2, run, true),
       { cashEur: 26000, unlockedLevelOrder: 2, completedLevels: {} });
     assert.equal([...root.innerHTML.matchAll(/class="res-bar-row"/g)].length, 5);
-    assert.match(root.innerHTML, /Rest-Akku 12 %[\s\S]*?−75 Pkt/);
+    assert.match(root.innerHTML, /Rest-Akku <strong>12 %<\/strong>/);
+    assert.deepEqual(root.innerHTML.match(/\bPkt\b/g), ['Pkt']);
+    assert.doesNotMatch(root.innerHTML, /Puffer-Poker|Abzug/);
+  });
+
+  test('The results preview completes Level 1 without recording a score or saving the campaign', async t => {
+    const { location, ArcadeScores, requestAnimationFrame } = window;
+    const storage = globalThis.localStorage;
+    t.after(() => {
+      window.location = location;
+      window.ArcadeScores = ArcadeScores;
+      window.requestAnimationFrame = requestAnimationFrame;
+      globalThis.localStorage = storage;
+    });
+    const records = [];
+    const writes = [];
+    window.location = { hostname: 'hunterjoeing.github.io', search: '?erpreview=results' };
+    window.requestAnimationFrame = () => {};
+    window.ArcadeScores = {
+      record: (...args) => records.push(args),
+      fetchLeaderboard: async () => ({ ok: true, top: [] })
+    };
+    globalThis.localStorage = { setItem: (...args) => writes.push(args) };
+
+    const root = new DomStub();
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+      level: route1,
+      bridge: { level: route1 },
+      stageWrapEl: new DomStub(),
+      plannerEl: new DomStub(),
+      drivingHUD: { setMode() {} },
+      eventModal: { close() {} },
+      stopAllGameplayScenes() {},
+      resultsUI: new ResultsUI(root, {})
+    });
+    controller.openInitialScreen();
+    await Promise.resolve();
+
+    const run = controller.bridge.runState;
+    assert.equal(run.completed, true);
+    assert.equal(run.levelId, route1.id);
+    assert.ok(run.socPct > 0);
+    assert.ok(run.distanceDrivenKm > 0);
+    assert.match(root.innerHTML, /abgeschlossen!/);
+    assert.match(root.innerHTML, /Rest-Akku <strong>[\d,]+ %<\/strong>/);
+    assert.equal(game.shouldSubmit(window.location), false);
+    assert.deepEqual(records, []);
+    assert.deepEqual(writes, []);
   });
 }

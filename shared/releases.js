@@ -331,7 +331,7 @@ const arcadeReleases = {
       author: "Michi", model: "Sol 6.2",
       highlights: [
         "Wähle dein erstes Auto im Pixel-Autohaus. Beim Eintausch siehst du, wie Kilometer und abgeschlossene Level den Restwert beeinflussen.",
-        "Plane Route, Auto, Ladetarif und Stopps in drei Schritten. Beim Puffer-Poker siehst du die Punkte für deinen Zielakku.",
+        "Plane Route, Auto, Ladetarif und Stopps in drei Schritten. Der Akkustand am Ziel kostet keine Punkte mehr.",
         "Der Bordcomputer zeigt Akku, Reichweite zum nächsten Halt und Zeitraffer. Fahrsteuerung und Navi lassen sich aufklappen.",
         "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",
         "Der erste harte Stoß in Aachen gibt dir Zeit zur Orientierung. Winterhinweise erscheinen unterwegs.",

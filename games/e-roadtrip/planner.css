@@ -145,8 +145,6 @@
 
 .plan-footer-cta button { min-height: 44px; }
 .plan-start-forecast { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
-.plan-start-puffer { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; }
-.plan-start-puffer > span { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
 .plan-start-state { font-weight: 800; font-size: 11px; }
 .plan-start-state.stable { color: var(--accent-green); }
 .plan-start-state.caution { color: #f6c66e; }
@@ -155,63 +153,7 @@ html[data-theme="light"] .plan-start-state.caution { color: #85530b; }
 .plan-start-state.depleted { color: var(--accent-red); }
 .plan-start-locked { color: var(--text-muted); font-size: 12px; text-align: right; }
 
-.plan-puffer {
-  display: grid;
-  gap: 7px;
-  padding: 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-  background: var(--bg-elevated);
-  font-size: 12px;
-}
-
-.plan-puffer-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 10px;
-}
-
-.plan-puffer p { margin: 0; color: var(--text-muted); line-height: 1.4; }
 .plan-section .forecast-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.puffer-band { padding: 4px 4px; }
-.puffer-band.compact { padding-block: 3px; }
-
-.puffer-track {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: 1px;
-  height: 9px;
-}
-.compact .puffer-track { height: 5px; }
-.puffer-fill { flex: 1; border-radius: 2px; background: var(--zone-color); }
-.puffer-marker {
-  position: absolute;
-  left: var(--arrival);
-  top: 50%;
-  width: 8px;
-  height: 16px;
-  border: 2px solid var(--bg-surface);
-  border-radius: 3px;
-  background: var(--text-main);
-  transform: translate(-50%, -50%);
-}
-.puffer-marker.depleted { background: #e45565; }
-.compact .puffer-marker { height: 12px; }
-
-.puffer-legend {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 8px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  font-size: 11px;
-  line-height: 1.35;
-}
-.puffer-legend li { display: flex; align-items: baseline; gap: 5px; }
-.puffer-legend i { flex: 0 0 8px; height: 8px; }
 
 @media (min-width: 921px) {
   .er-workspace:not(.driving-active) .er-planner-panel {

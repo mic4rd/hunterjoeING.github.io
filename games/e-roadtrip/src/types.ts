@@ -460,7 +460,6 @@ export interface RunState {
 export interface EvaluationResult {
   totalScore: number; // 0..1000
   finalSocPct: number;
-  finalSocPenalty: number;
   gameOver: boolean;
   subScores: {
     time: number;       // 0..100

@@ -4,9 +4,8 @@ import { createFixtures } from './fixtures.mjs';
 
 export default function register(test, game) {
   const {
-    EuropeMapScene, PlanningUI, PUFFER_ZONES, adviseSubscription, createPlayerPlan, evaluateTripPlan, finalSocPenalty,
-    forecastRating, getActiveRouteLegs, getVehicleById, migrateCampaignSave, planningPreviewView,
-    pufferForecast, readPlanningView, renderPufferBand, routeComparisonText
+    EuropeMapScene, PlanningUI, adviseSubscription, createPlayerPlan, evaluateTripPlan,
+    getActiveRouteLegs, getVehicleById, migrateCampaignSave, planningPreviewView, readPlanningView, routeComparisonText
   } = game;
   const { route1, route2 } = createFixtures(game);
   const car = getVehicleById('mg4_standard');
@@ -43,7 +42,7 @@ export default function register(test, game) {
       assert.match(root.innerHTML, new RegExp(`id="plan-tab-${step}"[^>]*aria-selected="true"`));
       assert.match(root.innerHTML, expected);
       assert.match(root.innerHTML, /id="btn-start-trip"/);
-      assert.match(root.innerHTML, /class="puffer-band compact"/);
+      assert.match(root.innerHTML, /class="plan-start-forecast"[\s\S]*?<strong>Ziel \d+ %<\/strong>/);
       assert.equal((root.innerHTML.match(/class="forecast-strip"/g) ?? []).length, step === 'stops' ? 1 : 0);
       if (step === 'route') root.querySelector('go-car').click();
       if (step === 'car') root.querySelector('go-stops').click();
@@ -149,34 +148,13 @@ export default function register(test, game) {
     assert.equal(scene.targetZoom, routeView.zoom);
   });
 
-  test('puffer zones match the unchanged scoring snapshots at every threshold', () => {
-    assert.deepEqual(PUFFER_ZONES.map(({ from, to, points }) => [from, to, points]), [
-      [0, 5, 0], [5, 10, 50], [10, 15, 75], [15, 20, 100], [20, 100, 150]
-    ]);
-    const snapshot = [[-1, 0], [0, 0], [4.999, 0], [5, 50], [9.999, 50], [10, 75],
-      [14.999, 75], [15, 100], [19.999, 100], [20, 150], [100, 150]];
-    for (const [soc, points] of snapshot) assert.equal(finalSocPenalty(soc), points, `SoC ${soc}`);
-    for (const { from, to, points } of PUFFER_ZONES) {
-      assert.equal(finalSocPenalty(from), points);
-      assert.equal(finalSocPenalty((from + to) / 2), points);
-      assert.equal(finalSocPenalty(to - 0.00001), points);
-      assert.equal(pufferForecast(true, Math.max(from, 0.001)).zone.points, points);
-    }
-    assert.equal(pufferForecast(true, 0).zone, undefined);
-    assert.equal(pufferForecast(false, 25).zone, undefined);
-    assert.match(renderPufferBand(false, -30), /0 % · Liegenbleiber/);
-  });
-
-  test('the marker advances within and across tiers and the status uses exact deductions', () => {
-    for (const [soc, position] of [[0, 0], [2.5, 10], [5, 20], [10, 40], [15, 60], [19.8, 79.2], [20, 80], [60, 90], [100, 100]]) {
-      assert.ok(Math.abs(pufferForecast(true, soc).position - position) < 1e-9);
-    }
-    const withSoc = (soc, warnings = []) => ({ ...forecast, valid: true, warnings, exactFinalArrivalSocPct: soc });
-    assert.equal(forecastRating(withSoc(9.9)).stable, true);
-    assert.equal(forecastRating(withSoc(10)).stable, false);
-    assert.equal(forecastRating(withSoc(2.5, ['Warnung'])).stable, false);
-    assert.equal(forecastRating(withSoc(0)).stable, false);
-    assert.match(renderPufferBand(true, 19.8, true), /--arrival:79\.2%/);
-    assert.match(renderPufferBand(false, 31, true), /puffer-marker depleted" style="--arrival:0%/);
+  test('the start bar and detailed forecast show arrival SoC without points', () => {
+    const { root, ui } = fixture();
+    ui.setView({ step: 'stops', all: false });
+    ui.render(route1, plan, save, forecast);
+    const arrival = `Ziel ${forecast.finalArrivalSocPct} %`;
+    assert.ok(root.innerHTML.includes(`<div>${arrival}</div>`));
+    assert.ok(root.innerHTML.includes(`<strong>${arrival}</strong>`));
+    assert.doesNotMatch(root.innerHTML, /\bPkt\b|Puffer-Poker|Abzug/);
   });
 }

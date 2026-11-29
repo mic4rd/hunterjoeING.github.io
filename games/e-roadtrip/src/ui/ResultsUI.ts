@@ -69,6 +69,7 @@ export class ResultsUI {
               💶 Kosten: <strong>${result.totalCostEur.toFixed(2)} €</strong> ·
               ⚡ Verbrauch: <strong>${formatConsumption(result.avgConsumptionKwh100)}</strong> ·
               😰 Stress-Peak: <strong>${result.peakStress}%</strong>
+              ${result.gameOver ? '' : `· Rest-Akku <strong>${finalSoc} %</strong>`}
             </p>
             <p class="res-summary-line">
               Laden ${run.chargingCostEur.toFixed(2)} € · Abos ${run.subscriptionCostEur.toFixed(2)} € ·
@@ -99,10 +100,6 @@ export class ResultsUI {
               ${renderBar('Beifahrer-Stress & Peaks', result.subScores.stress, result.weights.stress)}
               ${renderBar('Effizienz & Ladekurve', result.subScores.efficiency, result.weights.efficiency)}
               ${renderBar('Dynamische Entscheidungen & Parken', result.subScores.decisions, result.weights.decisions)}
-              <div class="res-bar-head">
-                <span>Rest-Akku ${finalSoc} %</span>
-                <strong>${result.finalSocPenalty === 0 ? '0' : `−${result.finalSocPenalty}`} Pkt</strong>
-              </div>
             </div>
           `}
 

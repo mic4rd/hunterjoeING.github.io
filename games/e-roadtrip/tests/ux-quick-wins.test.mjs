@@ -5,7 +5,7 @@ import { createFixtures } from './fixtures.mjs';
 export default function register(test, game) {
   const {
     CHARGERS, DrivingHUD, ERoadtripController, EventModal, GameControls, NETWORK_LABELS, PlanningUI,
-    QUIET_SOC_PENALTY_POINTS, createPlayerPlan, evaluateTripPlan, finalSocPenalty, forecastRating,
+    createPlayerPlan, evaluateTripPlan, forecastRating,
     estimateChargeSession, getChargerById, getLevelById, getVehicleById, isStationOnLeg, getActiveRouteLegs,
     loadCampaignSave, loadPlanningStops, loadPlayerRoute, predictLiveTripSoc, rememberPlanningStops, resetCampaignSave,
     saveCampaignState, shortfallText, suggestedLegs, switchReturnRouteInPlan, switchRouteInPlan
@@ -116,8 +116,8 @@ export default function register(test, game) {
     assert.doesNotMatch(root.innerHTML, /btn-start-trip|kaufen und losfahren|Rest nach Autokauf/);
     assert.match(root.innerHTML, /Budget: <strong>26\.000 €<\/strong>/);
     assert.match(root.innerHTML, /title="Tesla Supercharger Kamen V4">Ankunft: Tesla Supercharger Kamen V4/);
-    assert.match(root.innerHTML, /Ziel 19,8 % · −100 Pkt/);
-    assert.match(root.innerHTML, /class="forecast-warnings"/);
+    assert.match(root.innerHTML, /Ziel 20 %/);
+    assert.match(root.innerHTML, /class="forecast-ok"/);
     assert.match(root.innerHTML, /role="tab"[^>]*aria-selected="true"/);
     assert.doesNotMatch(root.innerHTML, /btn-zoom|Startbudget|\dk€/);
 
@@ -126,6 +126,11 @@ export default function register(test, game) {
     const owned = render(route1, plan, withCar).root.innerHTML;
     assert.match(owned, /class="forecast-ok"/);
     assert.match(owned, />Roadtrip starten<\/button>/);
+
+    plan.plannedStops.at(-1).targetSocPct = 60;
+    const tight = render(route1, plan, withCar).root.innerHTML;
+    assert.match(tight, /class="forecast-warnings"/);
+    assert.match(tight, /Sehr knappe Restreichweite am Ziel/);
 
     plan.plannedStops = [];
     const warning = render(route1, plan, withCar);
@@ -136,17 +141,15 @@ export default function register(test, game) {
     assert.match(warning.root.innerHTML, /Ziel 0 %/);
   });
 
-  test('Projection uses the exact final SoC and green requires reachability plus a quiet deduction', () => {
+  test('Forecast status depends on reachability and warnings while the target shows only battery percentage', () => {
     const forecast = evaluateTripPlan(route1, createPlayerPlan(route1, car.id, fresh()));
-    for (const soc of [4.99, 5, 9.99, 10, 14.99, 15, 19.99, 20, 25]) {
-      const rating = forecastRating({ ...forecast, warnings: [], exactFinalArrivalSocPct: soc });
-      const penalty = finalSocPenalty(soc);
-      assert.ok(rating.target.endsWith(penalty ? `−${penalty} Pkt` : '0 Pkt'));
-      assert.equal(rating.stable, penalty <= QUIET_SOC_PENALTY_POINTS);
+    for (const finalArrivalSocPct of [8, 10, 15, 20, 80]) {
+      const rating = forecastRating({ ...forecast, warnings: [], finalArrivalSocPct });
+      assert.deepEqual(rating, { stable: true, target: `Ziel ${finalArrivalSocPct} %` });
     }
-    assert.match(forecastRating({ ...forecast, exactFinalArrivalSocPct: 9.99 }).target, /Ziel 9,9 %/);
-    assert.equal(forecastRating({ ...forecast, valid: false, exactFinalArrivalSocPct: 2 }).stable, false);
-    assert.equal(forecastRating({ ...forecast, warnings: ['Zeit'], exactFinalArrivalSocPct: 2 }).stable, false);
+    assert.equal(forecastRating({ ...forecast, finalArrivalSocPct: 0 }).target, 'Ziel < 1 %');
+    assert.deepEqual(forecastRating({ ...forecast, valid: false }), { stable: false, target: 'Ziel 0 %' });
+    assert.equal(forecastRating({ ...forecast, warnings: ['Zeit'] }).stable, false);
     assert.equal(shortfallText({ targetName: 'Hannover', missingSocPct: 140 }, 50),
       'Schaffst du so nicht – dir fehlen ca. 70 kWh vor Hannover.');
   });

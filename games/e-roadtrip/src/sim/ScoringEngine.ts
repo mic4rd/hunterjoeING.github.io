@@ -15,14 +15,6 @@ export function hasRelaxedBeachFinale(run: Pick<RunState, 'peakStress' | 'stress
   return calculateOverallStress(run) < BEACH_FINALE_STRESS_THRESHOLD;
 }
 
-export function finalSocPenalty(socPct: number): number {
-  if (socPct < 5) return 0;
-  if (socPct < 10) return 50;
-  if (socPct < 15) return 75;
-  if (socPct < 20) return 100;
-  return 150;
-}
-
 export function totalRunCost(run: RunState): number {
   return Number((run.chargingCostEur + run.subscriptionCostEur + run.tollsEur + run.incidentalCostEur +
     run.pauseCostEur + run.lodgingCostEur + run.propertyDamageEur).toFixed(2));
@@ -76,9 +68,7 @@ export function evaluateRun(
     effBase * w.efficiency +
     decisionsScore * w.decisions;
 
-  const penalty = finalSocPenalty(run.socPct);
-  const baseScore = Math.round(clamp(weighted * 10, 100, 1000));
-  const totalScore = gameOver ? 0 : Math.max(0, baseScore - penalty);
+  const totalScore = gameOver ? 0 : Math.round(clamp(weighted * 10, 100, 1000));
 
   const prizeMultiplier = 0.55 + (totalScore / 1000) * 0.95;
   const prizeMoneyEur = gameOver ? 0 : Math.round(level.rewardBaseEur * prizeMultiplier);
@@ -92,7 +82,6 @@ export function evaluateRun(
   return {
     totalScore,
     finalSocPct: run.socPct,
-    finalSocPenalty: penalty,
     gameOver,
     subScores: {
       time: Math.round(timeScore),

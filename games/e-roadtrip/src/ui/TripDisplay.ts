@@ -1,14 +1,11 @@
 import type { ChargerNetwork, LevelConfig, SocShortfall } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
-import { pufferForecast, pufferPoints } from './PufferPoker';
 
 export const NETWORK_LABELS: Record<ChargerNetwork, string> = {
   tesla: 'Tesla Supercharger', enbw: 'EnBW', ewego: 'EWE Go', electra: 'Electra+', ionity: 'IONITY',
   ac_village: 'AC Dorf', fastned: 'Fastned', totalenergies: 'TotalEnergies', ac_dorfladen: 'AC-Dorfladen',
   atlante: 'Atlante', vianeo: 'ENGIE Vianeo', a22: 'Autobrennero', neogy: 'Neogy'
 };
-
-export const QUIET_SOC_PENALTY_POINTS = 50;
 
 export function displaySoc(socPct: number): string {
   return `${Math.max(0, Math.round(socPct))} %`;
@@ -21,12 +18,11 @@ export function shortfallText(shortfall: SocShortfall, batteryKwh: number): stri
 }
 
 export function forecastRating(forecast: PlanForecast) {
-  const arrival = pufferForecast(forecast.valid, forecast.exactFinalArrivalSocPct);
-  if (!arrival.zone) return { stable: false, target: 'Ziel 0 %' };
-  const penalty = arrival.zone.points;
+  if (!forecast.valid) return { stable: false, target: 'Ziel 0 %' };
+  const arrival = forecast.finalArrivalSocPct === 0 ? '< 1 %' : displaySoc(forecast.finalArrivalSocPct);
   return {
-    stable: penalty <= QUIET_SOC_PENALTY_POINTS && forecast.warnings.length === 0,
-    target: `Ziel ${arrival.socText} · ${penalty ? pufferPoints(penalty) : '0 Pkt'}`
+    stable: forecast.warnings.length === 0,
+    target: `Ziel ${arrival}`
   };
 }
 

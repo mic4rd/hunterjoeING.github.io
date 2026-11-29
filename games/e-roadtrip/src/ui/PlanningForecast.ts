@@ -1,7 +1,6 @@
 import type { CampaignSave, LevelConfig, VehicleSpec } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
 import { formatClock, formatConsumption } from './DrivingStatus';
-import { PUFFER_GUIDE, renderPufferBand } from './PufferPoker';
 import { displaySoc, forecastRating, htmlText, shortfallText } from './TripDisplay';
 import { vehicleAllowed } from '../sim/VehicleOwnership';
 
@@ -11,9 +10,9 @@ export function renderPlanningForecast(level: LevelConfig, f: PlanForecast, vehi
   const rating = forecastRating(f);
   const firstStopName = htmlText(f.firstStopName);
   const summary = f.shortfall ? shortfallText(f.shortfall, vehicle.batteryKwh)
+    : !f.valid ? 'Reichweite reicht laut Prognose nicht.'
     : rating.stable ? `Planung stabil · Min. SoC ${displaySoc(f.minSocEncountered)} · Schnitt ${formatConsumption(f.avgConsumptionKwh100)}`
-    : f.warnings.length ? 'Reichweite reicht laut Prognose · Hinweise beachten.'
-    : 'Reichweite reicht laut Prognose · hoher Puffer-Poker-Abzug.';
+    : 'Reichweite reicht laut Prognose · Hinweise beachten.';
 
   return `
     <div class="forecast-strip">
@@ -35,13 +34,9 @@ export function renderPlanningForecast(level: LevelConfig, f: PlanForecast, vehi
     </div>
     <div class="${rating.stable ? 'forecast-ok' : 'forecast-warnings'}">
       <div>${rating.stable ? '✓' : '⚠️'} ${htmlText(summary)}</div>
+      <div>${htmlText(rating.target)}</div>
       ${f.warnings.map(warning => `<div>${htmlText(warning)}</div>`).join('')}
       ${f.withoutMesseCharge?.reachable ? `<div>Ohne Messe-AC: ${displaySoc(f.withoutMesseCharge.finalSocPct)} am Ziel.</div>` : ''}
-    </div>
-    <div class="plan-puffer">
-      <div class="plan-puffer-heading"><strong>Puffer-Poker</strong><strong>${htmlText(rating.target)}</strong></div>
-      ${renderPufferBand(f.valid, f.exactFinalArrivalSocPct)}
-      <p>${PUFFER_GUIDE}</p>
     </div>`;
 }
 
@@ -49,7 +44,7 @@ export function renderPlanStart(level: LevelConfig, save: CampaignSave, f: PlanF
   const rating = forecastRating(f);
   const eligibleLevel = level.playable && level.order <= save.unlockedLevelOrder;
   const eligibleVehicle = save.ownedVehicleId === vehicle.id && vehicleAllowed(level, vehicle) && vehicle.unlockLevel <= save.unlockedLevelOrder;
-  const status = !f.valid ? 'Reicht nicht' : rating.stable ? 'Planung stabil' : f.warnings.length ? 'Reicht · Hinweise' : 'Reicht';
+  const status = !f.valid ? 'Reicht nicht' : rating.stable ? 'Planung stabil' : 'Reicht · Hinweise';
   const notice = !level.playable ? 'Level-Vorschau'
     : !eligibleLevel ? `Spielbar nach Level ${level.order - 1}` : 'Wähle ein Auto beim Händler';
   const start = eligibleLevel && eligibleVehicle
@@ -60,7 +55,6 @@ export function renderPlanStart(level: LevelConfig, save: CampaignSave, f: PlanF
       <div class="plan-start-forecast">
         <span class="plan-start-state ${rating.stable ? 'stable' : f.valid ? 'caution' : 'depleted'}">${status}</span>
         <strong>${htmlText(rating.target)}</strong>
-        <div class="plan-start-puffer"><span>Puffer-Poker</span>${renderPufferBand(f.valid, f.exactFinalArrivalSocPct, true)}</div>
       </div>
       ${start}
     </div>`;
