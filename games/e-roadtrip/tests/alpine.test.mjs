@@ -11,12 +11,12 @@ export default function register(test, game) {
   const {
     alpineLeg, ALPINE_PASS_PRESET, chainCheckOccurs, CHAIN_CHECK_CHANCE,
     BRAKE_COOLDOWN_MINUTES, BRAKE_OVERHEAT_STRESS, CHAIN_CHECK_FINE_EUR, CHAIN_CHECK_MINUTES, CHAIN_CHECK_STRESS,
-    CHAIN_FITTING_MINUTES, alpineRoadEnergy, brakesOverheat, downhillBraking, passGrip, passTravelHeading,
+    CHAIN_FITTING_MINUTES, alpineRoadEnergy, brakesOverheat, downhillBraking, drivingGrip, passGrip, passTravelHeading,
     paintDrivingPlace, passRoadContains, passRoadPosition, passOnIce, passNavigation, vehicleCapsule, capsulesOverlap,
     AlpinePassTraffic, buildPassRoad, passSample, passOffset, passVehiclePose, passOvertake, passFollowingCap,
     getLevelById, WINTER_LEVEL_ID, getActiveRouteLegs, getEdgeById, createDefaultPlan, EventModal,
     CityDriveScene, ERoadtripController, getChargerById, stopKey, predictLiveTripSoc, computeRouteSocBandSegments,
-    TRAFFIC_DEADLOCK_SEC
+    TRAFFIC_DEADLOCK_SEC, computeCityLightingProfile
   } = game;
   const { mkRun, mkScene, carImage, near, route1, route2 } = createFixtures(game);
   const level = getLevelById(WINTER_LEVEL_ID);
@@ -173,6 +173,47 @@ export default function register(test, game) {
     const chained = passTravelHeading(0, Math.PI / 2, passGrip(true, true), 1 / 60);
     assert.ok(icy > 0 && icy < chained && chained < Math.PI / 2);
     assert.ok(passTravelHeading(Math.PI - 0.05, -Math.PI + 0.05, 0.7, 0.1) > Math.PI - 0.05);
+  });
+
+  const drivetrains = ['AWD', 'FWD', 'RWD', '4WD', 'unknown', undefined];
+
+  test('pass grip uses the exact snow and ice multipliers for both chain choices and every drivetrain', () => {
+    const weather = computeCityLightingProfile(12, 0, ALPINE_PASS_PRESET, 'snow');
+    for (const [onIce, chainsFitted, standardGrip, awdGrip] of [
+      [false, false, 0.64, 0.82],
+      [false, true, 1, 1],
+      [true, false, 0.34, 0.55],
+      [true, true, 0.78, 0.88]
+    ]) {
+      for (const drivetrain of drivetrains) {
+        const expected = drivetrain === 'AWD' ? awdGrip : standardGrip;
+        const conditions = { passRoad: true, onIce, chainsFitted, drivetrain, weather };
+        assert.equal(drivingGrip(conditions), expected, `${drivetrain}: ice=${onIce}, chains=${chainsFitted}`);
+        assert.equal(drivingGrip({ ...conditions, weather: { isRain: true, isStorm: false } }), expected);
+      }
+    }
+  });
+
+  const cityConditions = { passRoad: false, onIce: false, chainsFitted: false };
+
+  test('rain and storm use the city wet grip table and only AWD gets the bonus', () => {
+    for (const kind of ['rain', 'storm']) {
+      const weather = computeCityLightingProfile(12, 0, 'aachen_start', kind);
+      for (const drivetrain of drivetrains) {
+        const expected = drivetrain === 'AWD' ? 0.92 : 0.78;
+        assert.equal(drivingGrip({ ...cityConditions, drivetrain, weather }), expected, `${drivetrain}: ${kind}`);
+      }
+    }
+    assert.equal(drivingGrip({ ...cityConditions, drivetrain: 'AWD', weather: { isRain: false, isStorm: true } }), 0.92);
+  });
+
+  test('a dry or snowy city keeps full grip for every drivetrain', () => {
+    for (const kind of ['clear', 'snow']) {
+      const weather = computeCityLightingProfile(12, 0, 'aachen_start', kind);
+      for (const drivetrain of drivetrains) {
+        assert.equal(drivingGrip({ ...cityConditions, drivetrain, weather }), 1, `${drivetrain}: ${kind}`);
+      }
+    }
   });
 
   test('On both passes moving vehicles keep their progress through overlapping traffic and a breakdown', () => {

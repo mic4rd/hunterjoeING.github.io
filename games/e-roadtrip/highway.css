@@ -9,6 +9,8 @@ body:not(:has(.highway-active)) #btn-menu-theme {
 }
 
 .er-workspace.highway-active #phaser-stage {
+  position: relative;
+  touch-action: auto;
   order: 1;
   flex: 1 1 0;
   height: auto;
@@ -30,70 +32,8 @@ body:not(:has(.highway-active)) #btn-menu-theme {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.highway-tools {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.highway-tools .highway-tools-panel {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  box-shadow: none;
-  order: 0;
-}
-
-.highway-tools .highway-tools-panel[open] {
-  grid-column: 1 / -1;
-}
-
-.highway-tools .highway-tools-panel summary {
-  display: list-item;
-  align-content: center;
-  min-height: 44px;
-  margin: 0;
-  padding-inline: 10px;
-  cursor: pointer;
-  color: var(--text-main);
-  font: 700 12px var(--font-ui);
-}
-
-.highway-tools summary small {
-  display: block;
-  color: var(--text-muted);
-  font-size: 11px;
-  margin-left: 11px;
-}
-
-.highway-tools summary small:empty,
-.highway-tools details[open] summary small {
+.highway-active .er-driving-hud:not(:has(> .dhud-stop-card:not([hidden]), > .dhud-replan-feedback:not(:empty))) {
   display: none;
-}
-
-.highway-active .dhud-controls {
-  margin: 0 5px 5px;
-  border-radius: 7px;
-  background: var(--bg-card);
-}
-
-.highway-active .dhud-btn,
-.highway-active .dhud-action,
-.highway-active .dhud-speed-slider {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.highway-active .dhud-speed {
-  align-items: center;
-  grid-template-columns: auto auto minmax(45px, 1fr);
-}
-
-.highway-active .dhud-tempo {
-  white-space: normal;
 }
 
 .highway-active .dhud-stop-card:not([hidden]) {
@@ -101,10 +41,219 @@ body:not(:has(.highway-active)) #btn-menu-theme {
   align-self: stretch;
 }
 
-.highway-nav {
-  padding: 0 9px 8px;
-  font-size: 12px;
+#er-highway-cockpit {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+#er-highway-cockpit [hidden] {
+  display: none;
+}
+
+.cockpit-readouts {
+  position: absolute;
+  left: var(--cockpit-stop-x);
+  bottom: var(--cockpit-readouts-bottom);
+  height: var(--cockpit-readouts-height);
+  display: grid;
+  grid-template-columns: var(--cockpit-stop-width) var(--cockpit-speed-width) var(--cockpit-scale-width);
+  gap: var(--cockpit-gap);
+  font-family: monospace;
+}
+
+.cockpit-readouts > button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #ecfff9;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  pointer-events: auto;
+}
+
+.cockpit-readouts > button:hover,
+.cockpit-readouts > button[aria-expanded="true"] {
+  background: #71c6cf20;
+}
+
+.cockpit-readouts > button:focus-visible {
+  outline: 2px solid #8eeaf7;
+  outline-offset: 2px;
+}
+
+.cockpit-caption {
+  color: #a5c3ca;
+  text-transform: uppercase;
+  font-size: 10px;
+  line-height: 12px;
+  text-decoration: underline dotted #7197a0;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.cockpit-caption small {
+  color: #b6d9e3;
+  font-size: 9px;
+  text-transform: none;
+}
+
+.cockpit-stop-name {
+  max-width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 17px;
+}
+
+.cockpit-reach {
+  color: #8ef0b2;
+  font-size: 11px;
+  line-height: 12px;
+}
+
+.cockpit-reach.unreachable {
+  color: #ffa49f;
+}
+
+.cockpit-speed-reading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 29px;
+}
+
+.cockpit-speed-reading strong {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.cockpit-speed-reading .speed-sign {
+  width: 26px;
+  height: 26px;
+  border-width: 3px;
+  font-size: 10px;
+}
+
+#cockpit-scale strong {
+  margin-top: 2px;
+  font-size: 21px;
+  line-height: 26px;
+}
+
+.cockpit-tempo-cap {
+  position: absolute;
+  left: calc(var(--cockpit-stop-width) + var(--cockpit-gap));
+  right: 0;
+  top: 42px;
+  color: #b6d9e3;
+  font-size: 10px;
+  line-height: 11px;
+  overflow-wrap: anywhere;
+}
+
+.cockpit-popovers {
+  position: absolute;
+  left: var(--cockpit-panel-left);
+  bottom: calc(var(--cockpit-dash-height) + 5px);
+  width: var(--cockpit-panel-width);
+  max-height: calc(100% - var(--cockpit-dash-height) - 10px);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cockpit-popovers > div {
+  width: min(100%, 365px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-soft);
   color: var(--text-main);
+  pointer-events: auto;
+}
+
+.cockpit-popovers button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  font: 700 13px var(--font-ui);
+  cursor: pointer;
+}
+
+.cockpit-popovers button:hover {
+  border-color: var(--accent-primary);
+}
+
+#cockpit-stop-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+#btn-wc-stop small {
+  display: block;
+  color: var(--text-muted);
+}
+
+#cockpit-speed-panel {
+  align-self: end;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  width: min(100%, 226px);
+  text-align: center;
+}
+
+.cockpit-target {
+  padding-inline: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cockpit-target.over-limit {
+  color: #fca5a5;
+}
+
+html[data-theme="light"] .cockpit-target.over-limit {
+  color: #991b1b;
+}
+
+#btn-tailgate {
+  align-self: end;
+  pointer-events: auto;
+  box-shadow: var(--shadow-soft);
+}
+
+.cockpit-nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 4px 4px;
+}
+
+.highway-nav {
+  padding: 0 4px 4px;
+  font-size: 12px;
 }
 
 .highway-nav .stage-map {
@@ -118,14 +267,4 @@ body:not(:has(.highway-active)) #btn-menu-theme {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (max-width: 920px) {
-  .highway-active .dhud-presets {
-    flex-wrap: wrap;
-  }
-
-  .highway-active .dhud-presets .dhud-btn {
-    flex: 0 1 44px;
-  }
 }

@@ -11,6 +11,7 @@ import {
 } from '../types';
 import type { PropertyDamage } from '../sim/PropertyDamage';
 import type { HighwayDisplay } from '../ui/HighwayDisplay';
+import type { cockpitReadoutLayout } from './AutobahnCockpit';
 
 export interface TouchInputState {
   left: boolean;
@@ -46,6 +47,8 @@ export interface ERoadtripBridge {
   onMapSelectRoute: (routeId: string) => void;
   onMapSelectLeg: (legIndex: number) => void;
   onAutobahnHudTick: (run: RunState) => void;
+  onAutobahnCockpitLayout?: (layout: ReturnType<typeof cockpitReadoutLayout>) => void;
+  onAutobahnCockpitAvailability?: (paused: boolean, overlayOpen: boolean) => void;
   onCityStressChanged: (run: RunState) => void;
   onCityGuidanceChanged?: (guidance: string) => void;
   onTriggerChargerSegment: (station: ChargerStation) => void;

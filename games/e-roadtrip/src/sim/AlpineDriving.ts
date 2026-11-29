@@ -13,6 +13,16 @@ export const PASS_GRIP = {
   ice: { fitted: 0.78, bare: 0.34 }
 } as const;
 
+const PASS_GRIP_AWD = {
+  snow: { fitted: 1, bare: 0.82 },
+  ice: { fitted: 0.88, bare: 0.55 }
+} as const;
+
+const CITY_GRIP = {
+  dry: 1,
+  wet: { awd: 0.92, other: 0.78 }
+} as const;
+
 const PASSES: Partial<Record<string, { name: PassName; climb: number }>> = {
   edge_garmisch_fernpass: { name: 'Fernpass', climb: 0.68 },
   edge_sterzing_jaufenpass: { name: 'Jaufenpass', climb: 0.72 }
@@ -51,8 +61,22 @@ export function chainCheckOccurs(chainsFitted: boolean, roll: number): boolean {
   return !chainsFitted && roll < CHAIN_CHECK_CHANCE;
 }
 
-export function passGrip(onIce: boolean, chainsFitted: boolean): number {
-  return PASS_GRIP[onIce ? 'ice' : 'snow'][chainsFitted ? 'fitted' : 'bare'];
+export function passGrip(onIce: boolean, chainsFitted: boolean, awd = false): number {
+  const grip = awd ? PASS_GRIP_AWD : PASS_GRIP;
+  return grip[onIce ? 'ice' : 'snow'][chainsFitted ? 'fitted' : 'bare'];
+}
+
+export function drivingGrip({ passRoad, onIce, chainsFitted, drivetrain, weather }: {
+  passRoad: boolean;
+  onIce: boolean;
+  chainsFitted: boolean;
+  drivetrain?: string;
+  weather: { isRain: boolean; isStorm: boolean };
+}): number {
+  const awd = drivetrain === 'AWD';
+  if (passRoad) return passGrip(onIce, chainsFitted, awd);
+  if (weather.isRain || weather.isStorm) return CITY_GRIP.wet[awd ? 'awd' : 'other'];
+  return CITY_GRIP.dry;
 }
 
 /** The motion vector follows the vehicle's heading more slowly on a slippery surface. */

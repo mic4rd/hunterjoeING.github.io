@@ -1,11 +1,12 @@
 import * as Phaser from 'phaser';
 import { ChargerStation, CityDrivePreset, PoliceViolationKind } from '../types';
-import { passGrip, passTravelHeading } from '../sim/AlpineDriving';
+import { drivingGrip, passTravelHeading } from '../sim/AlpineDriving';
 import { PASS_FOLLOW_MIN_PER_SECOND, PASS_NEAR_MISS_STRESS, passOnIce } from '../sim/AlpineHazards';
 import { applyStress } from '../sim/PauseEffects';
 import { AlpinePassTraffic } from './AlpinePassTraffic';
 import { passNavigation, passRoadContains } from './AlpinePass';
 import { getChargerById } from '../data/europeMap';
+import { getVehicleById } from '../data/vehicles';
 import { MONTPELLIER_HOTEL_GOAL, MONTPELLIER_SEA } from '../data/cityLayouts/montpellier';
 import { isRearParked } from '../sim/ChargingBay';
 import { applyMontpellierWeather, MONTPELLIER_LIGHTING } from '../sim/CoastalLight';
@@ -1262,7 +1263,14 @@ export class CityDriveScene extends Phaser.Scene {
 
     const road = this.place.passRoad;
     const onIce = road ? passOnIce(road, this.player) : false;
-    const grip = road ? passGrip(onIce, !!this.bridge.runState?.alpinePass?.chainsFitted) : 1;
+    const vehicle = run && getVehicleById(run.plan.vehicleId);
+    const grip = drivingGrip({
+      passRoad: !!road,
+      onIce,
+      chainsFitted: !!run?.alpinePass?.chainsFitted,
+      drivetrain: vehicle?.drivetrain,
+      weather: profile
+    });
     const passSituation = this.passTraffic?.situation(this.player);
     const maxFwd = this.place.slowZone?.(this.player) ? 125 : 230;
     const maxRev = -115;

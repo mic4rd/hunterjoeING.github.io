@@ -14,7 +14,7 @@ const modules = [
   'data/europeCityCoordinates', 'data/europeGeoData.generated', 'data/europeGeography', 'data/routes/northCoast500', 'data/routes/alpsToGarda',
   'phaser/EuropeMapLabelLayout', 'phaser/EuropeMapLabels', 'phaser/EuropeMapScene', 'phaser/EuropePixelMap',
   'sim/RoutePlanner', 'sim/SaveState', 'sim/VehicleOwnership', 'sim/EnergyModel', 'sim/ScoringEngine', 'sim/Leaderboard',
-  'sim/ChargingBay', 'sim/RouteNavigation', 'sim/PropertyDamage', 'sim/CoastalLight',
+  'sim/ChargingBay', 'sim/RouteNavigation', 'sim/PropertyDamage', 'sim/CoastalLight', 'sim/PauseEffects',
   'sim/AlpineDriving', 'sim/AlpineDescent', 'data/alpineEvents', 'phaser/AlpinePass', 'sim/AlpineRoad', 'sim/AlpineHazards',
   'sim/WinterDriving', 'sim/WinterCharging', 'data/winterEvents',
   'sim/WinterTunnel', 'phaser/DestinationFinale', 'phaser/InnsbruckFinaleScene', 'phaser/SirmioneFinaleScene', 'phaser/AlpinePassTraffic',

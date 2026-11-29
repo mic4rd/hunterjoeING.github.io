@@ -371,13 +371,8 @@ body {
 .speed-over-limit {
   color: #dc2626;
 }
-.leg-speed-slider.over-limit,
-.dhud-speed-slider.over-limit {
+.leg-speed-slider.over-limit {
   accent-color: #dc2626;
-}
-.dhud-btn.active.over-limit {
-  background: #b91c1c;
-  border-color: #fecaca;
 }
 .leg-meta {
   display: block;
@@ -395,7 +390,6 @@ body {
   font-size: 11.5px;
 }
 .leg-speed-slider,
-.dhud-speed-slider,
 .stop-target-slider {
   flex: 1 1 160px;
   width: 100%;
@@ -582,30 +576,6 @@ html[data-theme="light"] .er-driving-hud {
 .dhud-stop-warning {
   color: var(--dhud-warning);
 }
-.er-trip-computer {
-  align-self: flex-end;
-  width: 270px;
-  max-width: 100%;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-main);
-  pointer-events: auto;
-  box-shadow: var(--shadow-soft);
-}
-.er-trip-computer:not([open]) {
-  width: auto;
-}
-.er-trip-computer summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.er-trip-computer[open] summary {
-  margin-bottom: 4px;
-}
 .trip-road {
   font-size: 11px;
   opacity: 0.85;
@@ -663,28 +633,7 @@ html[data-theme="light"] .er-driving-hud {
   font-size: 11.5px;
 }
 
-.dhud-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.dhud-presets {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.dhud-tempo {
-  white-space: nowrap;
-}
-.dhud-tempo small:not(:empty) {
-  display: block;
-  color: var(--text-muted);
-}
-
-.dhud-btn, .dhud-action {
+.dhud-btn {
   padding: 6px 10px;
   min-height: 34px;
   border-radius: 8px;
@@ -702,19 +651,6 @@ html[data-theme="light"] .er-driving-hud {
   opacity: 0.38;
   cursor: default;
 }
-.dhud-btn.active {
-  background: var(--accent-primary);
-  border-color: #60a5fa;
-  color: #fff;
-}
-.dhud-action {
-  background: var(--bg-sand);
-}
-.dhud-action.tailgate-btn {
-  color: var(--dhud-warning);
-  border-color: currentColor;
-}
-
 /* Mobile Touch Controls */
 .er-touch-controls {
   position: absolute;
@@ -1639,37 +1575,13 @@ body .abm-backdrop {
   .dhud-controls {
     padding: 4px 5px;
   }
-  .dhud-speed {
-    flex: 1 0 100%;
-    display: grid;
-    grid-template-columns: auto auto minmax(58px, 1fr) auto;
-  }
-  .dhud-speed-slider {
-    min-width: 58px;
-  }
-  .dhud-presets {
-    grid-column: 1 / -1;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .dhud-presets .dhud-btn {
-    flex: 1 0 auto;
-  }
-  .dhud-btn, .dhud-action {
+  .dhud-btn {
     padding: 3px 5px;
     min-height: 29px;
-  }
-  .er-trip-computer {
-    order: -1;
-    width: 100%;
-    padding: 4px 8px;
   }
   .dhud-stop-card:not([hidden]) {
     order: -2;
     width: 100%;
-  }
-  .stage-map {
-    display: none;
   }
   .route-compare-grid {
     grid-template-columns: 1fr;

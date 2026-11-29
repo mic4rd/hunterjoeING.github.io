@@ -31,3 +31,12 @@ export function applyPause(run: RunState, effects: PauseEffects): void {
   applyPauseNeeds(run, effects);
   run.peakStress = Math.max(run.peakStress, run.stress);
 }
+
+export const UNPLANNED_TOILET_STOP = { minutes: 8, socCostPct: 2, resetBladder: true, stressDelta: -14 };
+
+export function applyUnplannedToiletStop(run: RunState, batteryKwh: number): void {
+  applyPause(run, UNPLANNED_TOILET_STOP);
+  const spentPct = Math.min(UNPLANNED_TOILET_STOP.socCostPct, Math.max(0, run.socPct));
+  run.socPct = Math.max(0, run.socPct - spentPct);
+  run.energyUsedKwh += spentPct / 100 * batteryKwh;
+}

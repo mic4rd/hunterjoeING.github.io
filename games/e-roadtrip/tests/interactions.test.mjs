@@ -254,7 +254,7 @@ export default function register(test, game) {
     assert.match(run.overnightNote, /Einbruch −500 €, \+2 h/);
     const taycan = m.getVehicleById('porsche_taycan');
     const sim = m.estimateHotelCharge(taycan, 0.25);
-    assert.equal(taycan.acMaxKw, 11);
+    assert.equal(taycan.acMaxKw, 22);
     assert.equal(sim.departSoc, 95);
     assert.equal(sim.durationMinutes, 411);
 
@@ -340,7 +340,7 @@ export default function register(test, game) {
     assert.equal(result.activities[0].hungerDelta, -60);
   });
 
-  test('The return HUD map starts at the right waypoint and keeps a focused slider', (t) => {
+  test('The return Navi map starts at the right waypoint and the tempo button stays mounted through sign changes', (t) => {
     t.mock.method(window, 'matchMedia', query => ({
       matches: query.includes('max-width'),
       addEventListener() {}
@@ -351,28 +351,26 @@ export default function register(test, game) {
     const run = mkRun(route1, 'tesla_model_3_highland');
     run.currentLegIndex = m.getActiveRouteLegs(route1, run.plan).length - 1;
     const compact = new DomStub();
-    const hud = new m.DrivingHUD(compact, new DomStub(), {});
+    const cockpit = new DomStub();
+    const hud = new m.DrivingHUD(compact, new DomStub(), {}, cockpit);
     hud.setMode('autobahn');
     hud.update(route1, run, 1);
-    assert.match(compact.innerHTML, /max="200" step="5"/);
-    assert.match(compact.innerHTML, /<details[^>]*class="highway-tools-panel er-trip-computer"\s*>/);
-    const markup = compact.innerHTML;
-    const slider = compact.querySelector('.dhud-speed-slider');
+    const markup = cockpit.innerHTML;
+    const speed = cockpit.querySelector('#cockpit-speed');
     t.after(() => { document.activeElement = null; });
-    document.activeElement = slider;
-    slider.value = '165';
+    document.activeElement = speed;
     run.speedCapLabel = 'Baustelle';
     run.highwaySignKmh = 80;
     run.highwaySignLegIndex = run.currentLegIndex;
     hud.update(route1, run, 1);
-    assert.equal(compact.innerHTML, markup);
-    assert.equal(slider.value, '165');
-    assert.match(compact.querySelector('[data-field="speed-sign"]').innerHTML, /80 km\/h/);
-    assert.equal(compact.querySelector('[data-field="road-notice"]').textContent, 'Baustelle');
-    const map = compact.querySelector('#er-trip-computer').innerHTML;
-    const segments = compact.querySelector('[data-field="nav-segments"]').innerHTML;
+    assert.equal(cockpit.innerHTML, markup);
+    assert.equal(document.activeElement, speed);
+    assert.match(cockpit.querySelector('[data-field="speed-sign"]').innerHTML, /80 km\/h/);
+    assert.equal(cockpit.querySelector('[data-field="tempo-cap"]').textContent, 'Baustelle');
+    const map = cockpit.querySelector('#er-trip-computer').innerHTML;
+    const segments = cockpit.querySelector('[data-field="nav-segments"]').innerHTML;
     assert.match(segments, /aria-current="step"[\s\S]*Köln → Aachen/);
-    assert.match(compact.querySelector('[data-field="nav-summary"]').textContent, /^Aachen · \d+ km · ca\. \d+ Min$/);
+    assert.match(cockpit.querySelector('[data-field="nav-summary"]').textContent, /^Aachen · \d+ km · ca\. \d+ Min$/);
     const match = map.match(/<path d="M([\d.]+) ([\d.]+)[^"]+"[\s\S]*?<circle cx="([\d.]+)" cy="([\d.]+)"/);
     assert.deepEqual(match.slice(1, 3), match.slice(3, 5));
     assert.equal(m.snapSpeedKmh(188, 188), 185);

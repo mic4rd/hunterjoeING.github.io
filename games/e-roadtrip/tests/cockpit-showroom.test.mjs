@@ -4,12 +4,12 @@ import { createFixtures } from './fixtures.mjs';
 
 export default function register(test, game) {
   const {
-    AutobahnCockpit, AutobahnScene, COCKPIT_HEIGHT_PX, COCKPIT_NEED_THRESHOLD, COCKPIT_PADDING_PX, COCKPIT_VALUE_PX,
+    AutobahnCockpit, AutobahnScene, COCKPIT_HEIGHT_PX, COCKPIT_NEED_THRESHOLD, COCKPIT_PADDING_PX,
     DrivingHUD, SHOWROOM_CAMERA, SHOWROOM_WIDTH, SHOWROOM_HEIGHT, ShowroomRaster, VEHICLES,
-    cockpitReadoutLayout, cockpitViewport, createShowroomCar, drivingOverlayOpen, highwayDisplay, predictLiveTripSoc,
+    applyPause, applyUnplannedToiletStop, cockpitReadoutLayout, cockpitViewport, createShowroomCar, drivingOverlayOpen, highwayDisplay, predictLiveTripSoc,
     showroomDeck, showroomProfile, showroomProjection, wheelContacts
   } = game;
-  const { route1, mkRun } = createFixtures(game);
+  const { route1, mkRun, near } = createFixtures(game);
   const input = { socPct: 94.6, stress: 59.9, bladderNeed: 12, hungerNeed: 45 };
   const pred = { nextStopName: 'Tesla Supercharger Kamen V4', exactArrivalNextSocPct: 39.2 };
 
@@ -41,29 +41,226 @@ export default function register(test, game) {
       'Stress 82% · WC 75% · Hunger 60%');
   });
 
-  test('highway HUD publishes the existing prediction, has no status pills and keeps controls and Navi collapsed', () => {
+  function setupCockpit(t, { target = 130, timeScale = 1 } = {}) {
     const root = new DomStub();
-    const updates = [];
-    const hud = new DrivingHUD(root, new DomStub(), { onHighwayDisplay: display => updates.push(display) });
+    const cockpit = new DomStub();
+    const listeners = new Map();
     const run = mkRun(route1);
+    const updates = [];
+    const actions = [];
+    let blocked = false;
+    const previousActiveElement = document.activeElement;
+    const layout = cockpitReadoutLayout(390, 585);
+    cockpit.style = { setProperty() {} };
+    t.mock.method(document, 'addEventListener', (type, listener) => listeners.set(type, listener));
+    t.after(() => { document.activeElement = previousActiveElement; });
+    run.plan.legPlans[0].targetSpeedKmh = target;
+    const hud = new DrivingHUD(root, new DomStub(), {
+      onHighwayDisplay: display => updates.push(display),
+      onSpeedChange: next => {
+        run.plan.legPlans.find(plan => plan.legIndex === run.currentLegIndex).targetSpeedKmh = next;
+        update();
+      },
+      onTimeScaleChange: next => { timeScale = next; update(); },
+      onToggleMapPreview: () => actions.push('trip-plan'),
+      onForceEarlierStop: () => actions.push('replan'),
+      onUnplannedToiletStop: () => actions.push('toilet'),
+      onTailgate: () => actions.push('flash'),
+      isHighwayInputBlocked: () => blocked
+    }, cockpit);
+    const update = () => hud.update(route1, run, timeScale);
+    const node = id => cockpit.querySelector('#' + id);
+    const button = (id, panel) => {
+      const btn = node(id);
+      btn.closest = selector => selector === '[hidden]' && (btn.hidden || (panel && node(panel).hidden)) ? btn : null;
+      btn.focus = () => { document.activeElement = btn; };
+      return btn;
+    };
     hud.setMode('autobahn');
-    hud.update(route1, run, 5);
-    assert.deepEqual(updates, [highwayDisplay(run, predictLiveTripSoc(route1, run), 5)]);
-    assert.doesNotMatch(root.innerHTML, /dhud-pill|data-field="(?:pred|stress|cost|route|clock|shortfall)"/);
-    assert.equal([...root.innerHTML.matchAll(/<details[^>]*>/g)].length, 2);
-    assert.doesNotMatch(root.innerHTML, /<details[^>]*\bopen\b/);
-    for (const label of ['Fahrsteuerung', 'Navi', 'Früher laden', 'WC (+8 Min)', 'Reiseplan', 'Lichthupe']) {
-      assert.ok(root.innerHTML.includes(label), label);
-    }
-    assert.match(root.innerHTML, /aria-label="Zieltempo"/);
-    assert.deepEqual([...root.innerHTML.matchAll(/data-scale="(\d+)"/g)].map(([, scale]) => Number(scale)), [1, 5, 15]);
-    assert.match(root.querySelector('[data-field="cockpit-a11y"]').textContent, /Zeitraffer 5×/);
+    hud.setCockpitLayout(layout);
+    update();
+    return { hud, root, cockpit, run, updates, update, button, node, actions, listeners, block: () => { blocked = true; } };
+  }
+
+  test('highway HUD keeps the forecast and the stop card and moves driving controls into the cockpit', t => {
+    const { hud, root, cockpit, run, updates, update, node } = setupCockpit(t);
+    assert.deepEqual(updates, [highwayDisplay(run, predictLiveTripSoc(route1, run), 1)]);
+    assert.match(root.innerHTML, /dhud-stop-card/);
+    assert.match(root.innerHTML, /dhud-replan-feedback/);
+    assert.doesNotMatch(root.innerHTML + cockpit.innerHTML, /Fahrsteuerung|<details|type="range"|dhud-presets/);
+    const a11y = cockpit.querySelector('[data-field="cockpit-a11y"]');
+    assert.match(a11y.textContent, /Ist-Tempo 130 km\/h.*Unbeschränkt.*Zeitraffer 1×/);
+    run.currentSpeedKmh = 77.6;
+    run.highwaySignKmh = 80;
+    run.highwaySignLegIndex = run.currentLegIndex;
+    run.speedCapLabel = 'Baustelle';
+    update();
+    assert.match(a11y.textContent, /Ist-Tempo 78 km\/h.*Tempolimit 80 km\/h/);
+    assert.equal(cockpit.querySelector('[data-field="tempo-cap"]').textContent, 'Baustelle');
+    assert.match(node('cockpit-speed').getAttribute('aria-label'), /Ist-Tempo 78 km\/h.*Tempolimit 80 km\/h/);
 
     hud.setMode('city');
     hud.update(route1, run, 1, 'Zur A544 · 400 m');
-    assert.equal(updates.length, 1);
+    assert.equal(updates.length, 2);
+    assert.equal(cockpit.hidden, true);
     assert.match(root.innerHTML, /dhud-city-hint/);
     assert.equal(root.querySelector('[data-field="route"]').textContent, 'Zur A544 · 400 m');
+  });
+
+  test('cockpit time scale cycles 1→5→15→1 and is blocked by pause, overlays and inactive mode', t => {
+    const { hud, cockpit, updates, button, block } = setupCockpit(t);
+    const scale = button('cockpit-scale');
+    for (let i = 0; i < 3; i++) scale.click();
+    assert.deepEqual(updates.map(display => display.timeScale), ['1×', '5×', '15×', '1×']);
+
+    hud.setPaused(true);
+    assert.equal(cockpit.inert, true);
+    assert.equal(cockpit.hidden, false);
+    scale.click();
+    hud.setPaused(false);
+    hud.setCockpitAvailability(false, true);
+    assert.equal(cockpit.hidden, true);
+    scale.click();
+    hud.setCockpitAvailability(false, false);
+    block();
+    scale.click();
+    hud.setMode('hidden');
+    scale.click();
+    assert.equal(updates.length, 4);
+  });
+
+  test('±5 changes the current target within 40–Vmax and keeps the popup open for 5 s after every adjustment', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.mock.method(window, 'setTimeout', (...args) => setTimeout(...args));
+    t.mock.method(window, 'clearTimeout', timer => clearTimeout(timer));
+    const { hud, run, node, button, update } = setupCockpit(t, { target: 40 });
+    const trigger = button('cockpit-speed');
+    const panel = node('cockpit-speed-panel');
+    const slower = button('btn-slower', 'cockpit-speed-panel');
+    const faster = button('btn-faster', 'cockpit-speed-panel');
+    panel.contains = node => node === slower || node === faster;
+    const target = () => run.plan.legPlans[0].targetSpeedKmh;
+
+    trigger.click();
+    t.mock.timers.tick(4999);
+    assert.equal(panel.hidden, false);
+    t.mock.timers.tick(1);
+    assert.equal(panel.hidden, true);
+
+    trigger.click();
+    slower.click();
+    assert.equal(target(), 40);
+    t.mock.timers.tick(4500);
+    faster.click();
+    assert.equal(target(), 45);
+    assert.equal(run.currentSpeedKmh, 130);
+    t.mock.timers.tick(4500);
+    slower.click();
+    assert.equal(target(), 40);
+    t.mock.timers.tick(4999);
+    assert.equal(panel.hidden, false);
+    t.mock.timers.tick(1);
+    assert.equal(panel.hidden, true);
+    assert.equal(document.activeElement, trigger);
+
+    trigger.click();
+    run.plan.legPlans[0].targetSpeedKmh = 155;
+    update();
+    faster.click();
+    faster.click();
+    assert.equal(target(), 160);
+    trigger.click();
+    assert.equal(panel.hidden, true);
+
+    run.currentLegIndex = 1;
+    run.plan.legPlans[1].targetSpeedKmh = 85;
+    update();
+    trigger.click();
+    faster.click();
+    assert.equal(run.plan.legPlans[1].targetSpeedKmh, 90);
+    assert.equal(target(), 160);
+    trigger.click();
+    for (const interrupt of [
+      () => hud.setPaused(true),
+      () => hud.setCockpitAvailability(false, true),
+      () => hud.setMode('city')
+    ]) {
+      hud.setMode('autobahn');
+      hud.setCockpitLayout(cockpitReadoutLayout(390, 585));
+      hud.setCockpitAvailability(false, false);
+      trigger.click();
+      assert.equal(panel.hidden, false);
+      interrupt();
+      assert.equal(panel.hidden, true);
+    }
+  });
+
+  test('the next-stop popup has four actions, with independent and conditional headlight flash', t => {
+    const { cockpit, run, update, button, node, actions, listeners } = setupCockpit(t);
+    const menu = cockpit.innerHTML.match(/id="cockpit-stop-panel"[^>]* hidden>([\s\S]*?)<\/div>/)[1];
+    assert.deepEqual([...menu.matchAll(/<button[^>]* id="([^"]+)"/g)].map(match => match[1]),
+      ['btn-peek-map', 'btn-navi', 'btn-force-stop', 'btn-wc-stop']);
+    assert.match(menu, /WC Stop <small>\+8 min, −2 % SoC/);
+    const stop = button('cockpit-stop');
+    const stopPanel = node('cockpit-stop-panel');
+    const tailgate = button('btn-tailgate');
+
+    assert.equal(tailgate.hidden, true);
+    tailgate.click();
+    assert.deepEqual(actions, []);
+    run.tailgateReady = true;
+    update();
+    assert.equal(tailgate.hidden, false);
+    tailgate.click();
+    assert.deepEqual(actions, ['flash']);
+    run.tailgateReady = false;
+    update();
+    assert.equal(tailgate.hidden, true);
+
+    for (const [id, action] of [['btn-peek-map', 'trip-plan'], ['btn-force-stop', 'replan'], ['btn-wc-stop', 'toilet']]) {
+      stop.click();
+      assert.equal(stopPanel.hidden, false);
+      button(id, 'cockpit-stop-panel').click();
+      assert.equal(stopPanel.hidden, true);
+      assert.equal(actions.at(-1), action);
+    }
+    stop.click();
+    button('btn-navi', 'cockpit-stop-panel').click();
+    assert.equal(stopPanel.hidden, true);
+    assert.equal(node('cockpit-nav-panel').hidden, false);
+    assert.equal(stop.getAttribute('aria-expanded'), 'true');
+    stop.click();
+    assert.equal(node('cockpit-nav-panel').hidden, true);
+    stop.click();
+    listeners.get('pointerdown')({ target: new DomStub() });
+    assert.equal(stopPanel.hidden, true);
+    stop.click();
+    const event = { key: 'Escape', preventDefault: () => { event.defaultPrevented = true; } };
+    listeners.get('keydown')(event);
+    assert.equal(stopPanel.hidden, true);
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(document.activeElement, stop);
+  });
+
+  test('only an unplanned WC stop withdraws charge and records actual battery energy at the zero floor', () => {
+    for (const [before, expected, spent] of [[60, 58, 2], [0.75, 0, .75], [0, 0, 0]]) {
+      const run = mkRun(route1);
+      run.socPct = before;
+      run.energyUsedKwh = 4;
+      applyUnplannedToiletStop(run, 50);
+      assert.equal(run.elapsedMinutes, 8);
+      assert.equal(run.socPct, expected);
+      assert.equal(run.bladderNeed, 0);
+      assert.equal(run.stress, 6);
+      assert.equal(run.peakStress, 20);
+      near(run.energyUsedKwh, 4 + 50 * spent / 100);
+    }
+
+    const run = mkRun(route1);
+    applyPause(run, { minutes: 8, costEur: 4, resetBladder: true, stressDelta: -14 });
+    assert.equal(run.elapsedMinutes, 8);
+    assert.equal(run.socPct, 80);
+    assert.equal(run.energyUsedKwh, 0);
   });
 
   test('the highway scene hides the cockpit while paused by any modal and restores it after closing', t => {
@@ -96,24 +293,28 @@ export default function register(test, game) {
       assert.equal(view.dashHeight, COCKPIT_HEIGHT_PX);
       assert.equal(view.roadHeight + view.dashHeight, height);
       assert.ok(view.roadZoomY > 0 && view.roadZoomY < 1);
-      assert.ok(view.panelWidth <= width - 16);
+      assert.ok(view.panelWidth <= width - 12);
     }
-    assert.ok(COCKPIT_VALUE_PX >= 14);
   });
 
-  test('measured time-scale labels stay inside the cockpit screen padding at both sizes', () => {
+  test('four columns and their click targets fit the dashboard at desktop and phone widths', () => {
     assert.equal(COCKPIT_PADDING_PX, 12);
-    for (const width of [368, 390, 1260, 1280]) {
-      for (const labelWidth of [60, 63.5, 72]) {
-        const { screen, left, right, top, bottom, stopX, speedX } = cockpitReadoutLayout(width, 586, labelWidth);
-        assert.equal(left - screen.x, COCKPIT_PADDING_PX);
-        assert.equal(screen.x + screen.width - right, COCKPIT_PADDING_PX);
-        assert.equal(top - screen.y, COCKPIT_PADDING_PX);
-        assert.equal(screen.y + screen.height - bottom, COCKPIT_PADDING_PX);
-        assert.ok(speedX + labelWidth <= right);
-        assert.ok(right - speedX - labelWidth < 1);
-        assert.ok(speedX - stopX - 12 >= 110);
-      }
+    for (const width of [298, 368, 390, 1260, 1280]) {
+      const { screen, left, right, top, bottom, gap, stopX, speedX, scaleX,
+        batteryWidth, stopWidth, speedWidth, scaleWidth, hitHeight } = cockpitReadoutLayout(width, 586);
+      const sidePadding = width < 340 ? 6 : COCKPIT_PADDING_PX;
+      assert.equal(left - screen.x, sidePadding);
+      assert.equal(screen.x + screen.width - right, sidePadding);
+      assert.equal(top - screen.y, COCKPIT_PADDING_PX);
+      assert.equal(screen.y + screen.height - bottom, COCKPIT_PADDING_PX);
+      assert.equal(left + batteryWidth + gap, stopX);
+      assert.equal(stopX + stopWidth + gap, speedX);
+      assert.equal(speedX + speedWidth + gap, scaleX);
+      assert.equal(scaleX + scaleWidth, right);
+      assert.ok(right < width);
+      assert.ok(Math.min(stopWidth, speedWidth, scaleWidth) >= 44);
+      assert.ok(hitHeight >= 44 && top + hitHeight <= bottom);
+      assert.ok(stopWidth >= 13 * 6 && scaleWidth >= 10 * 6);
     }
   });
 

@@ -303,8 +303,8 @@ export const VEHICLES: VehicleSpec[] = [
     accentColor: 0x0f172a,
     packVoltage: 800,
     unlockLevel: 5,
-    acMaxKw: 11,
-    tagline: 'Gebrauchter Turbo mit 79,5 kWh nach 5 % Degradation, Allradantrieb, 800 V und serienmäßig 11 kW AC.'
+    acMaxKw: 22,
+    tagline: 'Gebrauchter Turbo mit 79,5 kWh nach 5 % Degradation, Allradantrieb, 800 V und serienmäßig 22 kW AC.'
   }
 ];
 

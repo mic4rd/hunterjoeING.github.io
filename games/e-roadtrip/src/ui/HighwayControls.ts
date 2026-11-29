@@ -1,6 +1,11 @@
 import type { HighwayEdge } from '../types';
 import { getEdgeWaypoints, getPointAlongEdge } from '../phaser/MapLayout';
-import { stopSkipCardHtml } from './StopSkipCard';
+import { SoundFX } from '../phaser/SoundFX';
+import type { cockpitReadoutLayout } from '../phaser/AutobahnCockpit';
+import { snapSpeedKmh } from '../sim/RoutePlanner';
+import { UNPLANNED_TOILET_STOP } from '../sim/PauseEffects';
+import { speedSignHtml, speedSignLabel } from './speedSign';
+import type { HighwayDisplay } from './HighwayDisplay';
 
 export function renderStageComputer(
   edge: HighwayEdge,
@@ -42,45 +47,245 @@ export function renderStageComputer(
   `;
 }
 
-export function renderHighwayControls(sliderMax: number): string {
-  const catalog = [70, 80, 100, 110, 120, 130, 150, 175];
-  const speeds = [...catalog.filter(value => value < sliderMax), sliderMax];
-  return `
-    <div class="highway-tools">
-      <details name="highway-tools" class="highway-tools-panel highway-drive-controls">
-        <summary>Fahrsteuerung <small data-field="road-notice"></small></summary>
-        <div class="dhud-controls">
-          <div class="dhud-group dhud-speed">
-            <span data-field="speed-sign"></span>
-            <span class="dhud-tempo"><span data-field="tempo"></span><small data-field="tempo-cap"></small></span>
-            <input type="range" class="dhud-speed-slider" min="40" max="${sliderMax}" step="5" value="${sliderMax}" aria-label="Zieltempo" />
-            <div class="dhud-presets" aria-label="Tempovorgaben">${speeds.map(value =>
-              `<button type="button" class="dhud-btn" data-spd="${value}" aria-label="${value} km/h">${value}</button>`).join('')}</div>
+const SPEED_CONTROLS_TIMEOUT_MS = 5000;
+const TIME_SCALES = [1, 5, 15];
+
+type Panel = 'speed' | 'stop' | 'nav';
+
+export interface HighwayActions {
+  onSpeedChange: (speedKmh: number) => void;
+  onTimeScaleChange: (scale: number) => void;
+  onForceEarlierStop: () => void;
+  onUnplannedToiletStop: () => void;
+  onToggleMapPreview: () => void;
+  onTailgate: () => void;
+  isHighwayInputBlocked?: () => boolean;
+}
+
+interface SpeedReadout {
+  current: number;
+  target: number;
+  max: number;
+  sign: number;
+  cap: string;
+}
+
+export class HighwayControls {
+  private active = false;
+  private laidOut = false;
+  private paused = false;
+  private overlayOpen = false;
+  private panel?: Panel;
+  private speedTimer?: number;
+  private speed?: SpeedReadout;
+  private timeScale = 5;
+
+  constructor(private readonly root: HTMLElement, private readonly actions: HighwayActions) {
+    root.innerHTML = `
+      <div class="highway-a11y" data-field="cockpit-a11y"></div>
+      <div class="cockpit-readouts">
+        <button type="button" id="cockpit-stop" aria-controls="cockpit-stop-panel cockpit-nav-panel" aria-expanded="false">
+          <span class="cockpit-caption">Nächster Halt</span>
+          <strong class="cockpit-stop-name" data-field="next-stop"></strong>
+          <span class="cockpit-reach" data-field="next-status"></span>
+        </button>
+        <button type="button" id="cockpit-speed" aria-controls="cockpit-speed-panel" aria-expanded="false" aria-describedby="cockpit-tempo-cap">
+          <span class="cockpit-caption">Tempo <small>km/h</small></span>
+          <span class="cockpit-speed-reading"><strong data-field="speed"></strong><span data-field="speed-sign"></span></span>
+        </button>
+        <button type="button" id="cockpit-scale">
+          <span class="cockpit-caption">Zeitraffer</span>
+          <strong data-field="time-scale"></strong>
+        </button>
+        <small id="cockpit-tempo-cap" class="cockpit-tempo-cap" data-field="tempo-cap"></small>
+      </div>
+      <div class="cockpit-popovers">
+        <div id="cockpit-stop-panel" aria-label="Nächster Halt" role="group" hidden>
+          <button type="button" id="btn-peek-map" aria-haspopup="dialog">Reiseplan</button>
+          <button type="button" id="btn-navi" aria-controls="cockpit-nav-panel">Navi</button>
+          <button type="button" id="btn-force-stop">Früher laden</button>
+          <button type="button" id="btn-wc-stop">WC Stop <small>+${UNPLANNED_TOILET_STOP.minutes} min, −${UNPLANNED_TOILET_STOP.socCostPct} % SoC</small></button>
+        </div>
+        <div id="cockpit-nav-panel" aria-labelledby="cockpit-nav-title" role="region" hidden>
+          <div class="cockpit-nav-heading">
+            <strong id="cockpit-nav-title">Navi</strong>
+            <button type="button" id="btn-close-navi" aria-label="Navi schließen">✕</button>
           </div>
-          <div class="dhud-group" role="group" aria-label="Zeitraffer">
-            <span>Zeitraffer</span>
-            <button type="button" class="dhud-btn" data-scale="1" aria-pressed="false">1×</button>
-            <button type="button" class="dhud-btn" data-scale="5" aria-pressed="false">5×</button>
-            <button type="button" class="dhud-btn" data-scale="15" aria-pressed="false">15×</button>
-          </div>
-          <div class="dhud-group">
-            <button type="button" class="dhud-action" id="btn-force-stop">Früher laden</button>
-            <button type="button" class="dhud-action" id="btn-wc-stop">WC (+8 Min)</button>
-            <button type="button" class="dhud-action" id="btn-peek-map">Reiseplan</button>
-            <button type="button" class="dhud-action tailgate-btn hidden" id="btn-tailgate">Lichthupe</button>
+          <div class="highway-nav">
+            <strong data-field="nav-summary"></strong>
+            <ol class="trip-segments" data-field="nav-segments" aria-label="Verbleibende Etappen" tabindex="0"></ol>
+            <div id="er-trip-computer"></div>
           </div>
         </div>
-      </details>
-      <details name="highway-tools" class="highway-tools-panel er-trip-computer">
-        <summary>Navi</summary>
-        <div class="highway-nav">
-          <strong data-field="nav-summary"></strong>
-          <ol class="trip-segments" data-field="nav-segments" aria-label="Verbleibende Etappen" tabindex="0"></ol>
-          <div id="er-trip-computer"></div>
+        <div id="cockpit-speed-panel" aria-label="Zieltempo einstellen" role="group" hidden>
+          <button type="button" id="btn-slower" aria-label="Zieltempo um 5 km/h senken">−5</button>
+          <span class="cockpit-target" data-field="target-speed" aria-live="polite"></span>
+          <button type="button" id="btn-faster" aria-label="Zieltempo um 5 km/h erhöhen">+5</button>
         </div>
-      </details>
-    </div>
-    <div class="highway-a11y" data-field="cockpit-a11y"></div>
-    <div class="dhud-replan-feedback" data-field="replan-feedback" role="status"></div>
-    ${stopSkipCardHtml}`;
+        <button type="button" id="btn-tailgate" hidden>Lichthupe</button>
+      </div>`;
+
+    this.bind('cockpit-stop', () => this.showPanel(this.panel === 'stop' || this.panel === 'nav' ? undefined : 'stop', true));
+    this.bind('cockpit-speed', () => this.showPanel(this.panel === 'speed' ? undefined : 'speed', true));
+    this.bind('cockpit-scale', () => this.actions.onTimeScaleChange(TIME_SCALES[(TIME_SCALES.indexOf(this.timeScale) + 1) % TIME_SCALES.length]));
+    this.bind('btn-slower', () => this.adjustSpeed(-5));
+    this.bind('btn-faster', () => this.adjustSpeed(5));
+    this.bind('btn-navi', () => this.showPanel('nav', true));
+    this.bind('btn-close-navi', () => this.showPanel(undefined, true));
+    this.bind('btn-peek-map', () => this.runStopAction(() => this.actions.onToggleMapPreview()));
+    this.bind('btn-force-stop', () => this.runStopAction(() => this.actions.onForceEarlierStop()));
+    this.bind('btn-wc-stop', () => this.runStopAction(() => this.actions.onUnplannedToiletStop()));
+    this.bind('btn-tailgate', () => this.actions.onTailgate());
+
+    document.addEventListener('pointerdown', event => {
+      if (!this.panel) return;
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest?.(`#cockpit-${this.panel}-panel, #${this.triggerId(this.panel)}`)) this.showPanel();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.repeat || !this.panel || !this.canInteract()) return;
+      this.showPanel(undefined, true);
+      event.preventDefault();
+    });
+  }
+
+  public setActive(active: boolean): void {
+    this.active = active;
+    this.laidOut = false;
+    this.showPanel();
+    this.syncAvailability();
+  }
+
+  public setLayout(layout: ReturnType<typeof cockpitReadoutLayout>): void {
+    const values = {
+      'panel-left': layout.screen.x, 'panel-width': layout.screen.width, 'dash-height': layout.dashHeight,
+      'readouts-bottom': layout.dashHeight - layout.top - layout.hitHeight, 'readouts-height': layout.hitHeight,
+      'stop-x': layout.stopX, 'gap': layout.gap,
+      'stop-width': layout.stopWidth, 'speed-width': layout.speedWidth, 'scale-width': layout.scaleWidth
+    };
+    for (const [key, px] of Object.entries(values)) this.root.style.setProperty(`--cockpit-${key}`, `${px}px`);
+    this.laidOut = true;
+    this.syncAvailability();
+  }
+
+  public setAvailability(paused: boolean, overlayOpen: boolean): void {
+    if (this.paused === paused && this.overlayOpen === overlayOpen) return;
+    this.paused = paused;
+    this.overlayOpen = overlayOpen;
+    if (paused || overlayOpen) this.showPanel();
+    this.syncAvailability();
+  }
+
+  public update(display: HighwayDisplay, speed: SpeedReadout, timeScale: number, tailgateReady: boolean): void {
+    this.speed = speed;
+    this.timeScale = timeScale;
+
+    const sign = speedSignLabel(speed.sign);
+    const nextStop = display.nextStop.replace(/^Tesla Supercharger\s+/, '');
+    this.setText('next-stop', nextStop);
+    this.setText('next-status', display.nextStatus);
+    this.field('next-status').classList.toggle('unreachable', !display.reachesNext);
+    this.setText('speed', String(speed.current));
+    this.setText('tempo-cap', speed.cap);
+    this.setHtml('speed-sign', speedSignHtml(speed.sign));
+    this.setText('time-scale', display.timeScale);
+    this.setText('target-speed', `Ziel ${speed.target} km/h`);
+    this.field('target-speed').classList.toggle('over-limit', speed.sign > 0 && speed.target > speed.sign);
+    this.setText('cockpit-a11y', `Akku ${display.socText}. ${display.nextStop} ${display.nextStatus}. Ist-Tempo ${speed.current} km/h. ${sign}. Zeitraffer ${display.timeScale}.${display.needs ? ' ' + display.needs : ''}`);
+
+    this.setLabel('cockpit-stop', `Nächster Halt: ${display.nextStop}, ${display.nextStatus}`);
+    this.setLabel('cockpit-speed', `Ist-Tempo ${speed.current} km/h. ${sign}. Zieltempo einstellen`);
+    this.setLabel('cockpit-scale', `Zeitraffer ${display.timeScale}. Zeitraffer wechseln`);
+    this.button('btn-tailgate').hidden = !tailgateReady;
+  }
+
+  public updateNav(summary: string, segments: string, map: string): void {
+    this.setText('nav-summary', summary);
+    this.setHtml('nav-segments', segments);
+    const computer = this.root.querySelector('#er-trip-computer')!;
+    if (computer.innerHTML !== map) computer.innerHTML = map;
+  }
+
+  private syncAvailability(): void {
+    this.root.hidden = !this.active || !this.laidOut || this.overlayOpen;
+    this.root.inert = this.root.hidden || this.paused;
+  }
+
+  private canInteract(): boolean {
+    return !this.root.hidden && !this.root.inert && !this.actions.isHighwayInputBlocked?.();
+  }
+
+  private bind(id: string, action: () => void): void {
+    const button = this.button(id);
+    button.addEventListener('click', () => {
+      if (!this.canInteract() || button.closest('[hidden]')) return;
+      SoundFX.click();
+      action();
+    });
+  }
+
+  private adjustSpeed(delta: number): void {
+    if (this.panel !== 'speed' || !this.speed) return;
+    this.actions.onSpeedChange(snapSpeedKmh(this.speed.target + delta, this.speed.max));
+    this.restartSpeedTimer();
+  }
+
+  private restartSpeedTimer(): void {
+    window.clearTimeout(this.speedTimer);
+    const panel = this.root.querySelector('#cockpit-speed-panel')!;
+    this.speedTimer = window.setTimeout(() => {
+      this.showPanel(undefined, panel.contains(document.activeElement));
+    }, SPEED_CONTROLS_TIMEOUT_MS);
+  }
+
+  private runStopAction(action: () => void): void {
+    this.showPanel(undefined, true);
+    action();
+  }
+
+  private triggerId(panel: Panel): string {
+    return panel === 'speed' ? 'cockpit-speed' : 'cockpit-stop';
+  }
+
+  private showPanel(panel?: Panel, moveFocus = false): void {
+    if (this.panel === panel) return;
+    const previous = this.panel;
+    this.panel = panel;
+    window.clearTimeout(this.speedTimer);
+    this.speedTimer = undefined;
+    for (const id of ['speed', 'stop', 'nav'] as const) {
+      this.root.querySelector<HTMLElement>(`#cockpit-${id}-panel`)!.hidden = panel !== id;
+    }
+    this.button('cockpit-stop').setAttribute('aria-expanded', String(panel === 'stop' || panel === 'nav'));
+    this.button('cockpit-speed').setAttribute('aria-expanded', String(panel === 'speed'));
+    if (panel === 'speed') this.restartSpeedTimer();
+    if (moveFocus) {
+      const focus = panel === 'speed' ? 'btn-slower' : panel === 'stop' ? 'btn-peek-map' : panel === 'nav' ? 'btn-close-navi' :
+        this.triggerId(previous!);
+      this.button(focus).focus({ preventScroll: true });
+    }
+  }
+
+  private button(id: string): HTMLButtonElement {
+    return this.root.querySelector<HTMLButtonElement>(`#${id}`)!;
+  }
+
+  private field(name: string): HTMLElement {
+    return this.root.querySelector<HTMLElement>(`[data-field="${name}"]`)!;
+  }
+
+  private setLabel(id: string, label: string): void {
+    const button = this.button(id);
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+  }
+
+  private setText(name: string, text: string): void {
+    const node = this.field(name);
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  private setHtml(name: string, html: string): void {
+    const node = this.field(name);
+    if (node.innerHTML !== html) node.innerHTML = html;
+  }
 }

@@ -242,7 +242,8 @@ export class AutobahnScene extends Phaser.Scene {
     this.createGantry(w);
     this.createWorkSign(w);
     this.cockpit = new AutobahnCockpit(this);
-    this.cockpit.resize(w, h);
+    const cockpitLayout = this.cockpit.resize(w, h);
+    this.bridge.onAutobahnCockpitLayout?.(cockpitLayout);
 
     const isWebGL = this.game.renderer.type === Phaser.WEBGL;
     if (isWebGL && !this.isMobilePerf && this.cameras.main.postFX) {
@@ -259,7 +260,10 @@ export class AutobahnScene extends Phaser.Scene {
       this.nightOverlay.setPosition(gameSize.width / 2, gameSize.height / 2);
       this.nightOverlay.setSize(gameSize.width, gameSize.height);
       if (this.playerCar) this.playerCar.y = gameSize.height * 0.72;
-      this.cockpit?.resize(gameSize.width, gameSize.height);
+      if (this.cockpit) {
+        const layout = this.cockpit.resize(gameSize.width, gameSize.height);
+        this.bridge.onAutobahnCockpitLayout?.(layout);
+      }
     };
     this.scale.on('resize', this.resizeHandler);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -509,7 +513,11 @@ export class AutobahnScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const run = this.bridge.runState;
     if (!run || !this.playerCar) return;
-    this.cockpit?.update(this.bridge.highwayDisplay, drivingOverlayOpen(), this.bridge.isLightTheme());
+    if (this.cockpit) {
+      const overlayOpen = drivingOverlayOpen();
+      this.cockpit.update(this.bridge.highwayDisplay, overlayOpen, this.bridge.isLightTheme());
+      this.bridge.onAutobahnCockpitAvailability?.(this.bridge.paused, overlayOpen);
+    }
     const dtSec = Math.min(0.05, delta / 1000);
     if (this.bridge.paused) return;
 

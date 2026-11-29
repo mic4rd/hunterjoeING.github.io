@@ -188,7 +188,8 @@ export default function register(test, game) {
   test('The city keeps guidance and the highway reports a signed forecast beside the live battery', () => {
     const run = mkRun(route1);
     const root = new DomStub();
-    const hud = new DrivingHUD(root, new DomStub(), {});
+    const cockpit = new DomStub();
+    const hud = new DrivingHUD(root, new DomStub(), {}, cockpit);
     hud.setMode('city');
     hud.update(route1, run, 1, 'Aachen');
     hud.updateCityGuidance('Zur A544 · 420 m');
@@ -199,7 +200,7 @@ export default function register(test, game) {
     const prediction = predictLiveTripSoc(route1, run);
     assert.equal(prediction.shortfall.targetName, 'Hannover Messe');
     assert.ok(prediction.predictedArrivalNextSocPct < 0);
-    const reading = root.querySelector('[data-field="cockpit-a11y"]').textContent;
+    const reading = cockpit.querySelector('[data-field="cockpit-a11y"]').textContent;
     assert.match(reading, /Akku 80 %\. Hannover Messe reicht nicht · −\d+ %/);
     assert.doesNotMatch(root.innerHTML, /data-field="pred"|data-field="shortfall"/);
   });

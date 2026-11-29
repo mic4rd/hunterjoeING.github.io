@@ -33,7 +33,7 @@ import {
 } from './sim/WinterTunnel';
 import { findWinterQueueAlternative } from './sim/WinterCharging';
 import { newRunId, submitRun } from './sim/Leaderboard';
-import { applyPause, applyStress } from './sim/PauseEffects';
+import { applyPause, applyStress, applyUnplannedToiletStop, UNPLANNED_TOILET_STOP } from './sim/PauseEffects';
 import {
   CITY_TRANSITION_MINUTES,
   estimateHotelCharge,
@@ -71,6 +71,7 @@ import { SirmioneFinaleScene } from './phaser/SirmioneFinaleScene';
 import { type AlpineEvent, ERoadtripBridge, TouchInput, resetTouchInput, touchPointerCount } from './phaser/GameBridge';
 import { PlanningUI, DEFAULT_SHOW_ALL_CHARGERS } from './ui/PlanningUI';
 import { DrivingHUD } from './ui/DrivingHUD';
+import { drivingOverlayOpen } from './ui/HighwayDisplay';
 import { formatClock, formatConsumption, renderDriveStatus } from './ui/DrivingStatus';
 import { ChargingCompletePayload, EventModal } from './ui/EventModal';
 import { ResultsUI } from './ui/ResultsUI';
@@ -169,6 +170,8 @@ class ERoadtripController {
       onAutobahnHudTick: (run: RunState) => {
         this.drivingHUD.update(this.level, run, this.bridge.timeScale);
       },
+      onAutobahnCockpitLayout: layout => this.drivingHUD.setCockpitLayout(layout),
+      onAutobahnCockpitAvailability: (paused, overlayOpen) => this.drivingHUD.setCockpitAvailability(paused, overlayOpen),
 
       onCityStressChanged: run => this.drivingHUD.update(this.level, run, this.bridge.timeScale),
       onCityGuidanceChanged: guidance => this.drivingHUD.updateCityGuidance(guidance),
@@ -256,6 +259,7 @@ class ERoadtripController {
 
     this.drivingHUD = new DrivingHUD(hudEl, touchEl, {
       onHighwayDisplay: display => { this.bridge.highwayDisplay = display; },
+      isHighwayInputBlocked: () => this.bridge.paused || drivingOverlayOpen(),
       onSpeedChange: (spd: number) => {
         const run = this.bridge.runState;
         if (!run) return;
@@ -281,11 +285,12 @@ class ERoadtripController {
       onUnplannedToiletStop: () => {
         const run = this.bridge.runState;
         if (!run) return;
-        applyPause(run, { minutes: 8, resetBladder: true, stressDelta: -14 });
+        applyUnplannedToiletStop(run, getVehicleById(run.plan.vehicleId).batteryKwh);
+        const { minutes, socCostPct, stressDelta } = UNPLANNED_TOILET_STOP;
         run.incidentLog.push({
           timeStr: formatClock(this.level, run.elapsedMinutes),
           title: 'Ungeplanter WC-Stopp',
-          detail: '+8 Min · Harndrang 0 % · Stress -14 %',
+          detail: `+${minutes} Min · −${socCostPct} % SoC · Harndrang 0 % · Stress ${stressDelta} %`,
           impact: 'positive'
         });
         this.drivingHUD.update(this.level, run, this.bridge.timeScale);

@@ -98,6 +98,39 @@ export default function register(test, game) {
     });
   }
 
+  test('city steering uses the run car and current weather while snow still enables wet visuals', () => {
+    const { city } = createCity('aachen_start');
+    prepareCityUpdate(city, 'aachen_start', route1);
+    delete city.updateLightingVisuals;
+    city.nightOverlay = sprite();
+    city.fogOverlay = sprite();
+    city.lightningOverlay = sprite();
+    city.cameras = { main: { worldView: { x: 0, y: 0, right: 390, bottom: 480 } } };
+    city.trafficCars = [];
+    city.cursors.up = { isDown: true };
+    city.cursors.right = { isDown: true };
+
+    let motion;
+    city.movePlayer = (_step, turn, grip) => {
+      motion = { turn, grip };
+      return true;
+    };
+    const steer = (vehicleId, weather) => {
+      const run = mkRun(route1);
+      run.plan.vehicleId = vehicleId;
+      run.activeWeather = weather;
+      city.bridge.runState = run;
+      city.carSpeed = 100;
+      city.update(0, 16);
+      return motion;
+    };
+
+    assert.deepEqual(steer('mg4_standard', 'rain'), { turn: 2.75 * 0.78, grip: 0.78 });
+    assert.deepEqual(steer('tesla_model_y_lr', 'rain'), { turn: 2.75 * 0.92, grip: 0.92 });
+    assert.deepEqual(steer('mg4_standard', 'snow'), { turn: 2.75, grip: 1 });
+    assert.equal(city.roadWet, true);
+  });
+
   test('Stopped city indicators flash on the held side without steering or changing the run', t => {
     const { city } = createCity('aachen_start');
     prepareCityUpdate(city, 'aachen_start', route1);

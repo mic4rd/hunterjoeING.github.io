@@ -251,17 +251,17 @@ export default function register(test, game) {
       /Supercharging<\/dt><dd>Kostenlos/
     ]) assert.match(specs[1], row);
     assert.doesNotMatch(html, /dealer-details/);
-    for (const [vehicle, name, price, battery, range, consumption, peak, minutes, speed, towing, drivetrain, comfort] of [
-      [polo, 'VW ID. Polo (52 kWh)', '27.700', '52', 342, '15.2', 105, 27, 160, '1.200', 'FWD', 6],
-      [getVehicleById('tesla_model_y_lr'), 'Tesla Model Y Long Range AWD (Juniper)', '41.000', '75', 500, '15.0', 250, 25, 201, '1.600', 'AWD', 9],
-      [getVehicleById('vw_id7_tourer'), 'VW ID.7 Tourer GTX', '53.000', '86', 486, '17.7', 200, 25, 200, '1.800', 'AWD', 9],
-      [taycan, 'Porsche Taycan Turbo (2020)', '55.000', '79,5', 390, '20.4', 270, 21, 260, '0', 'AWD', 9]
+    for (const [vehicle, name, price, battery, range, consumption, peak, minutes, speed, towing, drivetrain, comfort, ac] of [
+      [polo, 'VW ID. Polo (52 kWh)', '27.700', '52', 342, '15.2', 105, 27, 160, '1.200', 'FWD', 6, 11],
+      [getVehicleById('tesla_model_y_lr'), 'Tesla Model Y Long Range AWD (Juniper)', '41.000', '75', 500, '15.0', 250, 25, 201, '1.600', 'AWD', 9, 11],
+      [getVehicleById('vw_id7_tourer'), 'VW ID.7 Tourer GTX', '53.000', '86', 486, '17.7', 200, 25, 200, '1.800', 'AWD', 9, 11],
+      [taycan, 'Porsche Taycan Turbo (2020)', '55.000', '79,5', 390, '20.4', 270, 21, 260, '0', 'AWD', 9, 22]
     ]) {
       const card = dealerVehicleHtml(vehicle, secondLevel(), route2);
       for (const expected of [
         `<h3>${name} `, `<strong>${price} €</strong>`, `Akku</dt><dd>${battery} kWh · NMC</dd>`,
         `Basisreichweite im Spiel</dt><dd>${range} km</dd>`, `Basisverbrauch</dt><dd>${consumption} kWh/100km</dd>`,
-        `Ladeleistung</dt><dd>DC bis ${peak} kW · AC 11 kW</dd>`, `Vmax</dt><dd>${speed} km/h</dd>`,
+        `Ladeleistung</dt><dd>DC bis ${peak} kW · AC ${ac} kW</dd>`, `Vmax</dt><dd>${speed} km/h</dd>`,
         `Anhängelast</dt><dd>${towing} kg</dd>`, `Antrieb</dt><dd>${drivetrain}</dd>`,
         `title="Mehr Komfort bremst den Stressaufbau.">${comfort}/10</dd>`
       ]) assert.ok(card.includes(expected), expected);

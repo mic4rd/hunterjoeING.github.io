@@ -27,6 +27,7 @@ export class DomStub {
 
   getContext() { return null; }
   focus() {}
+  getAttribute(key) { return this.attrs[key] ?? null; }
   setAttribute(key, value) { this.attrs[key] = value; }
   removeAttribute(key) { delete this.attrs[key]; }
 
