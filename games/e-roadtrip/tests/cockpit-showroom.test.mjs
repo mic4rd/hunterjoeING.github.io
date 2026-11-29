@@ -7,7 +7,7 @@ export default function register(test, game) {
     AutobahnCockpit, AutobahnScene, COCKPIT_HEIGHT_PX, COCKPIT_NEED_THRESHOLD, COCKPIT_PADDING_PX, COCKPIT_VALUE_PX,
     DrivingHUD, SHOWROOM_CAMERA, SHOWROOM_WIDTH, SHOWROOM_HEIGHT, ShowroomRaster, VEHICLES,
     cockpitReadoutLayout, cockpitViewport, createShowroomCar, drivingOverlayOpen, highwayDisplay, predictLiveTripSoc,
-    showroomProfile, showroomProjection, wheelContacts
+    showroomDeck, showroomProfile, showroomProjection, wheelContacts
   } = game;
   const { route1, mkRun } = createFixtures(game);
   const input = { socPct: 94.6, stress: 59.9, bladderNeed: 12, hungerNeed: 45 };
@@ -125,36 +125,186 @@ export default function register(test, game) {
       const mesh = createShowroomCar(vehicle);
       assert.deepEqual(createShowroomCar(vehicle), mesh);
       assert.ok(mesh.length > 100);
-      styles.add(JSON.stringify(profile));
-      assert.ok(profile.roof > profile.belt && profile.halfLength > profile.axle + profile.tire);
+      styles.add(JSON.stringify([profile.deck, profile.canopy]));
+      assert.ok(profile.roof > Math.max(...profile.deck.map(station => station[2])));
+      assert.ok(profile.rearAxle - profile.tire > -profile.halfLength);
+      assert.ok(profile.frontAxle + profile.tire < profile.halfLength);
+      assert.ok(profile.halfTrack < profile.halfWidth);
+      const tireWalls = mesh.filter(face => face.color.join(',') === '28,37,44');
+      assert.equal(tireWalls.length, 4);
+      assert.ok(tireWalls.every(wall => wall.points.every(([x, y, z]) =>
+        Math.abs(x) < profile.halfWidth && Math.abs(z) < profile.halfLength && y >= 0)));
+      assert.ok(profile.rim < profile.tire);
+      assert.ok(profile.frontAxle - profile.rearAxle < 2 * profile.halfLength);
+      assert.deepEqual(wheelContacts(profile).map(p => p[2]), [profile.rearAxle, profile.frontAxle, profile.rearAxle, profile.frontAxle]);
     }
-    assert.equal(styles.size, VEHICLES.length);
-    const get = id => showroomProfile(VEHICLES.find(car => car.id === id));
-    assert.ok(get('porsche_taycan').roof < get('tesla_model_y_lr').roof);
-    assert.ok(get('vw_id3_pro').halfLength < get('vw_id7_tourer').halfLength);
-    assert.ok(get('vw_id7_tourer').rearRoof < get('tesla_model_s_2015').rearRoof);
+    assert.equal(styles.size, 9);
+  });
+
+  test('showroom proportions preserve the catalogued lengths, heights and different overhangs', () => {
+    const models = VEHICLES.map(car => ({ id: car.id, ...showroomProfile(car) }));
+    const order = key => [...models].sort((a, b) => a[key] - b[key]).map(model => model.id);
+    assert.equal(order('halfLength')[0], 'vw_id3_pro');
+    assert.deepEqual(order('halfLength').slice(-3), ['vw_id7_tourer', 'porsche_taycan', 'tesla_model_s_2015']);
+    assert.equal(order('roof')[0], 'porsche_taycan');
+    assert.deepEqual(order('roof').slice(-2), ['tesla_model_y_lr', 'xpeng_g6_lr']);
+    for (const p of models) {
+      assert.equal(Math.round((p.frontAxle - p.rearAxle) * 1000), p.dimensions[3]);
+      assert.equal(Math.round((p.halfLength - p.frontAxle) * 1000), p.frontOverhang);
+    }
+    const roofEnd = id => {
+      const p = models.find(model => model.id === id);
+      return p.canopy[p.headers[0]][0] * p.halfLength;
+    };
+    assert.ok(roofEnd('vw_id7_tourer') < roofEnd('tesla_model_s_2015') - .65);
+  });
+
+  test('all mesh vertices fit the canvas and their footprints fit the turntable throughout a full rotation', () => {
+    for (const vehicle of VEHICLES) {
+      const mesh = createShowroomCar(vehicle);
+      const vertices = [...new Map(mesh.flatMap(face => face.points.map(point => [point.join(','), point]))).values()];
+      for (const point of vertices) {
+        assert.ok(Math.hypot(point[0], point[2]) < SHOWROOM_CAMERA.platformRadius, vehicle.id);
+      }
+      for (let degrees = 0; degrees < 360; degrees += 5) {
+        const project = showroomProjection(degrees * Math.PI / 180);
+        assert.ok(vertices.every(point => {
+          const { x, y } = project(point);
+          return x >= 1 && x < SHOWROOM_WIDTH - 1 && y >= 1 && y < SHOWROOM_HEIGHT - 1;
+        }), vehicle.id + ' at ' + degrees);
+      }
+    }
+  });
+
+  test('the projected metal outline encloses every pane through a 5-degree rotation sweep', () => {
+    // Upper convex envelope of the opaque structural points, independent of glazing.
+    // Pixel y increases downwards, so every pane must lie on or below every support line.
+    const cross = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    const vertices = faces => [...new Map(faces.flatMap(f => f.points.map(p => [p.join(','), p]))).values()];
+    for (const car of VEHICLES) {
+      const mesh = createShowroomCar(car);
+      const metal = vertices(mesh.filter(f => !f.glass));
+      const panes = vertices(mesh.filter(f => f.glass));
+      assert.ok(panes.length > 0);
+      for (let degrees = 0; degrees < 360; degrees += 5) {
+        const project = showroomProjection(degrees * Math.PI / 180);
+        const outline = [];
+        for (const p of metal.map(project).sort((a, b) => a.x - b.x || a.y - b.y)) {
+          while (outline.length >= 2 && cross(outline.at(-2), outline.at(-1), p) <= 0) outline.pop();
+          outline.push(p);
+        }
+        const glass = panes.map(project);
+        assert.ok(outline.slice(1).every((b, i) => glass.every(p => cross(outline[i], b, p) >= -1e-7)),
+          car.id + ' at ' + degrees);
+      }
+    }
+  });
+
+  test('side views expose only the near side windows and foreshorten the panoramic roof', () => {
+    const ctx = {
+      createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
+      putImageData(image) { this.pixels = image.data; }
+    };
+    const raster = new ShowroomRaster(ctx);
+    for (const car of VEHICLES) {
+      const labels = { left: 1, right: 2, roof: 3 };
+      const mesh = createShowroomCar(car).map(f => ({ ...f, color: [labels[f.glass] ?? 0, 0, 0] }));
+      for (const degrees of [80, 85, 90, 95, 100, 260, 265, 270, 275, 280]) {
+        raster.draw(ctx, mesh, degrees * Math.PI / 180);
+        const near = degrees < 180 ? 1 : 2, far = 3 - near;
+        let sidePixels = 0, farPixels = 0;
+        const roof = new Uint8Array(SHOWROOM_WIDTH);
+        for (let i = 0; i < ctx.pixels.length; i += 4) {
+          const label = ctx.pixels[i];
+          if (label === near) sidePixels++;
+          if (label === far) farPixels++;
+          if (label === 3) roof[(i / 4) % SHOWROOM_WIDTH]++;
+        }
+        const view = car.id + ' at ' + degrees;
+        assert.ok(sidePixels > 400, view);
+        assert.equal(farPixels, 0, view);
+        if (degrees === 90 || degrees === 270) assert.ok(Math.max(...roof) <= 4, view);
+      }
+    }
+  });
+
+  test('car and fixed yaw apply only to the dealer preview and keep score submission disabled', t => {
+    const old = window.location;
+    t.after(() => { window.location = old; });
+    const visits = [];
+    const controller = Object.assign(Object.create(game.ERoadtripController.prototype), {
+      save: {}, openDealer: (...args) => visits.push(args)
+    });
+    for (const [search, yaw] of [['?erpreview=dealer&car=porsche_taycan&yaw=450', Math.PI / 2],
+      ['?erpreview=dealer&car=porsche_taycan&yaw=0', 0], ['?erpreview=dealer&car=porsche_taycan&yaw=x', undefined],
+      ['?erpreview=dealer&car=porsche_taycan', undefined]]) {
+      window.location = { hostname: 'hunterjoeing.github.io', search };
+      controller.openInitialScreen();
+      assert.deepEqual(visits.pop(), [route1.id, 'porsche_taycan', yaw]);
+      assert.equal(game.shouldSubmit(window.location), false);
+    }
+    window.location = { search: '?car=porsche_taycan&yaw=90' };
+    controller.openInitialScreen();
+    assert.deepEqual(visits.pop(), []);
   });
 
   test('tires and the turntable share the same ground projection for every rotation', () => {
-    const { x, y, scale, pitch, platformRadius } = SHOWROOM_CAMERA;
-    const rx = platformRadius * scale, ry = rx * Math.sin(pitch);
+    const { y: originY, platformRadius } = SHOWROOM_CAMERA;
+    const { x, y, rx, ry } = showroomDeck();
     const groundRadius = point => ((point.x - x) / rx) ** 2 + ((point.y - y) / ry) ** 2;
     for (const vehicle of VEHICLES) {
       const profile = showroomProfile(vehicle);
       for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI, Math.PI * 1.45]) {
         const project = showroomProjection(yaw);
         const reflect = showroomProjection(yaw, -1);
+        for (let i = 0; i < 72; i++) {
+          const theta = i * Math.PI / 36;
+          const edge = project([platformRadius * Math.cos(theta), 0, platformRadius * Math.sin(theta)]);
+          assert.ok(Math.abs(groundRadius(edge) - 1) < 1e-10);
+        }
         for (const contact of wheelContacts(profile)) {
           assert.equal(contact[1], 0);
           const landing = project(contact);
           assert.deepEqual(reflect(contact), landing);
-          assert.ok(groundRadius(landing) < .5);
+          assert.ok(groundRadius(landing) < 1);
+          assert.ok(contact[0] ** 2 + contact[2] ** 2 < .5 * platformRadius ** 2);
         }
         const corner = project([profile.halfWidth, 0, profile.halfLength]);
-        assert.ok(groundRadius(corner) < .75);
-        assert.ok(project([0, profile.roof, 0]).y < y && reflect([0, profile.roof, 0]).y > y);
+        assert.ok(groundRadius(corner) < 1);
+        assert.ok(profile.halfWidth ** 2 + profile.halfLength ** 2 < .75 * platformRadius ** 2);
+        assert.ok(project([0, profile.roof, 0]).y < originY && reflect([0, profile.roof, 0]).y > originY);
       }
     }
+  });
+
+  test('front-on raster resolves eight Taycan LED points and a continuous G6 light bar', () => {
+    const ctx = {
+      createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
+      putImageData(image) { this.pixels = image.data; }
+    };
+    const frontLamps = id => {
+      new ShowroomRaster(ctx).draw(ctx, createShowroomCar(VEHICLES.find(car => car.id === id)), 0);
+      const pixels = new Set();
+      for (let i = 0; i < ctx.pixels.length; i += 4) {
+        const [r, g, b] = ctx.pixels.subarray(i, i + 3);
+        if (r === 236 && g === 255 && b === 251) pixels.add(i / 4);
+      }
+      return pixels;
+    };
+    const dots = frontLamps('porsche_taycan');
+    let clusters = 0;
+    while (dots.size) {
+      clusters++;
+      const todo = [dots.values().next().value];
+      while (todo.length) {
+        const i = todo.pop();
+        if (dots.delete(i)) todo.push(i - 1, i + 1, i - SHOWROOM_WIDTH, i + SHOWROOM_WIDTH);
+      }
+    }
+    assert.equal(clusters, 8);
+    const columns = new Set([...frontLamps('xpeng_g6_lr')].map(i => i % SHOWROOM_WIDTH));
+    assert.ok(columns.size > 48);
+    assert.equal(Math.max(...columns) - Math.min(...columns) + 1, columns.size);
   });
 
   test('the car raster writes sharp silhouette pixels and stays within the showroom frame', () => {

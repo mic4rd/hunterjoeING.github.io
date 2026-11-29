@@ -1534,7 +1534,8 @@ class ERoadtripController {
   }
 
   private openInitialScreen(): void {
-    const preview = new URLSearchParams(window.location.search).get('erpreview');
+    const query = new URLSearchParams(window.location.search);
+    const preview = query.get('erpreview');
     if (preview === 'dealer' || preview === 'dealer-tradein') {
       this.save = preview === 'dealer' ? migrateCampaignSave() : migrateCampaignSave({
         cashEur: 12800, ownedVehicleId: 'mg4_standard', unlockedLevelOrder: 2,
@@ -1544,8 +1545,11 @@ class ERoadtripController {
           purchasedAtLevel: 1, distanceKm: 716, completedLevelIds: [FIRST_LEVEL_ID]
         }]
       });
+      const yaw = query.get('yaw')?.trim();
+      const degrees = yaw ? Number(yaw) : NaN;
       this.openDealer(preview === 'dealer' ? FIRST_LEVEL_ID : 'level_2_family_summer',
-        preview === 'dealer-tradein' ? 'tesla_model_s_2015' : undefined);
+        query.get('car') ?? (preview === 'dealer-tradein' ? 'tesla_model_s_2015' : undefined),
+        Number.isFinite(degrees) ? degrees % 360 * Math.PI / 180 : undefined);
     } else if (preview === 'results') {
       const fresh = migrateCampaignSave();
       this.save = buyVehicle(fresh, this.level, 'mg4_standard') ?? fresh;
@@ -1590,7 +1594,7 @@ class ERoadtripController {
     return !this.dealerLevel && (!this.bridge.runState || !!this.bridge.runState.completed);
   }
 
-  private openDealer(levelId = this.level.id, selectedId?: string): void {
+  private openDealer(levelId = this.level.id, selectedId?: string, fixedYaw?: number): void {
     if (!this.canOpenDealer()) return;
     const destination = getLevelById(levelId);
     this.dealerReturnPlan = this.save.ownedVehicleId && !this.bridge.runState && this.level.id === destination.id ? this.plan : undefined;
@@ -1605,7 +1609,7 @@ class ERoadtripController {
     this.plannerEl.classList.add('hidden');
     this.stopAllGameplayScenes();
     const vehicle = this.dealer.show(this.save, destination, selectedId);
-    this.game.scene.start('ShowroomScene', { vehicle, isLight: this.bridge.isLightTheme });
+    this.game.scene.start('ShowroomScene', { vehicle, isLight: this.bridge.isLightTheme, fixedYaw });
     window.requestAnimationFrame(() => this.refreshStageSize());
   }
 

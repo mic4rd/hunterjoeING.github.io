@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import type { VehicleSpec } from '../types';
 import { createShowroomCar } from './ShowroomCar';
 import { paintShowroom, pixelEllipse } from './ShowroomArt';
-import { SHOWROOM_CAMERA, SHOWROOM_HEIGHT, SHOWROOM_WIDTH, showroomProfile, showroomProjection, wheelContacts } from './ShowroomGeometry';
+import { showroomDeck, SHOWROOM_HEIGHT, SHOWROOM_WIDTH, showroomProfile, showroomProjection, wheelContacts } from './ShowroomGeometry';
 import { ShowroomRaster } from './ShowroomRaster';
 
 const TEXTURE = 'er-showroom';
@@ -17,9 +17,11 @@ export class ShowroomScene extends Phaser.Scene {
   private sceneImage!: Phaser.GameObjects.Image;
   private mesh!: ReturnType<typeof createShowroomCar>;
   private vehicle!: VehicleSpec;
+  private contacts!: ReturnType<typeof wheelContacts>;
   private isLight!: () => boolean;
   private light = false;
   private yaw = ANGLE;
+  private fixedYaw?: number;
   private dirty = true;
   private nextDraw = 0;
   private reduceMotion = false;
@@ -28,16 +30,17 @@ export class ShowroomScene extends Phaser.Scene {
     super({ key: 'ShowroomScene' });
   }
 
-  init(data: { vehicle: VehicleSpec; isLight: () => boolean }): void {
+  init(data: { vehicle: VehicleSpec; isLight: () => boolean; fixedYaw?: number }): void {
     this.vehicle = data.vehicle;
     this.isLight = data.isLight;
-    this.yaw = ANGLE;
+    this.fixedYaw = data.fixedYaw;
+    this.yaw = this.fixedYaw ?? ANGLE;
     this.dirty = true;
     this.nextDraw = 0;
   }
 
   create(): void {
-    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduceMotion = this.fixedYaw !== undefined || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.art = this.createLayer();
     this.carLayer = this.createLayer();
     this.raster = new ShowroomRaster(this.carLayer.getContext('2d')!);
@@ -45,7 +48,7 @@ export class ShowroomScene extends Phaser.Scene {
     paintShowroom(this.art.getContext('2d')!, this.light);
     this.texture = this.textures.createCanvas(TEXTURE, SHOWROOM_WIDTH, SHOWROOM_HEIGHT)!;
     this.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    this.mesh = createShowroomCar(this.vehicle);
+    this.setVehicle(this.vehicle);
     this.sceneImage = this.add.image(0, 0, TEXTURE);
     this.fitStage();
     this.draw();
@@ -61,7 +64,8 @@ export class ShowroomScene extends Phaser.Scene {
   setVehicle(vehicle: VehicleSpec): void {
     this.vehicle = vehicle;
     this.mesh = createShowroomCar(vehicle);
-    this.yaw = ANGLE;
+    this.contacts = wheelContacts(showroomProfile(vehicle));
+    this.yaw = this.fixedYaw ?? ANGLE;
     this.dirty = true;
   }
 
@@ -99,20 +103,18 @@ export class ShowroomScene extends Phaser.Scene {
     const car = this.carLayer.getContext('2d')!;
     ctx.drawImage(this.art, 0, 0);
 
-    const { x, y, platformRadius, pitch, scale } = SHOWROOM_CAMERA;
-    const rx = platformRadius * scale - 4;
-    const ry = platformRadius * scale * Math.sin(pitch) - 3;
+    const { x, y, rx, ry } = showroomDeck();
     this.raster.draw(car, this.mesh, this.yaw, true);
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, rx - 4, ry - 3, 0, 0, Math.PI * 2);
     ctx.clip();
     ctx.globalAlpha = this.light ? .12 : .10;
     ctx.drawImage(this.carLayer, 0, 0);
     ctx.restore();
 
     const project = showroomProjection(this.yaw);
-    for (const contact of wheelContacts(showroomProfile(this.vehicle))) {
+    for (const contact of this.contacts) {
       const point = project(contact);
       pixelEllipse(ctx, point.x, point.y + 1, 11, 4, '#18263077');
       pixelEllipse(ctx, point.x, point.y, 7, 2, '#182630bf');

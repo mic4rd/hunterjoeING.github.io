@@ -1,9 +1,10 @@
 import type { VehicleSpec } from '../types';
 import { showroomProfile, type ShowroomPoint } from './ShowroomGeometry';
+import { buildShowroomCabin } from './ShowroomCabin';
+import { showroomLamps } from './ShowroomTrim';
 import type { ShowroomFace } from './ShowroomRaster';
 
 type RGB = ShowroomFace['color'];
-type Section = { z: number; width: number; height: number };
 
 function litColor(hex: number, light: number): RGB {
   const channel = (shift: number) => {
@@ -11,10 +12,6 @@ function litColor(hex: number, light: number): RGB {
     return Math.round(light > 1 ? value + (255 - value) * (light - 1) : value * light);
   };
   return [channel(16), channel(8), channel(0)];
-}
-
-function between(a: ShowroomPoint, b: ShowroomPoint, fraction: number): ShowroomPoint {
-  return [a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction, a[2] + (b[2] - a[2]) * fraction];
 }
 
 export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
@@ -27,162 +24,219 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
   const fill = (hex: number, ...points: ShowroomPoint[]) => face(litColor(hex, 1), ...points);
   const body = (light: number, ...points: ShowroomPoint[]) => face(litColor(vehicle.primaryColor, light), ...points);
 
-  const shoulders: Section[] = [
-    { z: -L, width: W * .79, height: p.belt - .09 },
-    { z: -.90 * L, width: W * .94, height: p.belt - .035 },
-    { z: -.62 * L, width: W, height: p.belt },
-    { z: .25 * L, width: W, height: p.belt },
-    { z: .53 * L, width: W * .99, height: p.belt - .025 },
-    { z: .87 * L, width: W * .95, height: p.hood + .025 },
-    { z: L, width: W * .80, height: p.hood }
-  ];
-  const rawSection = (z: number): Section => {
-    const index = shoulders.findIndex(part => part.z >= z);
-    if (index <= 0) return shoulders[index === 0 ? 0 : shoulders.length - 1];
-    const a = shoulders[index - 1], b = shoulders[index];
-    const t = (z - a.z) / (b.z - a.z);
-    return { z, width: a.width + (b.width - a.width) * t, height: a.height + (b.height - a.height) * t };
-  };
+  const axles = [p.rearAxle, p.frontAxle];
+  const arch = p.tire + .034;
+  const nearWheel = (z: number) => Math.min(Math.abs(z - p.frontAxle), Math.abs(z - p.rearAxle));
+  const archHeight = (z: number) => p.tire + Math.sqrt(Math.max(0, arch ** 2 - nearWheel(z) ** 2));
+  const cuts = [...new Set([...p.deck.map(([z]) => z * L), ...axles.flatMap(axle =>
+    Array.from({ length: 13 }, (_, i) => axle + arch * Math.cos(i * Math.PI / 12)))])].sort((a, b) => a - b);
 
-  const archRadius = p.tire + .041;
-  const axleCenters = [-p.axle, p.axle];
-  const archHeight = (z: number) => {
-    const offset = Math.min(...axleCenters.map(axle => Math.abs(axle - z)));
-    return offset <= archRadius ? p.tire + Math.sqrt(Math.max(0, archRadius ** 2 - offset ** 2)) : clearance;
-  };
-  const archVertices = axleCenters.flatMap(axle => Array.from({ length: 13 }, (_, i) =>
-    axle + Math.cos(i * Math.PI / 12) * archRadius));
-  const samples = [...new Set([...shoulders.map(part => part.z), ...archVertices])].sort((a, b) => a - b);
-  const section = (z: number): Section => {
-    const part = rawSection(z);
-    return { ...part, height: Math.max(part.height, archHeight(z) + .071) };
-  };
-  function bodySide(side: number, part: Section, height: number, offset = 0): ShowroomPoint {
-    return [side * (part.width * (.96 + .04 * height / p.belt) + offset), height, part.z];
-  }
-
-  for (let i = 1; i < samples.length; i++) {
-    const a = section(samples[i - 1]), b = section(samples[i]);
-    const centerA = rawSection(a.z).height, centerB = rawSection(b.z).height;
-    const top = (side: number, part: Section, height = part.height): ShowroomPoint => [side * part.width, height, part.z];
-    body(1.28, top(-.65, a, centerA), top(.65, a, centerA), top(.65, b, centerB), top(-.65, b, centerB));
-    for (const side of [-1, 1]) {
-      body(side < 0 ? 1.35 : 1.19, top(side * .65, a, centerA), top(side, a),
-        top(side, b), top(side * .65, b, centerB));
+  function section(z: number) {
+    let i = 1;
+    while (i < p.deck.length - 1 && p.deck[i][0] * L < z) i++;
+    const a = p.deck[i - 1], b = p.deck[i];
+    const t = (z / L - a[0]) / (b[0] - a[0]);
+    const width = W * (a[1] + t * (b[1] - a[1]));
+    const height = a[2] + t * (b[2] - a[2]);
+    const swell = Math.max(0, 1 - (nearWheel(z) / (arch * 1.55)) ** 2);
+    const ridge = Math.max(height + p.fenderRise * swell, archHeight(z) + .085);
+    const wrap = Math.max(0, (Math.abs(z / L) - .84) / .16) * Math.sign(z);
+    // Cross-section from bonnet crown to wing crest to the outside edge.
+    function top(u: number): ShowroomPoint {
+      const x = Math.abs(u);
+      const h = x <= .52 ? height + .025 - .018 * x / .52
+        : x <= .86 ? height + .007 + (ridge - height - .007) * (x - .52) / .34 : ridge - .064 * (x - .86) / .14;
+      const setback = x <= .52 ? .022 * x / .52 : x <= .86 ? .022 + .069 * (x - .52) / .34 : .091 + .095 * (x - .86) / .14;
+      return [u * width, h, z - wrap * setback];
     }
+    function flank(side: number, h: number, inset = 0): ShowroomPoint {
+      const [x, high, edgeZ] = top(side);
+      return [x - side * (.075 * Math.max(0, high - h) + inset), h, edgeZ];
+    }
+    return { z, width, top, flank };
   }
 
-  for (const side of [-1, 1]) {
-    for (let i = 1; i < samples.length; i++) {
-      const a = section(samples[i - 1]), b = section(samples[i]);
-      // At the outer corner of the arch the sill is vertical.
-      const inside = axleCenters.some(axle => Math.abs((a.z + b.z) / 2 - axle) < archRadius);
-      const baseA = inside ? archHeight(a.z) : clearance;
-      const baseB = inside ? archHeight(b.z) : clearance;
-      const topA = a.height - .012, topB = b.height - .012;
-      const midA = Math.min(topA, Math.max(baseA, a.height - .13));
-      const midB = Math.min(topB, Math.max(baseB, b.height - .13));
-      body(side < 0 ? 1.13 : .98, bodySide(side, a, a.height), bodySide(side, b, b.height),
-        bodySide(side, b, midB), bodySide(side, a, midA));
-      body(side < 0 ? .95 : .81, bodySide(side, a, midA), bodySide(side, b, midB),
-        bodySide(side, b, Math.min(topB, baseB)), bodySide(side, a, Math.min(topA, baseA)));
-      if (inside) {
-        const lipA = Math.min(topA, baseA), lipB = Math.min(topB, baseB);
-        body(.49, bodySide(side, a, Math.min(topA, lipA + .057), .009),
-          bodySide(side, b, Math.min(topB, lipB + .057), .009),
-          bodySide(side, b, lipB, .009), bodySide(side, a, lipA, .009));
+  const sections = cuts.map(section);
+  const ribs = [-1, -.86, -.52, 0, .52, .86, 1];
+  const deckShades = [1.10, 1.22, 1.16, 1.16, 1.10, .88];
+  for (let i = 1; i < sections.length; i++) {
+    const a = sections[i - 1], b = sections[i];
+    for (let j = 1; j < ribs.length; j++) {
+      const u = ribs[j - 1], v = ribs[j];
+      body(deckShades[j - 1], a.top(u), a.top(v), b.top(v), b.top(u));
+    }
+    const insideArch = nearWheel((a.z + b.z) / 2) < arch;
+    const floor: ShowroomPoint[][] = [];
+    for (const s of [-1, 1]) {
+      const bottom = (part: typeof a) => insideArch ? archHeight(part.z) : clearance;
+      const baseA = bottom(a), baseB = bottom(b);
+      const band = (part: typeof a, base: number) => Math.max(base, part.top(s)[1] - .14);
+      const midA = a.flank(s, band(a, baseA)), midB = b.flank(s, band(b, baseB));
+      const lowA = a.flank(s, baseA), lowB = b.flank(s, baseB);
+      body(s < 0 ? 1.055 : .91, a.top(s), b.top(s), midB, midA);
+      body(s < 0 ? .87 : .72, midA, midB, lowB, lowA);
+      if (insideArch) {
+        const innerA: ShowroomPoint = [s * W * .69, baseA, lowA[2]];
+        const innerB: ShowroomPoint = [s * W * .69, baseB, lowB[2]];
+        fill(0x263038, lowA, lowB, innerB, innerA);
+        const bottomA: ShowroomPoint = [innerA[0], clearance, innerA[2]];
+        const bottomB: ShowroomPoint = [innerB[0], clearance, innerB[2]];
+        fill(0x242d34, innerA, innerB, bottomB, bottomA);
+        floor.push([bottomA, bottomB]);
+      } else {
+        floor.push([lowA, lowB]);
       }
     }
-
-    for (const z of [-.17, .40]) {
-      const a = section(z * L), b = section((z + .086) * L);
-      const h1 = a.height - .146, h2 = b.height - .146;
-      body(.49, bodySide(side, a, h1, .011), bodySide(side, b, h2, .011),
-        bodySide(side, b, h2 - .039, .011), bodySide(side, a, h1 - .039, .011));
+    // The undertray stays below the bonnet between the two wheel wells.
+    fill(0x222d34, floor[0][0], floor[0][1], floor[1][1], floor[1][0]);
+    if (insideArch) {
+      for (const edge of [a, b]) {
+        if (Math.abs(nearWheel(edge.z) - arch) > .000001) continue;
+        for (const s of [-1, 1]) {
+          const high = edge.flank(s, p.tire), low = edge.flank(s, clearance);
+          fill(0x232c32, low, high, [s * W * .69, p.tire, high[2]], [s * W * .69, clearance, low[2]]);
+        }
+      }
     }
   }
 
-  const rear = section(p.rearGlass * L), front = section(p.frontGlass * L);
-  const cabin = (s: number, part: Section, bias = 0): ShowroomPoint => [s * (part.width * .89 + bias), part.height + .015, part.z];
-  const roof = (s: number, z: number, bias = 0): ShowroomPoint => [s * (p.roofWidth * W + bias), p.roof, z * L];
-  body(1.31, roof(-1, p.rearRoof), roof(1, p.rearRoof), roof(1, p.frontRoof), roof(-1, p.frontRoof));
-  fill(0x21414f, cabin(-1, rear), cabin(1, rear), roof(1, p.rearRoof), roof(-1, p.rearRoof));
-  fill(0x355864, roof(-1, p.frontRoof), roof(1, p.frontRoof), cabin(1, front), cabin(-1, front));
-  const screen = (s: number, t: number) => between(roof(s, p.frontRoof), cabin(s, front), t);
-  const glassHighlight = (side: number, t: number): ShowroomPoint => {
-    const [x, h, z] = screen(side, t);
-    return [x, h + .004, z + .009];
-  };
-  fill(0x75989d, glassHighlight(-.86, .13), glassHighlight(.87, .13), glassHighlight(.88, .19), glassHighlight(-.86, .19));
-  if (vehicle.id.startsWith('tesla_') || vehicle.shape === 'sport') {
-    const glassRoof = (s: number, z: number): ShowroomPoint => [s * p.roofWidth * W, p.roof + .006, z * L];
-    fill(0x30474e, glassRoof(-.76, p.rearRoof + .045), glassRoof(.76, p.rearRoof + .045),
-      glassRoof(.76, p.frontRoof - .035), glassRoof(-.76, p.frontRoof - .035));
-  }
+  const cabin = buildShowroomCabin(p, vehicle.id, (z, u) => section(z).top(.86 * u), body, fill,
+    (glass, hex, ...points) => faces.push({ glass, color: litColor(hex, 1), points }));
+  const [rearHeader, frontHeader] = p.headers;
+  const [, quarter, pillar, glassEnd] = p.sideGlass;
 
-  for (const side of [-1, 1]) {
-    const upperA = roof(side, p.rearRoof), upperB = roof(side, p.frontRoof);
-    const lowerA = cabin(side, rear), lowerB = cabin(side, front);
-    fill(0x172a36, upperA, upperB, lowerB, lowerA);
-    const pane = (u: number, t: number): ShowroomPoint => {
-      const a = between(upperA, upperB, u), b = between(lowerA, lowerB, u);
-      const [x, h, z] = between(a, b, t);
-      return [x + side * .012, h, z];
+  for (const s of [-1, 1]) {
+    // Sill and flush handles follow the local side, including the rising hatchback waist.
+    const sill = (z: number, h: number) => section(z).flank(s, h, -.011);
+    const rear = p.rearAxle + arch + .02, front = p.frontAxle - arch - .02;
+    body(.53, sill(rear, clearance + .055), sill(front, clearance + .095), sill(front, clearance), sill(rear, clearance));
+    for (const z of [quarter + .09, pillar + .095]) {
+      const handle = (pos: number, drop: number) => {
+        const part = section(pos * L);
+        return part.flank(s, part.top(s)[1] - drop, -.01);
+      };
+      body(.52, handle(z, .083), handle(z + .071, .083), handle(z + .065, .115), handle(z + .004, .115));
+    }
+    const seam = (z: number, h: number) => section(z * L).flank(s, h, -.013);
+    const doorTop = section(pillar * L).top(s)[1] - .025;
+    const bottomZ = pillar - .034;
+    body(.63, seam(pillar, doorTop), seam(pillar + .010, doorTop),
+      seam(bottomZ + .013, clearance + .10), seam(bottomZ, clearance + .10));
+    if (vehicle.id === 'kia_ev6_gtline') {
+      // The rear light blade curls down the shoulder toward the rear wheel.
+      const blade = (z: number, drop: number) => {
+        const part = section(z * L);
+        return part.flank(s, part.top(s)[1] - drop, -.014);
+      };
+      for (const [a, b, da, db] of [[-1, -.86, .037, .064], [-.86, -.71, .064, .17]]) {
+        fill(0x44343b, blade(a, da), blade(b, db), blade(b, db + .074), blade(a, da + .074));
+        fill(0xff5960, blade(a, da - .018), blade(b, db - .018), blade(b, db + .025), blade(a, da + .025));
+      }
+    }
+    const creaseZ = vehicle.id === 'kia_ev6_gtline' ? -.40 : -.27;
+    const kick = vehicle.id === 'kia_ev6_gtline' ? .24 : .13;
+    body(.76, sill(rear, clearance + kick), sill(creaseZ * L, clearance + .10),
+      sill(front, clearance + .12), sill(creaseZ * L, clearance + .06));
+    // Two fine bonnet folds lead from the windscreen to the lamp housings.
+    const start = p.canopy[p.canopy.length - 1][0] * L;
+    const end = .87 * L;
+    const fold = (z: number, d: number): ShowroomPoint => {
+      const u = .71 - .18 * (z - start) / (end - start) + d;
+      const [x, h, depth] = section(z).top(s * u);
+      return [x, h + .006, depth];
     };
-    const paneColor = side < 0 ? 0x4e747c : 0x365967;
-    fill(paneColor, pane(.058, .10), pane(.41, .10), pane(.43, .86), pane(.091, .86));
-    fill(paneColor, pane(.49, .10), pane(.93, .10), pane(.91, .86), pane(.48, .86));
-    fill(0x8ba7a8, pane(.53, .14), pane(.86, .14), pane(.82, .20), pane(.52, .20));
-    const z = front.z - .12;
-    const x = side * W * .88;
-    body(1.23, [x, front.height + .19, z - .10], [x + side * .24, front.height + .19, z - .10],
-      [x + side * .24, front.height + .11, z + .06], [x, front.height + .09, z + .06]);
+    const run = [start, ...cuts.filter(z => z > start && z < end), end];
+    for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1], b = run[i];
+      body(s < 0 ? 1.24 : 1.028, fold(a, 0), fold(a, .028), fold(b, .028), fold(b, 0));
+    }
+    const base = section((glassEnd - .09) * L).top(s * .86);
+    const [x, y, z] = base;
+    const m = (w: number, h: number, d: number): ShowroomPoint => [x + s * w, y + h, z + d];
+    const mirror = [m(.04, .13, -.095), m(.22, .14, -.075), m(.24, .13, .012), m(.11, .12, .11)];
+    const underside = ([x, h, z]: ShowroomPoint): ShowroomPoint => [x, h - .085, z];
+    fill(0x26333b, ...mirror.map(underside));
+    body(1.22, ...mirror);
+    for (let i = 0; i < mirror.length; i++) {
+      const v = mirror[i], next = mirror[(i + 1) % mirror.length];
+      fill(i === 0 ? 0x68909e : 0x293944, v, next, underside(next), underside(v));
+    }
+    fill(0x26333b, m(-.02, 0, .11), m(.10, .05, .11), m(.13, .095, -.05), m(-.03, .06, -.03));
   }
 
   for (const end of [-1, 1]) {
-    const rim = section(end * L);
-    body(.93, [-rim.width, rim.height, rim.z], [rim.width, rim.height, rim.z],
-      [rim.width * .93, clearance, rim.z], [-rim.width * .93, clearance, rim.z]);
-    const endPoint = (x: number, h: number, offset = .009): ShowroomPoint => [x * rim.width, h, rim.z + end * offset];
-    const bumper = clearance + .07;
-    fill(0x24333a, endPoint(-.82, bumper + .11), endPoint(.82, bumper + .11), endPoint(.76, bumper), endPoint(-.76, bumper));
-    const lampY = rim.height - .036;
-    for (const side of [-1, 1]) {
-      const light = end < 0 ? 0xff6971 : 0xe3ffff;
-      fill(0x273b43, endPoint(side * .41, lampY), endPoint(side * .98, lampY + .013),
-        endPoint(side * .91, lampY - .109), endPoint(side * .44, lampY - .088));
-      fill(light, endPoint(side * .47, lampY - .021, .017), endPoint(side * .94, lampY - .007, .017),
-        endPoint(side * .89, lampY - .064, .017), endPoint(side * .50, lampY - .057, .017));
+    const part = section(end * L);
+    function fascia(u: number, t: number, offset = 0): ShowroomPoint {
+      const [x, h, z] = part.top(u);
+      return [x * (.95 + .05 * t), clearance + (h - clearance) * t, z + end * (offset - .09 * (1 - t))];
     }
-    fill(0xc9d4d1, endPoint(-.20, bumper + .12, .019), endPoint(.20, bumper + .12, .019),
-      endPoint(.20, bumper + .054, .019), endPoint(-.20, bumper + .054, .019));
+    for (let j = 1; j < ribs.length; j++) {
+      const l = ribs[j - 1], r = ribs[j];
+      body(1.01 - .12 * Math.abs((l + r) / 2), fascia(l, 1), fascia(r, 1), fascia(r, .42), fascia(l, .42));
+      body(.79, fascia(l, .42), fascia(r, .42), fascia(r, 0), fascia(l, 0));
+    }
+    // Close the return between the sloping bumper and the sill/undertray.
+    for (const s of [-1, 1]) {
+      body(.78, fascia(s, 1), fascia(s, 0), part.flank(s, clearance));
+    }
+    fill(0x263038, ...ribs.map(u => fascia(u, 0)), part.flank(1, clearance), part.flank(-1, clearance));
+    showroomLamps(vehicle, end, (u, t, lift) => fascia(u, t, .014 + lift), (u, z, lift) => {
+      const [x, h, d] = section(z * L).top(u);
+      return [x, h + .014 + lift, d];
+    }, cuts.filter(z => Math.abs(z / L) > .73).map(z => z / L), fill);
   }
 
-  const floor: ShowroomPoint[] = [[-W * .75, clearance, -L * .91], [W * .75, clearance, -L * .91],
-    [W * .75, clearance, L * .91], [-W * .75, clearance, L * .91]];
-  fill(0x20292e, ...floor);
-
-  for (const side of [-1, 1]) {
-    for (const axle of axleCenters) {
-      const outer = Math.min(W * .955, section(axle).width * .98);
-      const wheel = (r: number, x: number): ShowroomPoint[] => Array.from({ length: 24 }, (_, i) => {
-        const a = i * Math.PI / 12;
-        return [side * x, p.tire + Math.cos(a) * r, axle + Math.sin(a) * r];
-      });
-      const inner = wheel(p.tire, outer - .22), tread = wheel(p.tire, outer);
-      fill(0x181f27, ...inner);
-      tread.forEach((a, i) => {
-        const next = (i + 1) % tread.length;
-        fill(i < 6 || i >= 18 ? 0x333d42 : 0x1f282f, a, tread[next], inner[next], inner[i]);
-      });
-      fill(0x18232c, ...tread);
-      fill(0x8d9ba0, ...wheel(p.tire * .69, outer + .008));
-      fill(0x35434d, ...wheel(p.tire * .55, outer + .016));
-      const rim = wheel(p.tire * .51, outer + .022);
-      for (let i = 0; i < rim.length; i += 4) {
-        fill(0xabbabf, [side * (outer + .025), p.tire, axle], rim[i], rim[(i + 1) % rim.length]);
+  // Low tailgate wing on the EV6; the MG's roof spoiler splits above the rear screen.
+  if (vehicle.id === 'kia_ev6_gtline' || vehicle.id === 'mg4_standard') {
+    const mg = vehicle.id === 'mg4_standard';
+    const header = cabin[rearHeader];
+    const wing = (u: number, trailing: boolean): ShowroomPoint => {
+      const [x, h, z] = header.top(u);
+      return [x * (trailing ? 1.13 : 1), h + (trailing ? .015 : 0), z - (trailing ? (mg ? .29 : .24) : 0)];
+    };
+    for (const [l, r] of mg ? [[-1, -.12], [.12, 1]] : [[-1, 1]]) {
+      const top = [wing(l, false), wing(r, false), wing(r, true), wing(l, true)];
+      body(1.10, ...top);
+      const lower = ([x, h, z]: ShowroomPoint): ShowroomPoint => [x, h - .043, z];
+      for (let i = 0; i < 4; i++) {
+        const a = top[i], b = top[(i + 1) % 4];
+        fill(0x25333e, a, b, lower(b), lower(a));
       }
-      fill(0xc2cbd1, ...wheel(p.tire * .16, outer + .032));
+      fill(0x25333e, ...top.map(lower));
+    }
+  }
+  if (vehicle.id === 'vw_id7_tourer') {
+    for (const s of [-1, 1]) for (let i = rearHeader + 1; i <= frontHeader; i++) {
+      const rail = (j: number, u: number, h: number): ShowroomPoint => {
+        const [x, y, z] = cabin[j].top(s * u);
+        return [x, y + h, z];
+      };
+      fill(0x788994, rail(i - 1, .90, .006), rail(i, .90, .006), rail(i, .90, .041), rail(i - 1, .90, .041));
+      fill(0xb9c6c9, rail(i - 1, .90, .041), rail(i, .90, .041), rail(i, .83, .041), rail(i - 1, .83, .041));
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const axle of axles) {
+      const outer = p.halfTrack + .096, inner = p.halfTrack - .096;
+      const at = (r: number, angle: number, x: number): ShowroomPoint =>
+        [side * x, p.tire + Math.cos(angle) * r, axle + Math.sin(angle) * r];
+      const wheel = (r: number, x: number) => Array.from({ length: 20 }, (_, i) => at(r, i * Math.PI / 10, x));
+      const tread = wheel(p.tire, outer), back = wheel(p.tire, inner);
+      fill(0x202a30, ...back);
+      tread.forEach((v, i) => {
+        const j = (i + 1) % tread.length;
+        fill(i < 5 || i >= 15 ? 0x36414a : 0x222b33, v, tread[j], back[j], back[i]);
+      });
+      fill(0x1c252c, ...tread);
+      fill(0x8998a0, ...wheel(p.rim, outer + .004));
+      fill(0x34414b, ...wheel(p.rim * .89, outer + .008));
+      const step = Math.PI * 2 / p.spokes;
+      for (let i = 0; i < p.spokes; i++) {
+        const angle = i * step, x = outer + .014;
+        fill(0xb1bcc1, at(.04, angle, x), at(p.rim * .93, angle + step * .13, x),
+          at(p.rim * .93, angle + step * (.13 + p.bladeWidth), x), at(p.rim * .50, angle + step * .32, x));
+      }
+      fill(0xbac7ca, ...wheel(.052, outer + .018));
     }
   }
   return faces;

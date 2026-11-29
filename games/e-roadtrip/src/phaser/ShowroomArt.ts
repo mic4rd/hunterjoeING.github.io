@@ -1,4 +1,4 @@
-import { SHOWROOM_CAMERA, SHOWROOM_HEIGHT, SHOWROOM_WIDTH } from './ShowroomGeometry';
+import { showroomDeck, SHOWROOM_HEIGHT, SHOWROOM_WIDTH } from './ShowroomGeometry';
 
 const LETTERS: Record<string, readonly string[]> = {
   A: ['01110', '11011', '11011', '11111', '11011', '11011', '11011'],
@@ -119,9 +119,7 @@ export function paintShowroom(ctx: CanvasRenderingContext2D, light: boolean): vo
     rect(x + 2, 40, 18, 1, p.trim);
   }
 
-  const { x, y, platformRadius, pitch, scale } = SHOWROOM_CAMERA;
-  const rx = platformRadius * scale;
-  const ry = rx * Math.sin(pitch);
+  const { x, y, rx, ry } = showroomDeck();
   pixelEllipse(ctx, x, y + 10, rx + 8, ry + 4, p.shadow);
   pixelEllipse(ctx, x, y + 6, rx + 1, ry + 1, p.frame);
   pixelEllipse(ctx, x, y, rx + 1, ry + 1, p.lip);
