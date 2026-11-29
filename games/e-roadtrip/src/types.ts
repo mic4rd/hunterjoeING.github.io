@@ -417,6 +417,7 @@ export interface RunState {
   paidTollLegIndices: number[];
   incidentalCostEur: number;
   propertyDamageEur: number;
+  propertyDamagePenaltyPoints?: number;
   pauseCostEur: number;
   /** Hotels and other stays. 0 when the night was free. */
   lodgingCostEur: number;

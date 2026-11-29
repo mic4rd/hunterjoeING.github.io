@@ -5,8 +5,8 @@ import { DomStub } from './dom-stub.mjs';
 
 export default function register(test, game) {
   const {
-    ERoadtripController, EventModal, ResultsUI, MontpellierFinaleScene, InnsbruckFinaleScene, SirmioneFinaleScene, FINALE_DURATION_MS,
-    calculateOverallStress, hasRelaxedBeachFinale, evaluatePropertyDamage, evaluateRun, buildSubmission
+    ERoadtripController, ResultsUI, MontpellierFinaleScene, InnsbruckFinaleScene, SirmioneFinaleScene, FINALE_DURATION_MS,
+    calculateOverallStress, hasRelaxedBeachFinale, evaluateRun
   } = game;
   const { route1, route2, mkRun } = createFixtures(game);
 
@@ -146,58 +146,24 @@ export default function register(test, game) {
     }
   });
 
-  test('Property damage is booked once with one message and airbags finish at 0 without reward or submission', () => {
-    const run = { ...mkRun(route1), elapsedMinutes: route1.targetArrivalMinutes, leaderboardRunId: 'airbag' };
-    const campaign = { cashEur: 26000, unlockedLevelOrder: 1, completedLevels: {} };
-    const modalRoot = new DomStub();
-    const resultsRoot = new DomStub();
-    const show = [];
-    const resultsUI = new ResultsUI(resultsRoot, {});
-    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
-      bridge: { runState: run, paused: true }, level: route1, save: campaign,
-      eventModal: new EventModal(modalRoot), stageWrapEl: new DomStub(),
-      drivingHUD: { setMode() {}, clearTouchStates() {}, updateStress() {} },
-      stopAllGameplayScenes() {},
-      resultsUI: { show(...args) { show.push(args); resultsUI.show(...args); } }
-    });
-    controller.handlePropertyDamage(evaluatePropertyDamage(109.99));
-    assert.match(modalRoot.innerHTML, /Ein paar Kratzer am Auto/);
-    assert.doesNotMatch(modalRoot.innerHTML, /er-choice-btn/);
-    assert.equal(run.stress, 30);
-    assert.equal(run.peakStress, 30);
-    assert.equal(run.propertyDamageEur, 800);
-    assert.equal(run.collisionsCount, 0);
-    modalRoot.querySelector('#er-damage-ok').click();
-    assert.equal(controller.bridge.paused, false);
+  test('Results show score damage and conditionally show legacy vehicle depreciation', () => {
+    const run = { ...mkRun(route1), propertyDamagePenaltyPoints: 80 };
+    const root = new DomStub();
+    const results = new ResultsUI(root, {});
+    const level = { ...route1, boardId: undefined };
+    const save = { cashEur: 26000, unlockedLevelOrder: 1, completedLevels: {} };
+    const result = evaluateRun(level, run, true);
+    results.show(level, run, result, save);
+    assert.equal(result.cleanArrival, true);
+    assert.match(root.innerHTML, /Schäden am Fahrzeug −80/);
+    assert.match(root.innerHTML, /Detail-Auswertung|Prämie erhalten/);
+    assert.doesNotMatch(root.innerHTML, /Wertverlust Auto|Airbag/);
 
-    controller.bridge.paused = true;
-    controller.handlePropertyDamage(evaluatePropertyDamage(199.99));
-    assert.match(modalRoot.innerHTML, /Eine Beule im Auto/);
-    assert.equal(run.propertyDamageEur, 2100);
-    assert.equal(run.stress, 50);
-    modalRoot.querySelector('#er-damage-ok').click();
-
-    controller.bridge.paused = true;
-    controller.handlePropertyDamage(evaluatePropertyDamage(200));
-    assert.match(modalRoot.innerHTML, /Airbag geöffnet – Reise zu Ende/);
-    assert.equal(show.length, 0);
-    modalRoot.querySelector('#er-damage-ok').click();
-    const [[, , result, , submission]] = show;
-    assert.equal(run.completed, true);
-    assert.equal(result.totalCostEur, 7100);
-    assert.equal(result.totalScore, 0);
-    assert.equal(result.prizeMoneyEur, 0);
-    assert.equal(submission, undefined);
-    assert.equal(buildSubmission(route1, run, result), null);
-    assert.match(resultsRoot.innerHTML, /<h2>Fahrt abgebrochen · Airbag ausgelöst<\/h2>/);
-    assert.match(resultsRoot.innerHTML, /class="res-score-num">0<\/div>/);
-    assert.doesNotMatch(resultsRoot.innerHTML, /Detail-Auswertung|res-bar-|Rest-Akku|Prämie erhalten|res-leaderboard/);
-    assert.match(resultsRoot.innerHTML, /Wertverlust Auto <strong>7100\.00 €/);
-    assert.match(resultsRoot.innerHTML, /Fahrtbuch[\s\S]*Airbag geöffnet/);
-    assert.deepEqual(campaign, { cashEur: 26000, unlockedLevelOrder: 1, completedLevels: {} });
-    assert.equal(run.decisionScoreAccum, 0);
-    controller.finishLevel(true);
-    assert.equal(show.length, 1);
+    run.propertyDamagePenaltyPoints = 0;
+    run.propertyDamageEur = 42;
+    results.show(level, run, evaluateRun(level, run, true), save);
+    assert.match(root.innerHTML, /Wertverlust Auto <strong>42\.00 €/);
+    assert.doesNotMatch(root.innerHTML, /Schäden am Fahrzeug/);
   });
 
   test('A completed results panel keeps the arrival battery as information without points', () => {

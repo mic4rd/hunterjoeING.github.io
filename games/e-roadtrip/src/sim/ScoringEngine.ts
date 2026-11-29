@@ -1,5 +1,6 @@
 import { EvaluationResult, LevelConfig, RunState } from '../types';
 import { getVehicleById } from '../data/vehicles';
+import { propertyDamagePoints } from './PropertyDamage';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -68,7 +69,7 @@ export function evaluateRun(
     effBase * w.efficiency +
     decisionsScore * w.decisions;
 
-  const totalScore = gameOver ? 0 : Math.round(clamp(weighted * 10, 100, 1000));
+  const totalScore = gameOver ? 0 : Math.round(clamp(weighted * 10 - propertyDamagePoints(run), 100, 1000));
 
   const prizeMultiplier = 0.55 + (totalScore / 1000) * 0.95;
   const prizeMoneyEur = gameOver ? 0 : Math.round(level.rewardBaseEur * prizeMultiplier);

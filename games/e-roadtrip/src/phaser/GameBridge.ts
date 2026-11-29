@@ -58,7 +58,7 @@ export interface ERoadtripBridge {
   onDynamicEventTrigger: (eventId: string) => void;
   onWifeDialogueTrigger: (dialogueId: string) => void;
   onCollisionEvent: (info: CollisionInfo) => void;
-  onPropertyDamage: (damage: PropertyDamage) => void;
+  onPropertyImpact: (damage: PropertyDamage) => void;
   onDestinationArrival: () => void;
   onPoliceViolation: (kind: PoliceViolationKind) => void;
   onBatteryDepleted: () => void;

@@ -72,11 +72,30 @@ export default function register(test, game) {
       assert.ok(Number.isInteger(high.totalScore) && high.totalScore >= 100 && high.totalScore <= 1000);
     }
 
-    const poorRun = { ...mkRun(l2), elapsedMinutes: 2000, propertyDamageEur: 5000,
+    const poorRun = { ...mkRun(l2), elapsedMinutes: 2000, propertyDamagePenaltyPoints: 80,
       stress: 100, peakStress: 100, energyUsedKwh: 200, collisionsCount: 10 };
     assert.ok(evaluateRun(l2, poorRun, false).totalScore >= 100);
     assert.equal(evaluateRun(l2, poorRun, false).gameOver, false);
     assert.equal(evaluateRun(l2, poorRun, false, true).totalScore, 0);
+  });
+
+  test('Vehicle damage is subtracted after weighting and before the score clamp and prize', () => {
+    const level = { ...l1, scoringWeights: { time: 1, cost: 0, stress: 0, efficiency: 0, decisions: 0 } };
+    const { mkRun } = createFixtures(game);
+    const run = { ...mkRun(level), elapsedMinutes: level.targetArrivalMinutes };
+    const undamaged = evaluateRun(level, run, true);
+    assert.equal(undamaged.totalScore, 1000);
+    for (const [points, score] of [[8, 992], [18, 982], [30, 970], [90, 920]]) {
+      const result = evaluateRun(level, { ...run, propertyDamagePenaltyPoints: points }, true);
+      assert.equal(result.totalScore, score);
+      assert.equal(result.prizeMoneyEur, Math.round(level.rewardBaseEur * (0.55 + 0.95 * score / 1000)));
+      assert.deepEqual(result.subScores, undamaged.subScores);
+      assert.equal(result.totalCostEur, undamaged.totalCostEur);
+      assert.equal(result.cleanArrival, true);
+    }
+    const late = { ...run, elapsedMinutes: level.targetArrivalMinutes + 100, propertyDamagePenaltyPoints: 80 };
+    assert.equal(evaluateRun(level, late, false).totalScore, 100);
+    assert.equal(evaluateRun(level, late, false, true).totalScore, 0);
   });
 
   test('Road skips use the exact 10% arrival reserve at the next pending charger', () => {
@@ -287,7 +306,8 @@ export default function register(test, game) {
         chargingCostEur: 24,
         subscriptionCostEur: 3.5,
         incidentalCostEur: 5,
-        propertyDamageEur: 800,
+        propertyDamageEur: 0,
+        propertyDamagePenaltyPoints: 18,
         lodgingCostEur: 89,
         pauseCostEur: 4.5,
         distanceDrivenKm: forecast.totalDistanceKm,
@@ -300,7 +320,7 @@ export default function register(test, game) {
         chargingEfficiencyBonus: 0,
         collisionsCount: 0
       };
-      assert.equal(evaluateRun(l2, l2Run, true).totalCostEur, toll + 926);
+      assert.equal(evaluateRun(l2, l2Run, true).totalCostEur, toll + 126);
     }
   });
 

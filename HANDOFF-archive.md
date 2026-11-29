@@ -2,6 +2,15 @@
 
 Ältere Session-Einträge in ihrer damaligen Fassung. Zurück zum [aktuellen Handoff](HANDOFF.md).
 
+### 2026-11-27 – Joe / Antigravity · Neon – 2-Etagen-Funitel 3D v0.2.0 (Galzigbahn Doppelseil & 4 Riesenräder, Arcade v0.7.1)
+
+- **Branch / PR** · `feat/gondola-funitel-v0.2` ab `main` (`a5f12e7`, Lock-Commit), Code-Commit `4e7d03e` (+ dieser Doku-/Merge-Commit), direkt in `main` gemergt und auf Upstream `hunterjoeING/hunterjoeING.github.io` gepusht (kein PR). Live: https://hunterjoeing.github.io/games/gondola-station/
+- **Erledigt** · Nach Fach-Feedback (Galzigbahn St. Anton ist ein Doppelseil-Funitel mit 4 Riesenrädern!) kompletter technischer Umbau von `games/gondola-station/` auf authentische Funitel-Technik: **4 parallele 54-mm-Stahlseile** (`±2,95 m` & `±4,85 m`, `1,90 m` Doppelseil-Spurweite) mit koaxialer **Doppel-Antriebsscheibe (Ø 5,90 m)** und 4 roten Ablenkscheiben; **4 gigantische Vertikal-Riesenräder** (2 Zwillingspaare Ø `8,56 m` links und rechts jeder Kabine auf koaxialer Stahlwelle mit 16 parallel geführten Mitnehmer-Gabeln); **kobaltblaue 24er-Galzigbahn-Funitel-Kabinen** mit breitem Doppelgehänge und **4 kuppelbaren Federklemmen pro Kabine (`2×2 = 112 kN`)**; 80 gestufte Reifenförderer; 4 parallele Kuppelrampen + breites Doppel-Prüfportal; breite Funitel-Stütze 1 mit **4×12 = 48 Tragrollen**; DirectDrive auf `1.350 kW / 540 kNm / 640 kN` Doppelseil-Spannung sowie alle 8 Tour-Stationen, 10 Hotspots, Diagnostik, Hub-Karte/Icon (`index.html`) und `Architecture.md` aktualisiert. Lock-Hinweis entfernt; ältester Session-Eintrag (`Verbrennungsmotor 3D v0.5.1`) nach `HANDOFF-archive.md` verschoben.
+- **Geprüft** · `node --check` auf allen geänderten JS-/MJS-Dateien; `node --test games/gondola-station/tests/gondola-station.test.mjs` (8/8 PASS inkl. neuem Funitel-Test für 4-Riesenrad-Freigang, Doppelseil-Symmetrie & `4×28 kN = 112 kN`); `releases.test.mjs` (PASS); `node scripts/check-release-bump.mjs origin/main` („Versionsprüfung bestanden: gondola_station, arcade“); `git diff --check`; 7-stufige Headless-Chrome-WebGL-Sichtprüfung (0 Page-/Console-Errors, Desktop Blaue Stunde, Alpiner Tag/4 Riesenräder, Klemmen-Schnitt auf äußerem Doppelseil, DirectDrive-X-Ray + Ablenkscheiben + Zonen, Tour/Nothalt, Mobile 390×844 & Hub-Karte).
+- **GitHub** · Issue-/PR-Check: 0 offene Issues und 0 offene PRs in Upstream.
+- **Offen** · Praxis-Performance- und Bedienprobe auf echtem Mobilgerät.
+- Version/Release-Eintrag geprüft (`shared/releases.js`, Regel 10, `gondola_station` `v0.2.0` & `arcade` `v0.7.1`, Autor `Joe · Neon`, spoilerfrei).
+
 ### 2026-11-27 – Joe / Antigravity · Neon – 2-Etagen-Gondelstation 3D v0.1.0 (Arcade v0.7.0)
 
 - **Branch / PR** · `feat/gondola-station-3d` ab `main` (`05de1e8`, Lock-Commit), Code-Commit `b29e4e8` (+ dieser Doku-/Merge-Commit), nach ausdrücklicher Freigabe von Joe direkt in `main` gemergt und auf Upstream `hunterjoeING/hunterjoeING.github.io` gepusht (kein PR). Live: https://hunterjoeing.github.io/games/gondola-station/

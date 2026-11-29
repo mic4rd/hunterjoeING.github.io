@@ -4,7 +4,7 @@ import { drivingGrip, passTravelHeading } from '../sim/AlpineDriving';
 import { PASS_FOLLOW_MIN_PER_SECOND, PASS_NEAR_MISS_STRESS, passOnIce } from '../sim/AlpineHazards';
 import { applyStress } from '../sim/PauseEffects';
 import { AlpinePassTraffic } from './AlpinePassTraffic';
-import { passNavigation, passRoadContains } from './AlpinePass';
+import { passEdgeNormal, passNavigation, passRoadContains } from './AlpinePass';
 import { getChargerById } from '../data/europeMap';
 import { getVehicleById } from '../data/vehicles';
 import { MONTPELLIER_HOTEL_GOAL, MONTPELLIER_SEA } from '../data/cityLayouts/montpellier';
@@ -31,8 +31,8 @@ import {
   trafficShape
 } from './CityTraffic';
 import {
-  CAR_FOOTPRINT, Capsule, capsuleInsideWorld, capsuleOverlapsRect, capsulesOverlap, circleAt, rotatedCarBounds,
-  vehicleCapsule
+  CAR_FOOTPRINT, Capsule, Point, capsuleInsideWorld, capsuleObstacleNormal, capsuleOverlapsRect, capsulesOverlap, circleAt,
+  rotatedCarBounds, slideAlongProperty, vehicleCapsule, worldEdgeNormal
 } from './CityCollision';
 import {
   capsuleOnRoad, COLLISION_GRACE_SEC, findCollisionRecoveryPoint, RECOVERY_TRAFFIC_CLEARANCE_PX, TRAFFIC_RECOVERY_RADIUS_PX
@@ -43,6 +43,8 @@ import { paintDrivingPlace, PaintedChargingBay, PlacePaint, setBayOccupied } fro
 import { isGrassSurface, SurfaceFx } from './SurfaceFx';
 
 type PropertyContact = Rect | Capsule | 'worldEdge' | 'passEdge' | 'water';
+type PropertyBlock = { contact: 'worldEdge' | 'passEdge' } |
+  { contact: Rect | Capsule | 'water'; footprint: Rect | Capsule };
 type TurnSignal = -1 | 0 | 1;
 export const CITY_STOP_SPEED_PX_PER_SEC = 8;
 export const CITY_TURN_SIGNAL_HZ = 1.5;
@@ -67,6 +69,7 @@ export class CityDriveScene extends Phaser.Scene {
   private worldH = 1480;
   private carSpeed = 0;
   private travelHeading?: number;
+  private slidingOnProperty = false;
 
   private trafficTimer = 0;
   private intersections: SignalIntersection[] = [];
@@ -184,6 +187,7 @@ export class CityDriveScene extends Phaser.Scene {
     this.turnSignalPhase = 0;
     this.turnLamps = undefined;
     this.travelHeading = undefined;
+    this.slidingOnProperty = false;
     this.dwellInTargetSec = 0;
     this.collisionGraceSec = 0;
     this.collisionRecoveryHeading = undefined;
@@ -518,29 +522,31 @@ export class CityDriveScene extends Phaser.Scene {
     return this.place.parkedVehicles?.some(rect => capsuleOverlapsRect(shape, rect)) ?? false;
   }
 
-  private hitProperty(contact: PropertyContact, at: { x: number; y: number } = this.player): void {
-    const impactSpeed = Math.abs(this.carSpeed);
-    this.carSpeed = 0;
-    if (this.propertyContacts.has(contact) || this.collisionGraceSec > 0 || this.completed || this.bridge.paused) return;
+  private findPropertyBlock(shape: Capsule): PropertyBlock | undefined {
+    if (this.place.passRoad && !passRoadContains(this.place.passRoad, shape)) return { contact: 'passEdge' };
+    if (!capsuleInsideWorld(shape, this.worldW, this.worldH)) return { contact: 'worldEdge' };
+    const parked = this.passTraffic?.parked;
+    const footprint = this.obstacleRects.find(rect => capsuleOverlapsRect(shape, rect)) ??
+      this.obstacleCircles.find(circle => capsulesOverlap(shape, circle)) ??
+      this.place.parkedVehicles?.find(rect => capsuleOverlapsRect(shape, rect)) ??
+      (parked && capsulesOverlap(shape, parked) ? parked : undefined);
+    if (footprint) return { contact: footprint, footprint };
+    const water = this.place.water?.find(rect => capsuleOverlapsRect(shape, rect));
+    if (water) return { contact: 'water', footprint: water };
+  }
 
-    const damage = evaluatePropertyDamage(impactSpeed);
-    if (!damage) {
-      if (impactSpeed > 0) this.bumpFeedback();
-      return;
-    }
+  private hitProperty(contact: PropertyContact, impactSpeed: number, at: Point = this.player): void {
+    if (impactSpeed === 0 || this.propertyContacts.has(contact) || this.collisionGraceSec > 0 ||
+        this.completed || this.bridge.paused) return;
     this.propertyContacts.add(contact);
-    if (damage.tier === 'airbag' && this.protectDepartureImpact(impactSpeed, at)) return;
-    if (this.place.passRoad || this.place.cityGuide) this.cleanRun = false;
-    SoundFX.bump();
-    this.bridge.paused = true;
-    this.physics.world.pause();
-    this.bridge.onPropertyDamage(damage);
+    if (this.protectDepartureImpact(impactSpeed, at)) return;
+    this.bumpFeedback();
+    const damage = evaluatePropertyDamage(impactSpeed);
+    if (damage) this.bridge.onPropertyImpact(damage);
   }
 
   private protectDepartureImpact(speed: number, at: { x: number; y: number }): boolean {
     if (!useAachenDepartureGrace(this.bridge.runState, this.preset, speed)) return false;
-    this.carSpeed = 0;
-    this.travelHeading = undefined;
     SoundFX.bump();
     this.cameras.main.shake(160, 0.005);
     const marker = this.add.circle(at.x, at.y, 18, 0xfacc15, 0.24).setStrokeStyle(3, 0xfacc15).setDepth(18);
@@ -631,37 +637,41 @@ export class CityDriveScene extends Phaser.Scene {
 
   private movePlayer(dt: number, turn: number, grip = 1): boolean {
     const moving = this.carSpeed !== 0 || turn !== 0;
-    const rotation = this.player.rotation + turn * dt;
-    const travel = grip < 1 ? passTravelHeading(this.travelHeading ?? this.player.rotation, rotation, grip, dt) : rotation;
-    const x = this.player.x + Math.sin(travel) * this.carSpeed * dt;
-    const y = this.player.y - Math.cos(travel) * this.carSpeed * dt;
-    const shape = vehicleCapsule(x, y, rotation);
+    let { x, y, rotation } = this.player;
+    const targetRotation = rotation + turn * dt;
+    let travel = grip < 1 || this.slidingOnProperty
+      ? passTravelHeading(this.travelHeading ?? rotation, targetRotation, grip, dt) : targetRotation;
     if (moving) {
-      if (this.place.passRoad && !passRoadContains(this.place.passRoad, shape)) {
-        this.travelHeading = undefined;
-        this.hitProperty('passEdge', { x, y });
-        return false;
+      const speed = this.carSpeed;
+      const rotationBlocked = turn && this.findPropertyBlock(vehicleCapsule(x, y, targetRotation));
+      if (!rotationBlocked) rotation = targetRotation;
+
+      const step = { x: Math.sin(travel) * speed * dt, y: -Math.cos(travel) * speed * dt };
+      const slide = slideAlongProperty(this.player, rotation, step, shape => this.findPropertyBlock(shape),
+        (block, at, safe, blocked) => {
+          this.hitProperty(block.contact, speed, at);
+          if ('footprint' in block) return capsuleObstacleNormal(safe, block.footprint);
+          return block.contact === 'worldEdge'
+            ? worldEdgeNormal(blocked, this.worldW, this.worldH)
+            : passEdgeNormal(this.place.passRoad!, blocked);
+        });
+      ({ x, y } = slide);
+      if (rotationBlocked) {
+        const block = this.findPropertyBlock(vehicleCapsule(x, y, targetRotation));
+        if (block) this.hitProperty(block.contact, speed, { x, y });
+        else rotation = targetRotation;
       }
-      if (!capsuleInsideWorld(shape, this.worldW, this.worldH)) {
-        this.hitProperty('worldEdge', { x, y });
-        return false;
-      }
-      const contact = this.obstacleRects.find(rect => capsuleOverlapsRect(shape, rect)) ??
-        this.obstacleCircles.find(circle => capsulesOverlap(shape, circle)) ??
-        (this.passTraffic && capsulesOverlap(shape, this.passTraffic.parked) ? this.passTraffic.parked : undefined);
-      if (contact) {
-        this.hitProperty(contact, { x, y });
-        return false;
-      }
-      if (this.hitsWater(shape)) {
-        this.hitProperty('water', { x, y });
-        return false;
-      }
-      if (this.hitsParkedVehicle(shape)) {
-        this.handleCollision('obstacle', x, y, 0, travel);
-        return false;
+      if (slide.clipped) {
+        const sign = Math.sign(speed);
+        const tangentSpeed = Math.hypot(slide.velocity.x, slide.velocity.y) / dt;
+        this.carSpeed = tangentSpeed < 1e-6 ? 0 : sign * tangentSpeed;
+        this.slidingOnProperty = this.carSpeed !== 0;
+        if (this.slidingOnProperty) travel = Math.atan2(slide.velocity.x * sign, -slide.velocity.y * sign);
+      } else if (Math.cos(travel - rotation) > 0.9999) {
+        this.slidingOnProperty = false;
       }
     }
+    const shape = vehicleCapsule(x, y, rotation);
     if (this.collisionGraceSec <= 0) {
       const passCollision = this.passTraffic?.collision(shape);
       if (passCollision) {
@@ -740,7 +750,11 @@ export class CityDriveScene extends Phaser.Scene {
       this.carSpeed = kind === 'obstacle' ? -this.carSpeed * 0.4 : 0;
       return;
     }
-    if (this.protectDepartureImpact(this.carSpeed, { x: otherX, y: otherY })) return;
+    if (this.protectDepartureImpact(this.carSpeed, { x: otherX, y: otherY })) {
+      this.carSpeed = 0;
+      this.travelHeading = undefined;
+      return;
+    }
 
     const fault = evaluateCollisionFault(
       kind,
@@ -756,6 +770,7 @@ export class CityDriveScene extends Phaser.Scene {
     this.collisionRecoveryHeading = this.carSpeed < 0 ? travel + Math.PI : travel;
     this.carSpeed = 0;
     this.travelHeading = undefined;
+    this.slidingOnProperty = false;
     if (fault.playerAtFault) {
       this.cleanRun = false;
       if (this.bridge.runState) this.bridge.runState.collisionsCount += 1;
@@ -1274,6 +1289,7 @@ export class CityDriveScene extends Phaser.Scene {
     const passSituation = this.passTraffic?.situation(this.player);
     const maxFwd = this.place.slowZone?.(this.player) ? 125 : 230;
     const maxRev = -115;
+    const previousSpeed = this.carSpeed;
     if (!brake && up) {
       this.carSpeed = this.carSpeed > maxFwd
         ? Math.max(maxFwd, this.carSpeed - 640 * grip * dt)
@@ -1285,6 +1301,10 @@ export class CityDriveScene extends Phaser.Scene {
       this.carSpeed = this.carSpeed > 0 ? Math.max(0, this.carSpeed - decel) : Math.min(0, this.carSpeed + decel);
     }
     if (Math.abs(this.carSpeed) < CITY_STOP_SPEED_PX_PER_SEC && (brake || (!up && !down))) this.carSpeed = 0;
+    if (this.slidingOnProperty && Math.sign(this.carSpeed) !== Math.sign(previousSpeed)) {
+      this.slidingOnProperty = false;
+      this.travelHeading = undefined;
+    }
 
     if (passSituation && run) {
       const { cap, unsafe } = passSituation;

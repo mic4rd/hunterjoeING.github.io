@@ -496,6 +496,29 @@ body {
 
 
 /* Live Driving HUD */
+.er-property-damage-toast {
+  position: absolute;
+  z-index: 26;
+  top: 134px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  box-shadow: var(--shadow-soft);
+  font: 700 13px var(--font-ui);
+  text-align: center;
+  pointer-events: none;
+}
+
+.er-property-damage-toast:empty {
+  opacity: 0;
+}
+
 .er-driving-hud {
   --dhud-warning: #fde68a;
   --dhud-danger: #fca5a5;

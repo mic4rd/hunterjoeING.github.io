@@ -55,7 +55,7 @@ import {
   switchRouteInPlan
 } from './sim/RoutePlanner';
 import { evaluateRun, hasRelaxedBeachFinale } from './sim/ScoringEngine';
-import type { PropertyDamage } from './sim/PropertyDamage';
+import { propertyDamageMessage, propertyDamagePoints, PROPERTY_DAMAGE_COOLDOWN_MS, type PropertyDamage } from './sim/PropertyDamage';
 import { loadCampaignSave, migrateCampaignSave, resetCampaignSave, saveCampaignState } from './sim/SaveState';
 import { buyVehicle, creditTripPrize, recordVehicleTrip, vehicleAllowed } from './sim/VehicleOwnership';
 import { ShowroomScene } from './phaser/ShowroomScene';
@@ -118,6 +118,7 @@ class ERoadtripController {
   private dealer: DealerUI;
   private dealerLevel?: LevelConfig;
   private dealerReturnPlan?: TripPlan;
+  private lastPropertyImpact?: { run: RunState; timeMs: number };
 
   constructor() {
     this.save = loadCampaignSave();
@@ -202,7 +203,7 @@ class ERoadtripController {
         this.handleCollision(info);
       },
 
-      onPropertyDamage: damage => this.handlePropertyDamage(damage),
+      onPropertyImpact: damage => this.recordPropertyImpact(damage),
       onDestinationArrival: () => this.handleDestinationArrival(),
 
       onPoliceViolation: (kind: PoliceViolationKind) => {
@@ -480,6 +481,7 @@ class ERoadtripController {
       paidTollLegIndices: [],
       incidentalCostEur: 0,
       propertyDamageEur: 0,
+      propertyDamagePenaltyPoints: 0,
       pauseCostEur: 0,
       lodgingCostEur: 0,
       decisionScoreAccum: 0,
@@ -888,6 +890,7 @@ class ERoadtripController {
       paidTollLegIndices: [],
       incidentalCostEur: 0,
       propertyDamageEur: 0,
+      propertyDamagePenaltyPoints: 0,
       pauseCostEur: 0,
       lodgingCostEur: 0,
       decisionScoreAccum: 0,
@@ -1302,28 +1305,22 @@ class ERoadtripController {
     );
   }
 
-  private handlePropertyDamage(damage: PropertyDamage): void {
+  private recordPropertyImpact(damage: PropertyDamage): void {
     const run = this.bridge.runState;
     if (!run || run.completed) return;
-    const titles = {
-      scratch: 'Ein paar Kratzer am Auto',
-      dent: 'Eine Beule im Auto',
-      airbag: 'Airbag geöffnet – Reise zu Ende'
-    };
-    const title = titles[damage.tier];
-    const gameOver = damage.tier === 'airbag';
-    run.propertyDamageEur += damage.lossEur;
-    applyStress(run, damage.stressDelta);
-    const detail = `Wertverlust Auto: ${damage.lossEur.toLocaleString('de-DE')} €` +
-      (damage.stressDelta ? ` · +${damage.stressDelta} Stress` : '');
+    const timeMs = performance.now();
+    if (this.lastPropertyImpact?.run === run &&
+        timeMs - this.lastPropertyImpact.timeMs < PROPERTY_DAMAGE_COOLDOWN_MS) return;
+    const previous = propertyDamagePoints(run);
+    const points = propertyDamagePoints({ propertyDamagePenaltyPoints: previous + damage.points });
+    if (points === previous) return;
+    this.lastPropertyImpact = { run, timeMs };
+    run.propertyDamagePenaltyPoints = points;
+    const detail = propertyDamageMessage(damage.points);
     run.incidentLog.push({
-      timeStr: formatClock(this.level, run.elapsedMinutes), title, detail, impact: 'negative'
+      timeStr: formatClock(this.level, run.elapsedMinutes), title: damage.title, detail, impact: 'negative'
     });
-    this.drivingHUD.clearTouchStates();
-    this.eventModal.showPropertyDamage(title, detail, gameOver, () => {
-      if (gameOver) this.finishLevel(false, true);
-      else this.bridge.paused = false;
-    });
+    this.drivingHUD.showPropertyDamageToast(detail);
   }
 
   private handlePoliceViolation(kind: PoliceViolationKind): void {

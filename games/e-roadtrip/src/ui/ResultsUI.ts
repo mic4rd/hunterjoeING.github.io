@@ -2,6 +2,7 @@ import { CampaignSave, EvaluationResult, LevelConfig, RunState } from '../types'
 import { getVehicleById } from '../data/vehicles';
 import { LEVELS } from '../data/levels';
 import { currentOwnership, tradeInValue } from '../sim/VehicleOwnership';
+import { propertyDamageMessage, propertyDamagePoints } from '../sim/PropertyDamage';
 import { wholeEuros } from './TripDisplay';
 import { shouldSubmit, SubmissionResult } from '../sim/Leaderboard';
 import { SoundFX } from '../phaser/SoundFX';
@@ -36,6 +37,7 @@ export class ResultsUI {
     const currentCar = getVehicleById(run.plan.vehicleId);
     const showLeaderboard = !!level.boardId && !result.gameOver;
     const finalSoc = result.finalSocPct.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+    const damagePoints = propertyDamagePoints(run);
     const owned = currentOwnership(save);
 
     const hrs = Math.floor(result.totalMinutes / 60);
@@ -63,7 +65,7 @@ export class ResultsUI {
           </div>
           <div>
             <div class="res-kicker">${level.title} ${result.gameOver ? 'abgebrochen' : 'abgeschlossen!'}</div>
-            <h2>${result.gradeLabel}${result.gameOver ? ' · Airbag ausgelöst' : ''}</h2>
+            <h2>${result.gradeLabel}</h2>
             <p class="res-summary-line">
               ⏱️ Gesamtzeit: <strong>${hrs}h ${String(mins).padStart(2, '0')}m</strong> (Ziel ${tHrs}h ${String(tMins).padStart(2, '0')}m) ·
               💶 Kosten: <strong>${result.totalCostEur.toFixed(2)} €</strong> ·
@@ -76,6 +78,7 @@ export class ResultsUI {
               Maut ${run.tollsEur.toFixed(2)} € · Pausen ${run.pauseCostEur.toFixed(2)} € · Sonstige Kosten ${run.incidentalCostEur.toFixed(2)} €
             </p>
             ${run.propertyDamageEur > 0 ? `<p class="res-summary-line">Wertverlust Auto <strong>${run.propertyDamageEur.toFixed(2)} €</strong></p>` : ''}
+            ${damagePoints > 0 ? `<p class="res-summary-line">${propertyDamageMessage(damagePoints)}</p>` : ''}
             ${
               run.overnightNote
                 ? `<p class="res-overnight">🏨 Schlafpause: ${run.overnightNote}${

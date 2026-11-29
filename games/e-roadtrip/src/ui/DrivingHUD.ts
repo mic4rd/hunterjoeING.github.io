@@ -2,6 +2,7 @@ import { LevelConfig, RunState } from '../types';
 import { getEdgeById } from '../data/europeMap';
 import { getVehicleById } from '../data/vehicles';
 import { alpineLeg } from '../sim/AlpineDriving';
+import { PROPERTY_DAMAGE_TOAST_MS } from '../sim/PropertyDamage';
 import { REGEN_MODES } from '../sim/AlpineDescent';
 import { buildRemainingRoute } from '../sim/RouteNavigation';
 import { defaultLegSpeedKmh, getActiveRouteLegs, highwaySection, predictLiveTripSoc, snapSpeedKmh } from '../sim/RoutePlanner';
@@ -34,6 +35,8 @@ export class DrivingHUD {
   private readonly compactSoc = document.getElementById?.('er-compact-soc');
   private readonly compactGuide = document.getElementById?.('er-compact-guide');
   private readonly compactDistance = document.getElementById?.('er-compact-distance');
+  private readonly propertyDamageToast = document.getElementById?.('er-property-damage-toast');
+  private propertyDamageToastTimer?: number;
   private replanFeedbackTimer?: number;
   private stopSkipCard?: StopSkipCard;
   private readonly highwayControls?: HighwayControls;
@@ -78,6 +81,16 @@ export class DrivingHUD {
     }, 7000);
   }
 
+  public showPropertyDamageToast(message: string): void {
+    const toast = this.propertyDamageToast;
+    if (this.mode !== 'city' || !toast) return;
+    window.clearTimeout(this.propertyDamageToastTimer);
+    toast.textContent = message;
+    this.propertyDamageToastTimer = window.setTimeout(() => {
+      toast.textContent = '';
+    }, PROPERTY_DAMAGE_TOAST_MS);
+  }
+
   public setMode(mode: 'hidden' | 'autobahn' | 'city'): void {
     this.mode = mode;
     this.highwayControls?.setActive(mode === 'autobahn');
@@ -90,6 +103,8 @@ export class DrivingHUD {
     }
     this.hudEl.classList.toggle('hidden', mode === 'hidden');
     if (mode !== 'city') {
+      window.clearTimeout(this.propertyDamageToastTimer);
+      if (this.propertyDamageToast) this.propertyDamageToast.textContent = '';
       this.clearTouchStates();
     }
     this.updateTouchVisibility();

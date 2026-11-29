@@ -10,29 +10,75 @@ export default function register(test, game) {
   } = game;
   const { route1: level, route2: l2, mkRun, mkScene } = createFixtures(game);
 
-  test('City property damage updates stress and pauses the drive while the notice is open', () => {
+  test('City damage shows a buttonless toast, leaves driving active and clears itself', t => {
     const run = mkRun(level);
     const hudRoot = new DomStub();
     const modalRoot = new DomStub();
+    const toast = new DomStub();
     const hud = new DrivingHUD(hudRoot, new DomStub(), {});
+    hud.propertyDamageToast = toast;
     const controller = Object.assign(Object.create(ERoadtripController.prototype), {
-      level, bridge: { runState: run, paused: true }, drivingHUD: hud, eventModal: new EventModal(modalRoot)
+      level, bridge: { runState: run, paused: false }, drivingHUD: hud, eventModal: new EventModal(modalRoot)
     });
     hud.setMode('city');
     hud.update(level, run, 1, 'Stadtfahrt Aachen');
     assert.doesNotMatch(hudRoot.innerHTML, /data-field="stress"|data-field="pred"/);
+    let dismiss;
+    t.mock.method(window, 'setTimeout', (callback, delay) => {
+      assert.equal(delay, 1800);
+      dismiss = callback;
+      return 42;
+    });
+    t.mock.method(window, 'clearTimeout');
+    t.mock.method(hud, 'clearTouchStates', assert.fail);
+    controller.recordPropertyImpact(evaluatePropertyDamage(60));
+
     assert.equal(run.stress, 20);
-
-    assert.equal(evaluatePropertyDamage(50), null);
-    controller.handlePropertyDamage(evaluatePropertyDamage(60));
-
-    assert.equal(run.stress, 30);
+    assert.equal(run.peakStress, 20);
     assert.equal(hudRoot.querySelector('[data-field="route"]').textContent, 'Stadtfahrt Aachen');
     assert.match(hudRoot.innerHTML, /<b>H<\/b>&nbsp;hupen/);
-    assert.match(modalRoot.innerHTML, /Ein paar Kratzer am Auto/);
-    assert.equal(controller.bridge.paused, true);
-    modalRoot.querySelector('#er-damage-ok').click();
+    assert.equal(modalRoot.innerHTML, '');
+    assert.equal(toast.innerHTML, '');
+    assert.equal(toast.textContent, 'Schäden am Fahrzeug −8');
     assert.equal(controller.bridge.paused, false);
+    dismiss();
+    assert.equal(toast.textContent, '');
+  });
+
+  test('Property damage cooldown is global within the level and only booked hits reach the log', t => {
+    let now = 0;
+    t.mock.method(performance, 'now', () => now);
+    const run = mkRun(level);
+    const messages = [];
+    const bridge = { runState: run, paused: false };
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+      level, bridge, drivingHUD: { showPropertyDamageToast: message => messages.push(message) }
+    });
+    const hit = (speed, time) => {
+      now = time;
+      controller.recordPropertyImpact(evaluatePropertyDamage(speed));
+    };
+    hit(60, 0);
+    hit(200, 1199);
+    assert.equal(run.propertyDamagePenaltyPoints, 8);
+    hit(110, 1200);
+    hit(200, 2400);
+    hit(200, 3600);
+    hit(200, 4800);
+    assert.equal(run.propertyDamagePenaltyPoints, 80);
+    assert.deepEqual(messages, [8, 18, 30, 30].map(points => `Schäden am Fahrzeug −${points}`));
+    assert.deepEqual(run.incidentLog.map(entry => [entry.title, entry.detail, entry.impact]), [
+      ['Kratzer am Auto', messages[0], 'negative'], ['Beule am Auto', messages[1], 'negative'],
+      ['Harter Stoß am Auto', messages[2], 'negative'], ['Harter Stoß am Auto', messages[3], 'negative']
+    ]);
+    assert.equal(run.propertyDamageEur, 0);
+    assert.equal(run.elapsedMinutes, 0);
+    assert.equal(run.stress, 20);
+    assert.equal(run.collisionsCount, 0);
+    assert.equal(run.completed, undefined);
+    bridge.runState = mkRun(level);
+    hit(60, 3700);
+    assert.equal(bridge.runState.propertyDamagePenaltyPoints, 8);
   });
 
   test('The Messe dialog respects the plan, opt-in, and occupancy and settles once', (t) => {

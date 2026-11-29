@@ -58,11 +58,22 @@ export function circleAt(x: number, y: number, radius: number): Capsule {
   return { a: center, b: center, radius };
 }
 
+function pointSegmentFraction(p: Point, a: Point, dx: number, dy: number): number {
+  const lengthSq = dx * dx + dy * dy;
+  return lengthSq ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq)) : 0;
+}
+
+function closestPointOnSegment(p: Point, a: Point, b: Point): Point {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = pointSegmentFraction(p, a, dx, dy);
+  return { x: a.x + dx * t, y: a.y + dy * t };
+}
+
 function pointSegmentDistanceSq(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const lengthSq = dx * dx + dy * dy;
-  const t = lengthSq ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq)) : 0;
+  const t = pointSegmentFraction(p, a, dx, dy);
   return (p.x - a.x - dx * t) ** 2 + (p.y - a.y - dy * t) ** 2;
 }
 
@@ -106,4 +117,102 @@ export function capsuleOverlapsRect({ a, b, radius }: Capsule, rect: Rect): bool
 export function capsuleInsideWorld({ a, b, radius }: Capsule, w: number, h: number): boolean {
   return Math.min(a.x, b.x) >= radius && Math.max(a.x, b.x) <= w - radius &&
     Math.min(a.y, b.y) >= radius && Math.max(a.y, b.y) <= h - radius;
+}
+
+/** At a non-overlapping pose, the nearest pair of footprint points gives the outward normal. */
+export function capsuleObstacleNormal({ a, b }: Capsule, obstacle: Rect | Capsule): Point {
+  const corners = 'radius' in obstacle ? [obstacle.a, obstacle.b] : [
+    { x: obstacle.x, y: obstacle.y },
+    { x: obstacle.x + obstacle.w, y: obstacle.y },
+    { x: obstacle.x + obstacle.w, y: obstacle.y + obstacle.h },
+    { x: obstacle.x, y: obstacle.y + obstacle.h }
+  ];
+  let nearest = { x: 0, y: 0 };
+  let distanceSq = Infinity;
+  const consider = (player: Point, surface: Point) => {
+    const x = player.x - surface.x;
+    const y = player.y - surface.y;
+    const d2 = x * x + y * y;
+    if (d2 < distanceSq) {
+      distanceSq = d2;
+      nearest = { x, y };
+    }
+  };
+  corners.forEach((corner, i) => {
+    const next = corners[(i + 1) % corners.length];
+    consider(closestPointOnSegment(corner, a, b), corner);
+    consider(a, closestPointOnSegment(a, corner, next));
+    consider(b, closestPointOnSegment(b, corner, next));
+  });
+  const distance = Math.sqrt(distanceSq);
+  return distance ? { x: nearest.x / distance, y: nearest.y / distance } : nearest;
+}
+
+export function worldEdgeNormal({ a, b, radius }: Capsule, w: number, h: number): Point {
+  const edges = [
+    { clearance: Math.min(a.x, b.x) - radius, x: 1, y: 0 },
+    { clearance: w - radius - Math.max(a.x, b.x), x: -1, y: 0 },
+    { clearance: Math.min(a.y, b.y) - radius, x: 0, y: 1 },
+    { clearance: h - radius - Math.max(a.y, b.y), x: 0, y: -1 }
+  ];
+  return edges.reduce((nearest, edge) => edge.clearance < nearest.clearance ? edge : nearest);
+}
+
+/** Resolve one bounded city substep against the full rotated footprint. */
+export function slideAlongProperty<Block>(
+  start: Point,
+  rotation: number,
+  step: Point,
+  findBlock: (shape: Capsule) => Block | undefined,
+  onContact: (block: Block, at: Point, safe: Capsule, blocked: Capsule) => Point
+) {
+  let position = { x: start.x, y: start.y };
+  let velocity = step;
+  let remaining = 1;
+  let clipped = false;
+  // Allow for a second wall at a corner and recheck the resulting pose.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (Math.hypot(velocity.x, velocity.y) < 1e-8) break;
+    const advance = (fraction: number) => ({
+      x: position.x + velocity.x * remaining * fraction,
+      y: position.y + velocity.y * remaining * fraction
+    });
+    const target = advance(1);
+    let blocked = vehicleCapsule(target.x, target.y, rotation);
+    let block = findBlock(blocked);
+    if (!block) {
+      position = target;
+      break;
+    }
+
+    // Keep the last free pose and use the blocker at the near end of the collision.
+    let safeFraction = 0;
+    let blockedFraction = 1;
+    for (let i = 0; i < 8; i++) {
+      const fraction = (safeFraction + blockedFraction) / 2;
+      const candidate = advance(fraction);
+      const shape = vehicleCapsule(candidate.x, candidate.y, rotation);
+      const contact = findBlock(shape);
+      if (contact) {
+        blockedFraction = fraction;
+        blocked = shape;
+        block = contact;
+      } else {
+        safeFraction = fraction;
+      }
+    }
+    const at = advance(blockedFraction);
+    position = advance(safeFraction);
+    const safe = vehicleCapsule(position.x, position.y, rotation);
+    const normal = onContact(block, at, safe, blocked);
+    const into = velocity.x * normal.x + velocity.y * normal.y;
+    if (into >= 0) {
+      // A degenerate or simultaneous contact may have no inward component for this normal.
+      break;
+    }
+    velocity = { x: velocity.x - into * normal.x, y: velocity.y - into * normal.y };
+    remaining *= 1 - safeFraction;
+    clipped = true;
+  }
+  return { ...position, velocity, clipped };
 }

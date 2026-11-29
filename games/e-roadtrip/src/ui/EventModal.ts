@@ -291,30 +291,6 @@ export class EventModal {
     render();
   }
 
-  public showPropertyDamage(title: string, detail: string, gameOver: boolean, onClose: () => void): void {
-    this.modalEl.classList.remove('hidden');
-    this.modalEl.setAttribute('aria-labelledby', 'er-damage-title');
-    this.modalEl.innerHTML = `
-      <div class="er-modal-card">
-        <div class="er-modal-head">
-          <span class="er-modal-icon" aria-hidden="true">💥</span>
-          <h3 id="er-damage-title">${title}</h3>
-        </div>
-        <p class="er-modal-body">${detail}</p>
-        <button type="button" class="er-primary-btn" id="er-damage-ok">
-          ${gameOver ? 'Zur Auswertung' : 'Weiterfahren'} →
-        </button>
-      </div>
-    `;
-    const button = this.modalEl.querySelector<HTMLButtonElement>('#er-damage-ok');
-    button?.addEventListener('click', () => {
-      SoundFX.click();
-      this.close();
-      onClose();
-    }, { once: true });
-    button?.focus();
-  }
-
   public showCollisionDialogue(
     info: CollisionInfo,
     onResolve: (

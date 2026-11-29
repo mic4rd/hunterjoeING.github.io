@@ -84,6 +84,8 @@ export function passRoadPosition({ path }: Pick<PassCourse, 'path'>, { x, y }: P
   let distanceSq = Infinity;
   let along = 0;
   let side = 0;
+  let offsetX = 0;
+  let offsetY = 0;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1];
     const b = path[i];
@@ -96,8 +98,10 @@ export function passRoadPosition({ path }: Pick<PassCourse, 'path'>, { x, y }: P
     const d2 = ox * ox + oy * oy;
     if (d2 >= distanceSq) continue;
     distanceSq = d2;
+    offsetX = ox;
+    offsetY = oy;
     along = a.alongPx + t * length;
     side = (-dy * ox + dx * oy) / length;
   }
-  return { distanceSq, along, side };
+  return { distanceSq, along, side, offsetX, offsetY };
 }

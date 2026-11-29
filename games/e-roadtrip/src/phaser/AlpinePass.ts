@@ -8,10 +8,21 @@ import { cityTravelLaneSpans, placeOnTravelLane } from '../sim/MappedCity';
 
 export type PassRoad = PassLayout;
 
-export function passRoadContains(road: PassRoad, { a, b, radius }: Capsule): boolean {
+function capsuleRoadSamples({ a, b }: Capsule): Point[] {
+  return [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b];
+}
+
+export function passRoadContains(road: PassRoad, shape: Capsule): boolean {
+  const { radius } = shape;
   const maxDistanceSq = (PASS_HALF_WIDTH - radius) ** 2;
-  const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  return [a, center, b].every(point => passRoadPosition(road, point).distanceSq <= maxDistanceSq);
+  return capsuleRoadSamples(shape).every(point => passRoadPosition(road, point).distanceSq <= maxDistanceSq);
+}
+
+export function passEdgeNormal(road: PassRoad, shape: Capsule): Point {
+  const { distanceSq, offsetX, offsetY } = capsuleRoadSamples(shape).map(point => passRoadPosition(road, point))
+    .reduce((farthest, point) => point.distanceSq > farthest.distanceSq ? point : farthest);
+  const distance = Math.sqrt(distanceSq);
+  return distance ? { x: -offsetX / distance, y: -offsetY / distance } : { x: 0, y: 0 };
 }
 
 export function passNavigation(road: PassRoad, point: Point) {

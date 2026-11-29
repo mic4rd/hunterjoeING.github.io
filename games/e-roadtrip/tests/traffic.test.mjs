@@ -63,7 +63,7 @@ export default function register(test, game) {
     city.bridge = {
       plan: { vehicleId: 'mg4_standard' },
       paused: false,
-      onPropertyDamage(damage) { city.damageEvents.push(damage); }
+      onPropertyImpact(damage) { city.damageEvents.push(damage); }
     };
     city.spawnPlayer();
     city.damageEvents = [];
@@ -859,16 +859,13 @@ export default function register(test, game) {
   });
 
   test('Static property damage uses absolute impact speed and three half-open tiers', () => {
-    const scratch = { tier: 'scratch', lossEur: 800, stressDelta: 10 };
-    const dent = { tier: 'dent', lossEur: 1300, stressDelta: 20 };
-    const airbag = { tier: 'airbag', lossEur: 5000, stressDelta: 0 };
     for (const speed of [0, 16, 59.99, -59.99]) assert.equal(evaluatePropertyDamage(speed), null);
-    for (const speed of [60, -60, 109.99]) assert.deepEqual(evaluatePropertyDamage(speed), scratch);
-    for (const speed of [110, -115, 199.99]) assert.deepEqual(evaluatePropertyDamage(speed), dent);
-    for (const speed of [200, -200, 230]) assert.deepEqual(evaluatePropertyDamage(speed), airbag);
+    for (const speed of [60, -60, 109.99]) assert.equal(evaluatePropertyDamage(speed).points, 8);
+    for (const speed of [110, -115, 199.99]) assert.equal(evaluatePropertyDamage(speed).points, 18);
+    for (const speed of [200, -200, 230]) assert.equal(evaluatePropertyDamage(speed).points, 30);
   });
 
-  test('The first Aachen departure impact stops and marks the car, a second one keeps the airbag tier', () => {
+  test('The first hard Aachen property impact marks the spot with no penalty or pause', () => {
     const { city } = createCity('aachen_start', undefined, true, route1.defaultRouteId, false, 1);
     prepareCityUpdate(city, 'aachen_start', route1);
     const run = mkRun(route1);
@@ -879,8 +876,10 @@ export default function register(test, game) {
     city.time = { delayedCall(_ms, callback) { expire = callback; return { remove() {} }; } };
 
     city.carSpeed = 200;
-    city.hitProperty('worldEdge', { x: 303, y: 180 });
-    assert.equal(city.carSpeed, 0);
+    city.hitProperty('worldEdge', city.carSpeed, { x: 303, y: 180 });
+    assert.equal(city.carSpeed, 200);
+    assert.equal(run.propertyDamagePenaltyPoints, undefined);
+    assert.equal(run.propertyDamageEur, 0);
     assert.equal(city.bridge.paused, false);
     assert.equal(run.aachenDepartureGraceUsed, true);
     assert.deepEqual(city.damageEvents, []);
@@ -888,6 +887,8 @@ export default function register(test, game) {
     assert.equal(city.departureImpact.y, 180);
     city.updateNavigationAndArrival(0, false);
     assert.equal(city.reverseHintText.text, 'Zurück auf die Fahrspur');
+    city.carSpeed = 0;
+    city.updateNavigationAndArrival(0, false);
     assert.ok(city.navArrow.scale > 1.5);
     city.carSpeed = 20;
     city.updateNavigationAndArrival(0, false);
@@ -895,8 +896,8 @@ export default function register(test, game) {
     expire();
 
     city.carSpeed = 200;
-    city.hitProperty('water');
-    assert.equal(city.bridge.paused, true);
+    city.hitProperty('water', city.carSpeed);
+    assert.equal(city.bridge.paused, false);
     assert.deepEqual(city.damageEvents, [evaluatePropertyDamage(200)]);
   });
 
@@ -934,7 +935,7 @@ export default function register(test, game) {
     assert.equal(useAachenDepartureGrace(run, 'aachen_start', 199), false);
     assert.equal(useAachenDepartureGrace(run, 'aachen_start', 200), true);
     assert.equal(useAachenDepartureGrace(run, 'aachen_start', 200), false);
-    assert.equal(evaluatePropertyDamage(230).tier, 'airbag');
+    assert.equal(evaluatePropertyDamage(230).points, 30);
   });
 
   test('Charger posts trigger property damage before the car bumper reaches the post', t => {
@@ -944,51 +945,91 @@ export default function register(test, game) {
       const { city, images } = createCity('charger_park', station, false);
       const post = images.find(image => image.texture.key === `charger_${station.network}`);
       city.player.setPosition(post.x - direction * 48, post.y - 1).setRotation(direction * Math.PI / 2);
-      const driveIntoPost = speed => {
-        city.bridge.paused = false;
-        city.carSpeed = speed;
-        for (let steps = 0; steps < 30; steps++) if (!city.movePlayer(dt, 0)) break;
-      };
-
-      driveIntoPost(230);
-      assert.deepEqual(city.damageEvents.map(damage => damage.tier), ['airbag']);
+      city.carSpeed = 230;
+      for (let steps = 0; steps < 30 && !city.damageEvents.length; steps++) {
+        assert.equal(city.movePlayer(dt, 0), true);
+      }
+      assert.deepEqual(city.damageEvents.map(damage => damage.points), [30]);
       assert.ok(Math.abs(city.player.x - post.x) > 27, 'car bumper stopped short of the charger');
+      assert.equal(city.bridge.paused, false);
       assert.equal(city.lastCollision, undefined);
-      driveIntoPost(230);
-      assert.equal(city.damageEvents.length, 1);
     }
   });
 
-  test('Reversing away rearms a building hit and world edges count as static property', () => {
+  test('A static contact rearms only after the capsule clears the 6 px margin', () => {
     const { city } = createCity('aachen_start');
-    city.obstacleRects = [{ x: 200, y: 90, w: 50, h: 60 }];
-    city.obstacleCircles = [];
-    city.trafficCars = [];
-    city.pedestrians = [];
+    const wall = { x: 200, y: 90, w: 1, h: 60 };
+    city.obstacleRects = [wall];
+    city.obstacleCircles = city.trafficCars = city.pedestrians = [];
+    city.physics.world.pause = assert.fail;
     city.player.setPosition(177, 120).setRotation(Math.PI / 2);
     const drive = (speed, steps) => {
-      city.bridge.paused = false;
       city.carSpeed = speed;
-      for (let i = 0; i < steps; i++) if (!city.movePlayer(dt, 0)) return false;
-      return true;
+      for (let i = 0; i < steps; i++) {
+        assert.equal(city.movePlayer(dt, 0), true);
+        assert.ok(!capsuleOverlapsRect(vehicleCapsule(city.player.x, city.player.y, city.player.rotation), wall));
+        assert.equal(city.bridge.paused, false);
+      }
     };
-    assert.equal(drive(110, 1), false);
-    assert.equal(drive(110, 1), false);
-    assert.deepEqual(city.damageEvents.map(damage => damage.tier), ['dent']);
-    assert.equal(drive(-100, 10), true);
-    assert.equal(drive(60, 30), false);
-    assert.deepEqual(city.damageEvents.map(damage => damage.tier), ['dent', 'scratch']);
-
-    city.player.setPosition(24, 120).setRotation(Math.PI / 2);
-    assert.equal(drive(-115, 2), false);
-    assert.deepEqual(city.damageEvents.map(damage => damage.tier), ['dent', 'scratch', 'dent']);
-    assert.equal(drive(60, 20), true);
-    city.player.setPosition(24, 120).setRotation(-Math.PI / 2);
-    assert.equal(drive(230, 1), false);
-    assert.deepEqual(city.damageEvents.map(damage => damage.tier), ['dent', 'scratch', 'dent', 'airbag']);
+    drive(230, 60);
+    assert.ok(city.player.x <= 178);
+    assert.deepEqual(city.damageEvents.map(damage => damage.points), [30]);
+    drive(-60, 5);
+    drive(110, 10);
+    assert.deepEqual(city.damageEvents.map(damage => damage.points), [30]);
+    drive(-60, 7);
+    drive(110, 10);
+    assert.deepEqual(city.damageEvents.map(damage => damage.points), [30, 18]);
+    assert.equal(city.cleanRun, true);
   });
 
-  test('Parked and moving traffic still go through the opponent collision flow', t => {
+  test('The car keeps its tangential speed and moves along buildings, water and world edges', () => {
+    for (const kind of ['building', 'water', 'world', 'reverse']) {
+      const { city } = createCity('aachen_start');
+      const wall = { x: 200, y: 0, w: 10, h: 360 };
+      city.obstacleRects = kind === 'building' || kind === 'reverse' ? [wall] : [];
+      city.place.water = kind === 'water' ? [wall] : [];
+      city.worldW = kind === 'world' ? wall.x : 500;
+      city.obstacleCircles = city.trafficCars = city.pedestrians = [];
+      city.physics.world.pause = assert.fail;
+      const reverse = kind === 'reverse';
+      const rotation = Math.PI / 4 + (reverse ? Math.PI : 0);
+      city.player.setPosition(180, 120).setRotation(rotation);
+      city.carSpeed = reverse ? -115 : 230;
+      const speed = city.carSpeed;
+      assert.equal(city.movePlayer(dt, 0), true);
+      assert.ok(city.player.x <= 200 - (14 + 8 * Math.SQRT1_2));
+      assert.ok(Math.abs(city.player.y - (120 - Math.abs(speed) * Math.SQRT1_2 * dt)) < 0.02);
+      assert.ok(Math.abs(city.carSpeed - speed * Math.SQRT1_2) < 1e-6);
+      for (let i = 0; i < 15; i++) {
+        const lastY = city.player.y;
+        assert.equal(city.movePlayer(dt, 0), true);
+        assert.ok(city.player.y < lastY);
+        assert.ok(city.player.x <= 200 - (14 + 8 * Math.SQRT1_2));
+      }
+      assert.deepEqual(city.damageEvents.map(damage => damage.points), [reverse ? 18 : 30]);
+      assert.equal(city.bridge.paused, false);
+    }
+  });
+
+  test('Two objects can make distinct contacts at a corner without either being crossed', () => {
+    const { city } = createCity('aachen_start');
+    const walls = [{ x: 200, y: 101, w: 3, h: 90 }, { x: 120, y: 98, w: 80, h: 3 }];
+    city.obstacleRects = walls;
+    city.obstacleCircles = city.trafficCars = city.pedestrians = [];
+    city.player.setPosition(180, 126).setRotation(Math.PI / 4);
+    city.carSpeed = 230;
+    for (let i = 0; i < 12; i++) {
+      assert.equal(city.movePlayer(dt, 0), true);
+      const shape = vehicleCapsule(city.player.x, city.player.y, city.player.rotation);
+      assert.ok(!walls.some(wall => capsuleOverlapsRect(shape, wall)));
+    }
+    assert.deepEqual([...city.propertyContacts], walls);
+    assert.deepEqual(city.damageEvents.map(damage => damage.points), [30, 18]);
+    assert.equal(city.bridge.paused, false);
+  });
+
+  test('Parked cars use property damage and moving cars use the opponent collision flow', t => {
     t.mock.method(Math, 'random', () => 0.5);
     const station = getChargerById('chg_herford_tesla');
     const { city } = createCity('charger_park', station, false);
@@ -1000,11 +1041,14 @@ export default function register(test, game) {
     assert.deepEqual(city.damageEvents, []);
 
     const parked = city.place.parkedVehicles[0];
+    city.trafficCars = [];
+    city.lastCollision = undefined;
     city.player.setPosition(parked.x + parked.w / 2, parked.y + parked.h + 22).setRotation(0);
     city.carSpeed = 230;
-    assert.equal(city.movePlayer(dt, 0), false);
-    assert.equal(city.lastCollision, 'obstacle');
-    assert.deepEqual(city.damageEvents, []);
+    assert.equal(city.movePlayer(dt, 0), true);
+    assert.equal(city.lastCollision, undefined);
+    assert.deepEqual(city.damageEvents.map(damage => damage.points), [30]);
+    assert.ok(!capsuleOverlapsRect(vehicleCapsule(city.player.x, city.player.y, city.player.rotation), parked));
   });
 
   test('Cars, cyclists and pedestrians keep their fault handling and scoring path', () => {
@@ -1018,7 +1062,7 @@ export default function register(test, game) {
       let collision;
       city.bridge = {
         runState: run, paused: false, onCollisionEvent(info) { collision = info; },
-        onPropertyDamage: assert.fail
+        onPropertyImpact: assert.fail
       };
       city.player = sprite(100, 100);
       city.cameras = { main: { shake() {} } };
@@ -1080,7 +1124,7 @@ export default function register(test, game) {
     first.sprite.setPosition(city.player.x + 38, city.player.y);
     city.carSpeed = 230;
     assert.equal(city.movePlayer(dt, 0), true, 'grace ignores moving traffic');
-    city.hitProperty({ x: city.player.x, y: city.player.y, w: 15, h: 15 });
+    city.hitProperty({ x: city.player.x, y: city.player.y, w: 15, h: 15 }, city.carSpeed);
     assert.deepEqual(city.damageEvents, []);
     assert.equal(run.collisionsCount, 1);
     assert.equal(collisions.length, 1);
@@ -1190,16 +1234,16 @@ export default function register(test, game) {
       delete city.handleCollision;
       const run = mkRun(route1);
       const before = structuredClone(run);
-      Object.assign(city.bridge, { runState: run, onCollisionEvent: assert.fail, onPropertyDamage: assert.fail });
+      Object.assign(city.bridge, { runState: run, onCollisionEvent: assert.fail, onPropertyImpact: assert.fail });
       const originalPose = { x: city.player.x, y: city.player.y };
       let bumps = 0;
       city.cameras = { main: { shake() { bumps++; } } };
       for (const kind of ['car', 'cyclist', 'pedestrian', 'obstacle', 'property']) {
         city.bumpFeedbackSec = 0;
         city.carSpeed = 59.99;
-        if (kind === 'property') city.hitProperty('worldEdge');
+        if (kind === 'property') city.hitProperty('worldEdge', city.carSpeed);
         else city.handleCollision(kind, originalPose.x, originalPose.y, 10);
-        assert.equal(city.carSpeed, kind === 'obstacle' ? -59.99 * 0.4 : 0);
+        assert.equal(city.carSpeed, kind === 'obstacle' ? -59.99 * 0.4 : kind === 'property' ? 59.99 : 0);
         assert.deepEqual(run, before);
         assert.equal(city.bridge.paused, false);
         assert.equal(city.collisionGraceSec, 0);
