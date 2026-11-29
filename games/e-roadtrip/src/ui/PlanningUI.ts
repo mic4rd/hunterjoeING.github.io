@@ -115,7 +115,7 @@ export class PlanningUI {
   private view = readPlanningView();
   private cb: PlanningCallbacks;
   private chargerContext = '';
-  private chargerDisclosures = new Map<number, { open: boolean; manualOpen?: boolean; recommended: boolean; stopCount: number }>();
+  private openChargerLegs = new Set<number>();
 
   constructor(root: HTMLElement, cb: PlanningCallbacks, filterBarEl?: HTMLElement | null) {
     this.root = root;
@@ -138,7 +138,8 @@ export class PlanningUI {
     forecast: PlanForecast,
     selectedLegIndex = 0,
     providerFilter?: ProviderFilterMap,
-    showChargerStations = DEFAULT_SHOW_ALL_CHARGERS
+    showChargerStations = DEFAULT_SHOW_ALL_CHARGERS,
+    previewOpenChargerLeg?: number
   ): void {
     const selectedVehicle = getVehicleById(plan.vehicleId);
     const hasCar = save.ownedVehicleId === selectedVehicle.id;
@@ -147,6 +148,7 @@ export class PlanningUI {
     const tariffsOpen = this.root.querySelector<HTMLDetailsElement>('.plan-other-tariffs')?.open ?? false;
     const focusId = this.root.contains?.(document.activeElement) ? document.activeElement?.id : undefined;
     this.rememberChargerDisclosures(level, plan);
+    if (previewOpenChargerLeg !== undefined) this.openChargerLegs.add(previewOpenChargerLeg);
 
     if (this.filterBarEl && providerFilter) {
       this.renderMapFilterBar(level, plan, selectedVehicle, providerFilter, showChargerStations);
@@ -501,33 +503,29 @@ export class PlanningUI {
     const context = `${level.id}:${plan.vehicleId}:${plan.selectedRouteId}:${plan.returnRouteId ?? ''}`;
     if (context !== this.chargerContext) {
       this.chargerContext = context;
-      this.chargerDisclosures.clear();
+      this.openChargerLegs.clear();
       return;
     }
     // Read the live state before replacing the markup, even if a native toggle event is still pending.
     this.root.querySelectorAll<HTMLDetailsElement>('[data-leg-chargers]').forEach(details => {
-      const saved = this.chargerDisclosures.get(Number(details.dataset.legChargers));
-      if (saved && saved.open !== details.open) saved.manualOpen = details.open;
+      const index = Number(details.dataset.legChargers);
+      if (details.open) this.openChargerLegs.add(index);
+      else this.openChargerLegs.delete(index);
     });
   }
 
   private renderLegChargers(lf: LegForecast, spec: LevelRouteLegSpec, plan: TripPlan, vehicle: VehicleSpec): string {
     const index = lf.legIndex;
     const stations = CHARGERS.filter(station => isStationOnLeg(station, spec));
-    const stopCount = lf.stopSummaries.length;
     const isLow = (socPct: number) => socPct < STAGE_CHARGE_RESERVE_PCT;
     // The exact driving sections also reveal local depletion or a dip before Alpine recuperation.
-    const recommended = isLow(lf.startSocPct) || isLow(lf.endSocPct) || lf.stopSummaries.some(stop => isLow(stop.arriveSoc)) ||
-      lf.socSections.some(section => isLow(section.startSocPct) || isLow(section.endSocPct));
-    const previous = this.chargerDisclosures.get(index);
-    const keepClosed = previous?.recommended === recommended && previous.stopCount === stopCount;
-    const manualOpen = previous?.manualOpen === false && !keepClosed ? undefined : previous?.manualOpen;
-    const open = manualOpen ?? (recommended || stopCount > 0);
-    this.chargerDisclosures.set(index, { open, manualOpen, recommended, stopCount });
+    const recommended = lf.stopSummaries.length === 0 && (isLow(lf.startSocPct) || isLow(lf.endSocPct) ||
+      lf.socSections.some(section => isLow(section.startSocPct) || isLow(section.endSocPct)));
+    const open = this.openChargerLegs.has(index);
 
     return `
       <details class="leg-chargers" data-leg-chargers="${index}"${open ? ' open' : ''}>
-        <summary id="plan-chargers-${index}">Ladepunkte (${stations.length})${recommended ? ' <strong class="leg-charge-recommendation">Ladestopp empfohlen</strong>' : ''}</summary>
+        <summary id="plan-chargers-${index}">Ladepunkte (${stations.length})${recommended ? ' <strong class="leg-charge-recommendation"><span aria-hidden="true">⚠️</span> Ladestopp empfohlen</strong>' : ''}</summary>
         <div class="charger-cards">
           ${stations.length === 0
             ? '<div class="chg-empty">Auf dieser Etappe liegen keine Ladepunkte.</div>'
@@ -614,16 +612,30 @@ export class PlanningUI {
       });
     });
 
+    const selectLeg = (index: number, refocus = false) => {
+      if (!refocus && index === selectedLegIndex && this.mapFocus === 'stage') return;
+      // In the expanded planner, selecting a stage also focuses the stage view of the map.
+      if (this.view.step !== 'stops') this.view = { ...this.view, step: 'stops' };
+      SoundFX.click();
+      this.cb.onSelectLeg(index);
+    };
+
     this.root.querySelectorAll<HTMLElement>('[data-leg-card]').forEach(card => {
       const index = Number(card.dataset.legCard);
-      const selectLeg = () => {
-        if (index === selectedLegIndex) return;
-        SoundFX.click();
-        this.cb.onSelectLeg(index);
-      };
-      card.querySelector('.leg-select')?.addEventListener('click', selectLeg);
+      card.querySelector('.leg-select')?.addEventListener('click', () => selectLeg(index));
       card.addEventListener('click', event => {
-        if (!(event.target as Element | null)?.closest('input, button, label, details')) selectLeg();
+        if (!(event.target as Element | null)?.closest('input, button, label, details')) selectLeg(index);
+      });
+    });
+
+    this.root.querySelectorAll<HTMLDetailsElement>('[data-leg-chargers]').forEach(details => {
+      const index = Number(details.dataset.legChargers);
+      // Pre-opened markup can emit a toggle too. Only act on a new opening.
+      let wasOpen = details.open;
+      details.addEventListener('toggle', () => {
+        const opened = details.open && !wasOpen;
+        wasOpen = details.open;
+        if (opened && details.isConnected) selectLeg(index, true);
       });
     });
 

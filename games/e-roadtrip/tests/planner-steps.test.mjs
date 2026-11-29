@@ -16,7 +16,11 @@ export default function register(test, game) {
   const speedLegs = html => [...html.matchAll(/class="leg-speed-slider[^"]*" data-leg="(\d+)"/g)]
     .map(([, index]) => Number(index));
   const chargerDetails = html => [...html.matchAll(/<details class="leg-chargers" data-leg-chargers="(\d+)"( open)?>([\s\S]*?)<\/details>/g)]
-    .map(([, index, open, body]) => ({ index: Number(index), open: !!open, body, recommended: body.includes('Ladestopp empfohlen') }));
+    .map(([, index, open, body]) => {
+      const summary = body.match(/<summary[^>]*>(.*?)<\/summary>/)[1];
+      return { index: Number(index), open: !!open, body, summary, recommended: summary.includes('Ladestopp empfohlen') };
+    });
+  const chargeWarning = /<strong class="leg-charge-recommendation"><span aria-hidden="true">⚠️<\/span> Ladestopp empfohlen<\/strong>/;
 
   function fixture(callbacks = {}) {
     const root = new DomStub();
@@ -25,7 +29,9 @@ export default function register(test, game) {
       get: () => html,
       set: value => {
         html = value;
-        disclosures = chargerDetails(html).map(({ index, open }) => ({ dataset: { legChargers: index }, open }));
+        for (const details of disclosures) details.isConnected = false;
+        disclosures = chargerDetails(html).map(({ index, open }) =>
+          Object.assign(new DomStub(), { dataset: { legChargers: index }, open, isConnected: true }));
       }
     });
     const originalQuery = root.querySelectorAll.bind(root);
@@ -160,30 +166,82 @@ export default function register(test, game) {
     assert.equal(ui.mapFocus, 'stage');
   });
 
-  test('only planned stops or low stage-local SoC open the charger lists by default', () => {
+  test('opening a charger list selects and fits that stage, and closing it keeps the selection', () => {
+    const fits = [];
+    const { root, ui } = fixture({ onSelectLeg: index => controller.selectLeg(index) });
+    const map = {
+      scene: { isActive: () => true },
+      refreshDynamicState() {},
+      fitPlanningView: () => fits.push([controller.bridge.selectedLegIndex, controller.bridge.planningMapFocus])
+    };
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+      level: route1, plan, save, planningUI: ui, bridge: { selectedLegIndex: 0 },
+      game: { scene: { getScene: () => map } }
+    });
+    const disclosure = index => root.querySelectorAll('[data-leg-chargers]')[index];
+    const toggle = (index, open) => {
+      const details = disclosure(index);
+      details.open = open;
+      details.dispatch('toggle');
+    };
+    const assertSelected = (index, open) => {
+      assert.equal(controller.bridge.selectedLegIndex, index);
+      assert.match(root.innerHTML, new RegExp(`class="leg-card active-stage" data-leg-card="${index}"`));
+      assert.match(root.innerHTML, new RegExp(`id="plan-leg-${index}" aria-pressed="true"`));
+      assert.equal(disclosure(index).open, open);
+    };
+
+    ui.setView({ step: 'route', all: true });
+    controller.renderPlanning();
+    assert.equal(controller.bridge.planningMapFocus, 'route');
+    toggle(0, true);
+    assertSelected(0, true);
+    assert.match(root.innerHTML, /class="route-compare-grid"/);
+    toggle(5, true);
+    assertSelected(5, true);
+    assert.equal(disclosure(0).open, true);
+    disclosure(0).dispatch('toggle'); // Restored open markup must not reselect an older stage.
+    assertSelected(5, true);
+    toggle(5, false);
+    assertSelected(5, false);
+    toggle(5, true); // Opening the already selected stage refocuses a manually moved map.
+    assertSelected(5, true);
+    root.querySelector('card-2').querySelector('.leg-select').click();
+    assertSelected(2, false);
+    assert.deepEqual(fits, [[0, 'stage'], [5, 'stage'], [5, 'stage'], [2, 'stage']]);
+  });
+
+  test('charger lists start closed with low or negative SoC and with planned stops', () => {
     const { root, ui } = fixture();
     ui.setView({ step: 'stops', all: false });
     const sample = structuredClone(forecast);
     const legs = sample.legForecasts;
     legs[0].endSocPct = 10;
-    legs[1].endSocPct = 9;
+    legs[1].endSocPct = 9.9;
+    legs[3].socSections[0].endSocPct = 9;
     legs[3].stopSummaries[0].arriveSoc = 9;
     legs[5].startSocPct = 9;
     // A depleted driving interval can precede a later recovery on the same stage.
-    legs[7].socSections[0].endSocPct = 0;
+    legs[7].socSections[0].endSocPct = -1;
     ui.render(route1, plan, save, sample);
-    assert.deepEqual(chargerDetails(root.innerHTML).map(({ open, recommended }) => [open, recommended]), [
-      [false, false], [true, true], [true, false], [true, true],
-      [true, false], [true, true], [true, false], [true, true]
-    ]);
+    const entries = chargerDetails(root.innerHTML);
+    assert.ok(entries.every(details => !details.open));
+    assert.deepEqual(entries.filter(details => details.recommended).map(({ index }) => index), [1, 5, 7]);
+    for (const { summary } of entries.filter(details => details.recommended)) assert.match(summary, chargeWarning);
+    assert.equal(legs[1].stopSummaries.length, 0);
+    assert.match(entries[2].body, /✓ Eingeplant/);
+    assert.doesNotMatch(entries[2].summary, /⚠️|Ladestopp empfohlen/);
+    assert.match(entries[3].body, /✓ Eingeplant/);
+    assert.doesNotMatch(entries[3].summary, /⚠️|Ladestopp empfohlen/);
   });
 
-  test('manual disclosure choices survive rendering until stage conditions or the itinerary change', () => {
+  test('manual disclosure choices survive speed and stop changes and reset with the itinerary', () => {
     const localPlan = createPlayerPlan(route1, car.id, save);
     localPlan.plannedStops = localPlan.plannedStops.filter(stop => stop.legIndex !== 4);
     const selections = [];
     const { root, ui } = fixture({
       onSelectLeg: index => selections.push(index),
+      onPlanChanged: () => render(),
       onStopsChanged: () => render()
     });
     const render = () => ui.render(route1, localPlan, save, evaluateTripPlan(route1, localPlan));
@@ -192,8 +250,11 @@ export default function register(test, game) {
     ui.setView({ step: 'stops', all: false });
     render();
     assert.equal(rendered()[1].open, false);
-    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [true, true]);
+    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [false, true]);
     nodes()[1].open = true;
+    nodes()[5].open = true;
+    render();
+    assert.equal(rendered()[5].open, true);
     nodes()[5].open = false;
     root.querySelector('card-5').dispatch('click', { target: { closest: selectors => selectors.includes('details') } });
     render();
@@ -205,19 +266,30 @@ export default function register(test, game) {
     assert.equal(rendered()[1].open, true);
     assert.equal(rendered()[5].open, false);
 
-    const tempo = localPlan.legPlans.find(leg => leg.legIndex === 5);
-    const defaultSpeed = tempo.targetSpeedKmh;
-    tempo.targetSpeedKmh = 40;
-    render();
-    assert.equal(rendered()[5].recommended, false);
-    tempo.targetSpeedKmh = defaultSpeed;
-    render();
-    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [true, true]);
+    const slider = root.querySelector('#plan-speed-5');
+    const defaultSpeed = slider.value;
+    slider.value = slider.min;
+    slider.dispatch('change');
+    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [false, false]);
+    slider.value = defaultSpeed;
+    slider.dispatch('change');
+    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [false, true]);
+    assert.equal(rendered()[1].open, true);
 
     const charger = rendered()[5].body.match(/data-chg-id="([^"]+)"/)[1];
+    // A map edit can add a stop while the disclosure is closed.
+    localPlan.plannedStops.push({ chargerId: charger, legIndex: 5, targetSocPct: 15 });
+    render();
+    assert.ok(evaluateTripPlan(route1, localPlan).legForecasts[5].endSocPct < 10);
+    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [false, false]);
+    root.querySelector(`remove-${charger}-5`).click();
+    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [false, true]);
+    assert.match(rendered()[5].summary, chargeWarning);
+
+    nodes()[5].open = true;
     root.querySelector(`add-${charger}-5`).click();
     assert.ok(localPlan.plannedStops.some(stop => stop.legIndex === 5 && stop.chargerId === charger));
-    assert.equal(rendered()[5].open, true);
+    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [true, false]);
     assert.match(rendered()[5].body, /disabled>✓ Eingeplant/);
     root.querySelector(`remove-${charger}-5`).click();
     assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [true, true]);
@@ -230,7 +302,7 @@ export default function register(test, game) {
 
     localPlan.returnRouteId = route1.routeOptions.find(route => route.id !== localPlan.returnRouteId).id;
     render();
-    assert.equal(rendered()[1].open, false);
+    assert.ok(rendered().every(details => !details.open));
   });
 
   test('the Stopps previews isolate their green, yellow and red plans from saved campaign stops', t => {
@@ -239,7 +311,9 @@ export default function register(test, game) {
     for (const [preview, band, label] of [
       ['plan-stopps', 'stable', 'Planung stabil'],
       ['plan-stopps-mix', 'caution', 'Planung ist knapp'],
-      ['plan-stopps-short', 'depleted', 'Reicht nicht']
+      ['plan-stopps-short', 'depleted', 'Reicht nicht'],
+      ['plan-stopps-open', 'caution', 'Planung ist knapp'],
+      ['plan-stopps-planned', 'caution', 'Planung ist knapp']
     ]) {
       window.location = { ...oldLocation, search: '?erpreview=' + preview };
       const { root, ui } = fixture();
@@ -247,8 +321,9 @@ export default function register(test, game) {
         level: route1,
         save: { ownedVehicleId: 'tesla_model_s_2015', planningStops: {} },
         bridge: {}, planningUI: ui, plannerEl: root,
-        renderPlanning() {
-          ui.render(route1, this.plan, this.save, evaluateTripPlan(route1, this.plan), this.bridge.selectedLegIndex);
+        renderPlanning(previewOpenChargerLeg) {
+          const forecast = evaluateTripPlan(route1, this.plan);
+          ui.render(route1, this.plan, this.save, forecast, this.bridge.selectedLegIndex, undefined, undefined, previewOpenChargerLeg);
         },
         maybeStartPreview() {}
       });
@@ -257,11 +332,22 @@ export default function register(test, game) {
       assert.match(root.innerHTML, /id="plan-tab-stops"[^>]*aria-selected="true"/);
       assert.ok(root.innerHTML.includes('class="plan-start-state ' + band + '">' + label + '</span>'));
       assert.match(root.innerHTML, new RegExp('class="forecast-state ' + band + '">[^<]*' + label + '<'));
+      const openStages = preview === 'plan-stopps-open' ? [5] : [];
+      assert.deepEqual(root.querySelectorAll('[data-leg-chargers]').filter(details => details.open).map(details => details.dataset.legChargers), openStages);
+      controller.renderPlanning();
+      const entries = chargerDetails(root.innerHTML);
+      assert.deepEqual(entries.filter(details => details.open).map(({ index }) => index), openStages);
       if (band === 'caution') {
-        const entries = chargerDetails(root.innerHTML);
-        assert.ok(entries.some(details => !details.open && !details.recommended));
-        assert.ok(entries.some(details => details.open && details.recommended && !/✓ Eingeplant/.test(details.body)));
-        assert.ok(entries.some(details => details.open && !details.recommended && /✓ Eingeplant/.test(details.body)));
+        assert.equal(controller.bridge.selectedLegIndex, 5);
+        assert.match(root.innerHTML, /class="leg-card active-stage" data-leg-card="5"[\s\S]*?40 % → <strong>9 %<\/strong>/);
+        if (preview === 'plan-stopps-planned') {
+          assert.doesNotMatch(entries[5].summary, /⚠️|Ladestopp empfohlen/);
+          assert.match(entries[5].body, /✓ Eingeplant/);
+        } else {
+          assert.match(entries[5].summary, chargeWarning);
+          assert.doesNotMatch(entries[5].body, /✓ Eingeplant/);
+        }
+        assert.ok(entries.some(details => !details.recommended && /✓ Eingeplant/.test(details.body)));
       }
       if (band === 'depleted') {
         for (const expected of [/active-stage[^>]*>[\s\S]*?→ <strong>−5 %<\/strong>/, /Min\. SoC −5 %/,
@@ -269,6 +355,7 @@ export default function register(test, game) {
           assert.match(root.innerHTML, expected);
         }
         assert.equal(controller.bridge.selectedLegIndex, forecast.legForecasts.at(-1).legIndex);
+        assert.match(entries.at(-1).summary, chargeWarning);
       }
     }
   });
@@ -335,6 +422,7 @@ export default function register(test, game) {
         assert.match(cards[rainIndex], /Stau \d+ % · Regen/);
       } else {
         assert.match(root.innerHTML, /Stau \d+ % · Schnee/);
+        assert.ok(chargerDetails(root.innerHTML).every(details => !details.open));
       }
     }
   });

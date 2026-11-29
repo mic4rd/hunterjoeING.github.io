@@ -170,9 +170,8 @@ html[data-theme="light"] .risk-pill.med { color: #85530b; }
 .leg-charge-recommendation {
   display: inline-block;
   margin-inline-start: 4px;
-  color: #f6c66e;
+  color: var(--accent-red);
 }
-html[data-theme="light"] .leg-charge-recommendation { color: #85530b; }
 
 .plan-section .leg-speed-slider, .plan-section .stop-target-slider,
 .plan-section .stop-rm-btn, .plan-section .add-stop-btn,

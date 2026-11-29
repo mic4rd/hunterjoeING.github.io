@@ -12,7 +12,7 @@ export interface PlanningView {
 
 const VIEW_KEY = 'eroadtrip_planner_view_v1';
 const DEFAULT_VIEW: PlanningView = { step: 'route', all: false };
-export const STOPPS_PREVIEWS = ['plan-stopps', 'plan-stopps-mix', 'plan-stopps-short'];
+export const STOPPS_PREVIEWS = ['plan-stopps', 'plan-stopps-mix', 'plan-stopps-short', 'plan-stopps-open', 'plan-stopps-planned'];
 
 export function readPlanningView(storage?: Pick<Storage, 'getItem'>): PlanningView {
   try {

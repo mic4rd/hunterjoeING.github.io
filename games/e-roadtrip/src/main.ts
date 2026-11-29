@@ -373,7 +373,7 @@ class ERoadtripController {
     this.game.scene.start('BootScene', { bridge: this.bridge });
   }
 
-  private renderPlanning(): void {
+  private renderPlanning(previewOpenChargerLeg?: number): void {
     this.bridge.planningMapFocus = this.planningUI.mapFocus;
     const forecast = evaluateTripPlan(this.level, this.plan);
     const mapScene = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
@@ -386,7 +386,8 @@ class ERoadtripController {
       forecast,
       this.bridge.selectedLegIndex,
       this.bridge.providerFilter,
-      this.bridge.showChargerStations
+      this.bridge.showChargerStations,
+      previewOpenChargerLeg
     );
   }
 
@@ -1555,23 +1556,28 @@ class ERoadtripController {
         const fresh = migrateCampaignSave();
         this.save = buyVehicle(fresh, this.level, 'mg4_standard') ?? fresh;
         this.plan = createPlayerPlan(this.level, 'mg4_standard', this.save);
-        if (preview === 'plan-stopps-mix') {
+        this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
+        if (['plan-stopps-mix', 'plan-stopps-open', 'plan-stopps-planned'].includes(preview)) {
           this.plan.plannedStops = this.plan.plannedStops.filter(stop => stop.chargerId !== 'chg_bad_oeynhausen_ewego');
+          const lowReserveLeg = 5;
+          this.bridge.selectedLegIndex = lowReserveLeg;
+          if (preview === 'plan-stopps-planned') {
+            // Leave the stage's arrival SoC below 10% even after the planned charge.
+            this.plan.plannedStops.push({ chargerId: 'chg_kamen_tesla', legIndex: lowReserveLeg, targetSocPct: 15 });
+          }
         }
         if (preview === 'plan-stopps-short') {
           // Lower the final return charge to demonstrate a deficit on arrival in Aachen.
           const lastStop = this.plan.plannedStops[this.plan.plannedStops.length - 1];
           if (lastStop) lastStop.targetSocPct = 50;
           this.bridge.selectedLegIndex = getActiveRouteLegs(this.level, this.plan).length - 1;
-        } else {
-          this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
         }
         this.bridge.plan = this.plan;
       }
       if (!this.save.ownedVehicleId) this.save = buyVehicle(this.save, this.level, this.plan.vehicleId) ?? this.save;
       this.planningUI.setView(planningPreviewView(preview));
       this.plannerEl.classList.remove('hidden');
-      this.renderPlanning();
+      this.renderPlanning(preview === 'plan-stopps-open' ? this.bridge.selectedLegIndex : undefined);
       this.maybeStartPreview();
     } else if (this.save.ownedVehicleId) {
       this.returnToPlanning(this.level.id);
