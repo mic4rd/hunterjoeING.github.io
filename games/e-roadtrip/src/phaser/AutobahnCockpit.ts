@@ -114,10 +114,12 @@ export class AutobahnCockpit {
     this.battery.setPosition(left, top + 13).setText(state.socText);
     this.speed.setPosition(speedX, top + 13);
     const shortName = state.nextStop.replace(/^Tesla Supercharger\s+/, '');
+    const stopWidth = Math.max(1, speedX - stopX - 12);
     this.stop.setPosition(stopX, top + 14);
-    this.fitName(shortName, speedX - stopX - 12);
+    this.fitName(shortName, stopWidth);
     this.reach.setPosition(stopX, top + 32)
       .setColor(state.reachesNext ? '#8ef0b2' : '#ffa49f').setText(state.nextStatus);
+    this.reach.setScale(Math.min(1, stopWidth / Math.max(1, this.reach.width)), 1);
     this.needs.setText(state.needs).setVisible(!!state.needs);
     if (state.needs) {
       const y = bottom - this.needs.height;

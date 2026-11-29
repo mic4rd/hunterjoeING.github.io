@@ -10,7 +10,7 @@ import { predictLiveTripSoc, stopKey } from '../sim/RoutePlanner';
 import { SoundFX } from '../phaser/SoundFX';
 import { playBreakPixelAnimation } from './BreakPixelAnim';
 import { formatClock } from './DrivingStatus';
-import { displaySoc, htmlText, NETWORK_LABELS, shortfallText } from './TripDisplay';
+import { displayLiveSoc, displaySoc, htmlText, NETWORK_LABELS, shortfallText } from './TripDisplay';
 
 export interface ChargingCompletePayload {
   addedKwh: number;
@@ -216,7 +216,7 @@ export function renderChargingDialog(
 
     const targetText = activeTarget > run.socPct
       ? `Bis ${displaySoc(activeTarget)} dauert das ca. ${quote.durationMinutes} Min und kostet ca. ${money(quote.costEur)} €. Essen und Toilette laufen parallel zum Laden.`
-      : `Der Akku hat ${displaySoc(currentSoc)}. Das Ladeziel ist bereits erreicht.`;
+      : `Der Akku hat ${displayLiveSoc(currentSoc)}. Das Ladeziel ist bereits erreicht.`;
     dynTop.innerHTML = `
       <div class="er-modal-head">
         <span class="er-modal-icon">⚡</span>
@@ -229,7 +229,7 @@ export function renderChargingDialog(
         (${NETWORK_LABELS[station.network]}), ${Math.round(kwNow)} kW, ${money(tariff.pricePerKwh)} €/kWh.
         ${targetText}</p>
       <div class="charge-soc">
-        <strong>Akku ${displaySoc(currentSoc)} · Ladeziel ${displaySoc(activeTarget)}</strong>
+        <strong>Akku ${displayLiveSoc(currentSoc)} · Ladeziel ${displaySoc(activeTarget)}</strong>
         <div class="charge-soc-bar-wrap" aria-hidden="true">
           <div class="charge-soc-bar" style="width:${pctProgress}%"></div>
         </div>

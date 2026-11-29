@@ -9,10 +9,7 @@ export function renderPlanningForecast(level: LevelConfig, f: PlanForecast, vehi
   const nextCrit = f.firstStopArrivalSocPct <= 5 ? 'danger' : f.firstStopArrivalSocPct < 15 ? 'warn' : 'ok';
   const rating = forecastRating(f);
   const firstStopName = htmlText(f.firstStopName);
-  const summary = f.shortfall ? shortfallText(f.shortfall, vehicle.batteryKwh)
-    : !f.valid ? 'Reichweite reicht laut Prognose nicht.'
-    : rating.stable ? `Planung stabil · Min. SoC ${displaySoc(f.minSocEncountered)} · Schnitt ${formatConsumption(f.avgConsumptionKwh100)}`
-    : 'Reichweite reicht laut Prognose · Hinweise beachten.';
+  const stable = rating.band === 'stable';
 
   return `
     <div class="forecast-strip">
@@ -32,11 +29,12 @@ export function renderPlanningForecast(level: LevelConfig, f: PlanForecast, vehi
         <strong>${displaySoc(f.firstStopArrivalSocPct)} SoC</strong>
       </div>
     </div>
-    <div class="${rating.stable ? 'forecast-ok' : 'forecast-warnings'}">
-      <div>${rating.stable ? '✓' : '⚠️'} ${htmlText(summary)}</div>
+    <div class="${stable ? 'forecast-ok' : 'forecast-warnings'} ${rating.band}">
+      <div><strong class="forecast-state ${rating.band}">${stable ? '✓' : '⚠️'} ${rating.label}</strong> · Min. SoC ${displaySoc(f.minSocEncountered)} · Schnitt ${formatConsumption(f.avgConsumptionKwh100)}</div>
       <div>${htmlText(rating.target)}</div>
+      ${f.shortfall ? `<div>${htmlText(shortfallText(f.shortfall, vehicle.batteryKwh))}</div>` : ''}
       ${f.warnings.map(warning => `<div>${htmlText(warning)}</div>`).join('')}
-      ${f.withoutMesseCharge?.reachable ? `<div>Ohne Messe-AC: ${displaySoc(f.withoutMesseCharge.finalSocPct)} am Ziel.</div>` : ''}
+      ${f.withoutMesseCharge ? `<div>Ohne Messe-AC: ${displaySoc(f.withoutMesseCharge.finalSocPct)} am Ziel.</div>` : ''}
     </div>`;
 }
 
@@ -44,7 +42,6 @@ export function renderPlanStart(level: LevelConfig, save: CampaignSave, f: PlanF
   const rating = forecastRating(f);
   const eligibleLevel = level.playable && level.order <= save.unlockedLevelOrder;
   const eligibleVehicle = save.ownedVehicleId === vehicle.id && vehicleAllowed(level, vehicle) && vehicle.unlockLevel <= save.unlockedLevelOrder;
-  const status = !f.valid ? 'Reicht nicht' : rating.stable ? 'Planung stabil' : 'Reicht · Hinweise';
   const notice = !level.playable ? 'Level-Vorschau'
     : !eligibleLevel ? `Spielbar nach Level ${level.order - 1}` : 'Wähle ein Auto beim Händler';
   const start = eligibleLevel && eligibleVehicle
@@ -53,7 +50,7 @@ export function renderPlanStart(level: LevelConfig, save: CampaignSave, f: PlanF
   return `
     <div class="plan-footer-cta">
       <div class="plan-start-forecast">
-        <span class="plan-start-state ${rating.stable ? 'stable' : f.valid ? 'caution' : 'depleted'}">${status}</span>
+        <span class="plan-start-state ${rating.band}">${rating.label}</span>
         <strong>${htmlText(rating.target)}</strong>
       </div>
       ${start}

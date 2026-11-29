@@ -9,7 +9,7 @@ import { StopSkipCard } from './StopSkipCard';
 import { renderHighwayControls, renderStageComputer } from './HighwayControls';
 import { highwayDisplay, type HighwayDisplay } from './HighwayDisplay';
 import { speedSignHtml } from './speedSign';
-import { displaySoc } from './TripDisplay';
+import { displayLiveSoc } from './TripDisplay';
 import {
   TouchControlKey,
   isTouchKeyHeld,
@@ -204,9 +204,9 @@ export class DrivingHUD {
     }
     if (this.mode === 'city') {
       const rangeEstKm = Math.max(0, Math.round(run.socPct * vehicle.batteryKwh / Math.max(10, pred.consumptionKwh100)));
-      const compactSoc = `🔋 ${displaySoc(run.socPct)} · ${rangeEstKm} km`;
+      const compactSoc = `🔋 ${displayLiveSoc(run.socPct)} · ${rangeEstKm} km`;
       if (this.compactSoc && this.compactSoc.textContent !== compactSoc) this.compactSoc.textContent = compactSoc;
-      this.setHtml('soc', `<strong>${displaySoc(run.socPct)}</strong> (~${rangeEstKm} km)`);
+      this.setHtml('soc', `<strong>${displayLiveSoc(run.socPct)}</strong> (~${rangeEstKm} km)`);
       this.hudEl.querySelector('[data-pill="soc"]')?.classList.toggle('low', Math.round(run.socPct) < 15);
       if (citySubtitle) this.updateCityGuidance(citySubtitle);
       return;

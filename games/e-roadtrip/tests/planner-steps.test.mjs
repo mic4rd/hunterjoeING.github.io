@@ -233,24 +233,44 @@ export default function register(test, game) {
     assert.equal(rendered()[1].open, false);
   });
 
-  test('the mixed Stopps preview opens with all three disclosure states even with saved campaign stops', t => {
+  test('the Stopps previews isolate their green, yellow and red plans from saved campaign stops', t => {
     const oldLocation = window.location;
     t.after(() => { window.location = oldLocation; });
-    window.location = { ...oldLocation, search: '?erpreview=plan-stopps-mix' };
-    const { root, ui } = fixture();
-    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
-      level: route1,
-      save: { ownedVehicleId: 'tesla_model_s_2015', planningStops: {} },
-      bridge: {}, planningUI: ui, plannerEl: root,
-      renderPlanning() { ui.render(route1, this.plan, this.save, evaluateTripPlan(route1, this.plan)); },
-      maybeStartPreview() {}
-    });
-    controller.openInitialScreen();
-    const entries = chargerDetails(root.innerHTML);
-    assert.equal(controller.plan.vehicleId, car.id);
-    assert.ok(entries.some(details => !details.open && !details.recommended));
-    assert.ok(entries.some(details => details.open && details.recommended && !/✓ Eingeplant/.test(details.body)));
-    assert.ok(entries.some(details => details.open && !details.recommended && /✓ Eingeplant/.test(details.body)));
+    for (const [preview, band, label] of [
+      ['plan-stopps', 'stable', 'Planung stabil'],
+      ['plan-stopps-mix', 'caution', 'Planung ist knapp'],
+      ['plan-stopps-short', 'depleted', 'Reicht nicht']
+    ]) {
+      window.location = { ...oldLocation, search: '?erpreview=' + preview };
+      const { root, ui } = fixture();
+      const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+        level: route1,
+        save: { ownedVehicleId: 'tesla_model_s_2015', planningStops: {} },
+        bridge: {}, planningUI: ui, plannerEl: root,
+        renderPlanning() {
+          ui.render(route1, this.plan, this.save, evaluateTripPlan(route1, this.plan), this.bridge.selectedLegIndex);
+        },
+        maybeStartPreview() {}
+      });
+      controller.openInitialScreen();
+      assert.equal(controller.plan.vehicleId, car.id);
+      assert.match(root.innerHTML, /id="plan-tab-stops"[^>]*aria-selected="true"/);
+      assert.ok(root.innerHTML.includes('class="plan-start-state ' + band + '">' + label + '</span>'));
+      assert.match(root.innerHTML, new RegExp('class="forecast-state ' + band + '">[^<]*' + label + '<'));
+      if (band === 'caution') {
+        const entries = chargerDetails(root.innerHTML);
+        assert.ok(entries.some(details => !details.open && !details.recommended));
+        assert.ok(entries.some(details => details.open && details.recommended && !/✓ Eingeplant/.test(details.body)));
+        assert.ok(entries.some(details => details.open && !details.recommended && /✓ Eingeplant/.test(details.body)));
+      }
+      if (band === 'depleted') {
+        for (const expected of [/active-stage[^>]*>[\s\S]*?→ <strong>−5 %<\/strong>/, /Min\. SoC −5 %/,
+          /<div>Ziel −5 %<\/div>/, /<strong>Ziel −5 %<\/strong>/, /Trotz Reichweiten-Warnung starten/]) {
+          assert.match(root.innerHTML, expected);
+        }
+        assert.equal(controller.bridge.selectedLegIndex, forecast.legForecasts.at(-1).legIndex);
+      }
+    }
   });
 
   test('editing speed or removing a stop from another card leaves the selected stage in place', () => {
@@ -312,8 +332,25 @@ export default function register(test, game) {
         assert.equal(cards.filter(html => html.includes('leg-overnight')).length, 1);
         assert.match(cards[rainIndex], /bei Regen 110 km\/h\. Auf dieser Etappe gilt das Regenlimit/);
         assert.match(cards[rainIndex], /data-sign="110"/);
+        assert.match(cards[rainIndex], /Stau \d+ % · Regen/);
+      } else {
+        assert.match(root.innerHTML, /Stau \d+ % · Schnee/);
       }
     }
+  });
+
+  test('Alles zeigen renders all five weather labels in German', () => {
+    const { root, ui } = fixture();
+    const level = structuredClone(route1);
+    const route = level.routeOptions.find(route => route.id === level.defaultRouteId);
+    const labels = { clear: 'klar', rain: 'Regen', storm: 'Sturm', snow: 'Schnee', fog: 'Nebel' };
+    Object.keys(labels).forEach((weather, index) => { route.legs[index].weatherOverride = weather; });
+    const localPlan = createPlayerPlan(level, car.id, save);
+    ui.setView({ step: 'stops', all: true });
+    ui.render(level, localPlan, save, evaluateTripPlan(level, localPlan));
+    const visibleText = root.innerHTML.replace(/<[^>]+>/g, ' ');
+    assert.doesNotMatch(visibleText, /\b(?:clear|rain|storm|snow|fog)\b/i);
+    for (const label of Object.values(labels)) assert.match(visibleText, new RegExp('Stau \\d+ % · ' + label + '\\b'));
   });
 
   test('route comparison uses the selected model and tariff advice follows the route deterministically', () => {

@@ -5,15 +5,14 @@ import { createFixtures } from './fixtures.mjs';
 export default function register(test, game) {
   const {
     CHARGERS, DrivingHUD, ERoadtripController, EventModal, GameControls, NETWORK_LABELS, PlanningUI,
-    createPlayerPlan, evaluateTripPlan, forecastRating,
+    createPlayerPlan, displaySoc, evaluateTripPlan, forecastRating,
     estimateChargeSession, getChargerById, getLevelById, getVehicleById, isStationOnLeg, getActiveRouteLegs,
     loadCampaignSave, loadPlanningStops, loadPlayerRoute, predictLiveTripSoc, rememberPlanningStops, resetCampaignSave,
-    saveCampaignState, shortfallText, suggestedLegs, switchReturnRouteInPlan, switchRouteInPlan
+    renderPlanningForecast, renderPlanStart, saveCampaignState, shortfallText, suggestedLegs, switchReturnRouteInPlan, switchRouteInPlan
   } = game;
   const { route1, route2, mkRun } = createFixtures(game);
   const winter = getLevelById('level_3_alps_winter');
   const car = getVehicleById('mg4_standard');
-  const negativePercent = /[−-]\d+(?:[.,]\d+)?\s*%/;
   const fresh = () => ({ cashEur: 26000, ownedVehicleId: null, unlockedLevelOrder: 3, completedLevels: {} });
 
   function render(level, plan, save = fresh(), callbacks = {}, step = 'stops') {
@@ -117,19 +116,19 @@ export default function register(test, game) {
     assert.match(root.innerHTML, /Budget: <strong>26\.000 €<\/strong>/);
     assert.match(root.innerHTML, /title="Tesla Supercharger Kamen V4">Ankunft: Tesla Supercharger Kamen V4/);
     assert.match(root.innerHTML, /Ziel 20 %/);
-    assert.match(root.innerHTML, /class="forecast-ok"/);
+    assert.match(root.innerHTML, /class="forecast-ok stable"/);
     assert.match(root.innerHTML, /role="tab"[^>]*aria-selected="true"/);
     assert.doesNotMatch(root.innerHTML, /btn-zoom|Startbudget|\dk€/);
 
-    plan.plannedStops.at(-1).targetSocPct = 64;
+    plan.plannedStops.at(-1).targetSocPct = 66;
     const withCar = { ...save, ownedVehicleId: car.id };
     const owned = render(route1, plan, withCar).root.innerHTML;
-    assert.match(owned, /class="forecast-ok"/);
+    assert.match(owned, /class="forecast-ok stable"/);
     assert.match(owned, />Roadtrip starten<\/button>/);
 
     plan.plannedStops.at(-1).targetSocPct = 60;
     const tight = render(route1, plan, withCar).root.innerHTML;
-    assert.match(tight, /class="forecast-warnings"/);
+    assert.match(tight, /class="forecast-warnings caution"/);
     assert.match(tight, /Sehr knappe Restreichweite am Ziel/);
 
     plan.plannedStops = [];
@@ -137,24 +136,56 @@ export default function register(test, game) {
     assert.match(warning.root.innerHTML, /Trotz Reichweiten-Warnung starten/);
     assert.equal(warning.forecast.shortfall.targetName, 'Hannover Messe');
     assert.match(warning.root.innerHTML, /dir fehlen ca\. \d+ kWh vor Hannover Messe/);
-    assert.doesNotMatch(warning.root.innerHTML, negativePercent);
-    assert.match(warning.root.innerHTML, /Ziel 0 %/);
+    assert.match(warning.root.innerHTML, /Min\. SoC −\d+ %/);
+    assert.match(warning.root.innerHTML, /Ziel −\d+ %/);
+    assert.doesNotMatch(warning.root.innerHTML, /Sehr knappe Restreichweite/);
   });
 
-  test('Forecast status depends on reachability and warnings while the target shows only battery percentage', () => {
-    const forecast = evaluateTripPlan(route1, createPlayerPlan(route1, car.id, fresh()));
-    for (const finalArrivalSocPct of [8, 10, 15, 20, 80]) {
-      const rating = forecastRating({ ...forecast, warnings: [], finalArrivalSocPct });
-      assert.deepEqual(rating, { stable: true, target: `Ziel ${finalArrivalSocPct} %` });
+  test('Both forecast statuses use exact reserve bands and give SoC priority over other warnings', () => {
+    const save = { ...fresh(), ownedVehicleId: car.id };
+    const plan = createPlayerPlan(route1, car.id, save);
+    const forecast = evaluateTripPlan(route1, plan);
+    for (const [minSocRaw, valid, band, label, warnings] of [
+      [10, true, 'stable', 'Planung stabil', []],
+      [10, true, 'caution', 'Reicht · Hinweise', ['Blitzer']],
+      [9.6, true, 'caution', 'Planung ist knapp', []],
+      [9, true, 'caution', 'Planung ist knapp', ['Blitzer']],
+      [1, true, 'caution', 'Planung ist knapp', []],
+      [0.9, false, 'depleted', 'Reicht nicht', []],
+      [0.4, false, 'depleted', 'Reicht nicht', ['Blitzer']],
+      [0, false, 'depleted', 'Reicht nicht', []],
+      [-3, false, 'depleted', 'Reicht nicht', ['Blitzer']]
+    ]) {
+      const sample = { ...forecast, minSocRaw, minSocEncountered: Math.round(minSocRaw), valid, warnings };
+      const target = `Ziel ${forecast.finalArrivalSocPct} %`;
+      assert.deepEqual(forecastRating(sample), { band, label, target });
+      const start = renderPlanStart(route1, save, sample, car);
+      const details = renderPlanningForecast(route1, sample, car);
+      assert.ok(start.includes(`class="plan-start-state ${band}">${label}</span>`));
+      assert.match(start, valid ? />Roadtrip starten</ : />Trotz Reichweiten-Warnung starten</);
+      assert.match(details, new RegExp(`class="forecast-state ${band}">[^<]*${label}<`));
+      assert.ok(details.includes(`Min. SoC ${displaySoc(minSocRaw)}`));
+      assert.ok(details.includes(`<div>${target}</div>`));
     }
-    assert.equal(forecastRating({ ...forecast, finalArrivalSocPct: 0 }).target, 'Ziel < 1 %');
-    assert.deepEqual(forecastRating({ ...forecast, valid: false }), { stable: false, target: 'Ziel 0 %' });
-    assert.equal(forecastRating({ ...forecast, warnings: ['Zeit'] }).stable, false);
+
+    const lastCharge = plan.plannedStops.at(-1);
+    const goalConsumption = lastCharge.targetSocPct - forecast.exactFinalArrivalSocPct;
+    for (const [arrival, expected, valid] of [[1.001, '1 %', true], [0.999, '1 %', false],
+      [0.4, '0 %', false], [0, '0 %', false], [-0.4, '0 %', false], [-5, '−5 %', false]]) {
+      lastCharge.targetSocPct = goalConsumption + arrival;
+      const sample = evaluateTripPlan(route1, plan);
+      assert.ok(Math.abs(sample.minSocRaw - arrival) < 1e-9);
+      assert.equal(sample.valid, valid);
+      assert.equal(displaySoc(arrival), expected);
+      assert.equal(forecastRating(sample).target, `Ziel ${expected}`);
+    }
     assert.equal(shortfallText({ targetName: 'Hannover', missingSocPct: 140 }, 50),
       'Schaffst du so nicht – dir fehlen ca. 70 kWh vor Hannover.');
+    assert.equal(shortfallText({ targetName: 'Hannover', missingSocPct: 0 }, 50),
+      'Schaffst du so nicht – vor Hannover ist der Akku leer.');
   });
 
-  test('The city keeps guidance and the highway reports a depleted next stop without negative percentages', () => {
+  test('The city keeps guidance and the highway reports a signed forecast beside the live battery', () => {
     const run = mkRun(route1);
     const root = new DomStub();
     const hud = new DrivingHUD(root, new DomStub(), {});
@@ -169,8 +200,7 @@ export default function register(test, game) {
     assert.equal(prediction.shortfall.targetName, 'Hannover Messe');
     assert.ok(prediction.predictedArrivalNextSocPct < 0);
     const reading = root.querySelector('[data-field="cockpit-a11y"]').textContent;
-    assert.match(reading, /Hannover Messe reicht nicht/);
-    assert.doesNotMatch(reading, negativePercent);
+    assert.match(reading, /Akku 80 %\. Hannover Messe reicht nicht · −\d+ %/);
     assert.doesNotMatch(root.innerHTML, /data-field="pred"|data-field="shortfall"/);
   });
 
@@ -198,7 +228,10 @@ export default function register(test, game) {
         assert.match(details, />kW<.*>SoC %</);
       }
       assert.doesNotMatch(details, /AC_VILLAGE/);
-      assert.doesNotMatch(details, negativePercent);
+      const pred = predictLiveTripSoc(route1, run);
+      assert.ok(pred.predictedArrivalNextSocPct < 0 && pred.predictedFinalSocPct < 0);
+      assert.ok(details.includes(`: ${displaySoc(pred.predictedArrivalNextSocPct)}</strong>`));
+      assert.ok(details.includes(`Ankunft am Ziel Aachen: ${displaySoc(pred.predictedFinalSocPct)}</div>`));
       assert.doesNotMatch(root.innerHTML, /vts-mount|er-vts-corner/);
     }
     assert.match(root.querySelector('#break-buttons-box').innerHTML, /Shoppen · 10 Min · 50 €/);

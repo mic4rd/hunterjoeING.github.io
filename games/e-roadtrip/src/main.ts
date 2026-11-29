@@ -75,8 +75,8 @@ import { formatClock, formatConsumption, renderDriveStatus } from './ui/DrivingS
 import { ChargingCompletePayload, EventModal } from './ui/EventModal';
 import { ResultsUI } from './ui/ResultsUI';
 import { createPlayerPlan, loadPlayerRoute, rememberPlanningStops } from './ui/PlanningStops';
-import { planningPreviewView } from './ui/PlanningView';
-import { displaySoc, htmlText, renderWinterRules, shortfallText } from './ui/TripDisplay';
+import { planningPreviewView, STOPPS_PREVIEWS } from './ui/PlanningView';
+import { displayLiveSoc, displaySoc, htmlText, renderWinterRules, shortfallText } from './ui/TripDisplay';
 import { GameControls } from './ui/GameControls';
 
 function createDefaultProviderFilter(): ProviderFilterMap {
@@ -848,7 +848,7 @@ class ERoadtripController {
       if (kind === 'level3stopps') this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
       if (kind === 'level2plan' || winterPlanner) this.renderPlanning();
     }
-    if (winterPlanner || ['signs', 'plan', 'plan-auto', 'plan-stopps', 'plan-stopps-mix', 'plan-alles', 'menu', 'level2plan'].includes(kind)) {
+    if (winterPlanner || STOPPS_PREVIEWS.includes(kind) || ['signs', 'plan', 'plan-auto', 'plan-alles', 'menu', 'level2plan'].includes(kind)) {
       if (kind === 'menu') {
         const map = this.game.scene.getScene('EuropeMapScene');
         map.events.once(Phaser.Scenes.Events.CREATE, () => {
@@ -908,7 +908,7 @@ class ERoadtripController {
       const finalLeg = forecast.legForecasts[forecast.legForecasts.length - 1];
       run.currentLegIndex = finalLeg.legIndex;
       run.legProgressKm = finalLeg.distanceKm;
-      run.socPct = forecast.exactFinalArrivalSocPct;
+      run.socPct = Math.max(0, forecast.exactFinalArrivalSocPct);
       run.elapsedMinutes = forecast.totalMinutes;
       run.distanceDrivenKm = forecast.totalDistanceKm;
       run.energyUsedKwh = forecast.avgConsumptionKwh100 * forecast.totalDistanceKm / 100;
@@ -1441,11 +1441,11 @@ class ERoadtripController {
       });
 
     const html = `
-      <p><b>Aktuelle Etappe:</b> ${run.currentLegIndex + 1} / ${legs.length} · <b>Akku:</b> ${displaySoc(run.socPct)}</p>
+      <p><b>Aktuelle Etappe:</b> ${run.currentLegIndex + 1} / ${legs.length} · <b>Akku:</b> ${displayLiveSoc(run.socPct)}</p>
       <p><b>🎯 Prognose nächstes Ziel (${livePred.nextStopName}, ${livePred.distanceToNextKm} km):</b> <strong>${displaySoc(livePred.predictedArrivalNextSocPct)} SoC</strong></p>
       ${livePred.shortfall ? `<p>${htmlText(shortfallText(livePred.shortfall, getVehicleById(run.plan.vehicleId).batteryKwh))}</p>` : ''}
       <p><b>🏁 Prognose Endziel:</b> <strong>${displaySoc(livePred.predictedFinalSocPct)} SoC</strong></p>
-      ${finalSocWithoutMesse === undefined ? '' : `<p><b>Bei belegtem Messeparkplatz:</b> ${finalSocWithoutMesse > 0 ? `${displaySoc(finalSocWithoutMesse)} SoC am Ziel` : 'Reichweite reicht nicht bis zum Ziel.'}</p>`}
+      ${finalSocWithoutMesse === undefined ? '' : `<p><b>Bei belegtem Messeparkplatz:</b> ${displaySoc(finalSocWithoutMesse)} SoC am Ziel.</p>`}
       <p><b>Geplante verbleibende Ladestopps:</b> ${upcoming.length > 0 ? upcoming.join(', ') : 'Keine mehr bis zum Ziel'}</p>
       <p><b>Prognose Schnittverbrauch:</b> ~${formatConsumption(forecast.avgConsumptionKwh100)}</p>
       ${this.level.id === WINTER_LEVEL_ID ? renderWinterRules(this.level) : ''}
@@ -1551,17 +1551,25 @@ class ERoadtripController {
       this.plan = createPlayerPlan(this.level, 'mg4_standard', this.save);
       this.maybeStartPreview();
     } else if (preview) {
-      if (preview === 'plan-stopps-mix') {
+      if (STOPPS_PREVIEWS.includes(preview)) {
         const fresh = migrateCampaignSave();
         this.save = buyVehicle(fresh, this.level, 'mg4_standard') ?? fresh;
         this.plan = createPlayerPlan(this.level, 'mg4_standard', this.save);
-        // Omit one return charge so a later empty stage reaches 9% before the next planned charge.
-        this.plan.plannedStops = this.plan.plannedStops.filter(stop => stop.chargerId !== 'chg_bad_oeynhausen_ewego');
+        if (preview === 'plan-stopps-mix') {
+          this.plan.plannedStops = this.plan.plannedStops.filter(stop => stop.chargerId !== 'chg_bad_oeynhausen_ewego');
+        }
+        if (preview === 'plan-stopps-short') {
+          // Lower the final return charge to demonstrate a deficit on arrival in Aachen.
+          const lastStop = this.plan.plannedStops[this.plan.plannedStops.length - 1];
+          if (lastStop) lastStop.targetSocPct = 50;
+          this.bridge.selectedLegIndex = getActiveRouteLegs(this.level, this.plan).length - 1;
+        } else {
+          this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
+        }
         this.bridge.plan = this.plan;
       }
       if (!this.save.ownedVehicleId) this.save = buyVehicle(this.save, this.level, this.plan.vehicleId) ?? this.save;
       this.planningUI.setView(planningPreviewView(preview));
-      if (preview === 'plan-stopps' || preview === 'plan-stopps-mix') this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
       this.plannerEl.classList.remove('hidden');
       this.renderPlanning();
       this.maybeStartPreview();

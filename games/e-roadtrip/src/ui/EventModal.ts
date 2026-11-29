@@ -1,4 +1,4 @@
-import { displaySoc, htmlText, shortfallText } from './TripDisplay';
+import { displayLiveSoc, displaySoc, htmlText, shortfallText } from './TripDisplay';
 import {
   ChargerStation,
   CollisionInfo,
@@ -212,7 +212,7 @@ export class EventModal {
           <div class="wife-map-eval">
             <div class="wme-head">
               <strong>🗺️ Alternativen live prüfen (während des Gesprächs)</strong>
-              <span>Aktuell: ${displaySoc(run.socPct)} SoC · Ankunft ${pred.nextStopName}: <b>${displaySoc(pred.predictedArrivalNextSocPct)}</b> · ${run.currentSpeedKmh} km/h</span>
+              <span>Aktuell: ${displayLiveSoc(run.socPct)} SoC · Ankunft ${pred.nextStopName}: <b>${displaySoc(pred.predictedArrivalNextSocPct)}</b> · ${run.currentSpeedKmh} km/h</span>
             </div>
             ${pred.shortfall ? `<div class="wme-note">${htmlText(shortfallText(pred.shortfall, getVehicleById(run.plan.vehicleId).batteryKwh))}</div>` : ''}
             <div class="wme-actions">

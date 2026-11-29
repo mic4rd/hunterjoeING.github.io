@@ -10,7 +10,8 @@ import {
   RunState,
   SocShortfall,
   TripPlan,
-  VehicleSpec
+  VehicleSpec,
+  WeatherKind
 } from '../types';
 import { getVehicleById } from '../data/vehicles';
 import { getChargerById, getChargersForEdge, getCityById, getEdgeById } from '../data/europeMap';
@@ -37,6 +38,7 @@ export const CITY_TRANSITION_MINUTES: Partial<Record<CityDrivePreset, number>> =
 export const NO_REACHABLE_CHARGER = 'Kein zusätzlicher Ladepunkt auf der Route mit dem aktuellen Akku erreichbar.';
 export const SKIP_PROMPT_KM = 15;
 export const SKIP_RESERVE_SOC_PCT = 10;
+const MIN_PLAN_SOC_PCT = 1;
 
 export function stopKey(legIndex: number, chargerId: string): string {
   return `${legIndex}:${chargerId}`;
@@ -145,7 +147,7 @@ export interface LegForecast {
   distanceKm: number;
   targetSpeedKmh: number;
   speedLimitKmh: number;
-  weather: string;
+  weather: WeatherKind;
   elevationGainM: number;
   elevationLossM: number;
   trafficRisk: number;
@@ -181,6 +183,7 @@ export interface PlanForecast {
   tollsEur: number;
   estimatedTotalCostEur: number;
   minSocEncountered: number;
+  minSocRaw: number;
   firstStopName: string;
   firstStopArrivalSocPct: number;
   finalArrivalSocPct: number;
@@ -629,7 +632,7 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
     const policeRisk = policeRiskForSpeed(cruise, signLimit, edge.policeRiskBase);
 
     const breakdownRisk = soc < 0 || minSoc < 0;
-    if (minSoc > 0 && soc < 8 && i === legs.length - 1) {
+    if (minSoc >= MIN_PLAN_SOC_PCT && soc < 8 && i === legs.length - 1) {
       warnings.push(`Sehr knappe Restreichweite am Ziel (${Math.round(soc)} %)!`);
     }
 
@@ -681,7 +684,7 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
   }
 
   return {
-    valid: minSoc > 0,
+    valid: minSoc >= MIN_PLAN_SOC_PCT,
     totalDistanceKm: Math.round(totalDist),
     totalDriveMinutes: totalDriveMin,
     totalChargeMinutes: totalChargeMin,
@@ -691,6 +694,7 @@ export function evaluateTripPlan(level: LevelConfig, plan: TripPlan): PlanForeca
     tollsEur: Number(totalTolls.toFixed(2)),
     estimatedTotalCostEur: Number((totalChargeCost + subscriptionCostEur + totalTolls).toFixed(2)),
     minSocEncountered: Math.round(minSoc),
+    minSocRaw: minSoc,
     firstStopName,
     firstStopArrivalSocPct,
     finalArrivalSocPct: Math.round(soc),

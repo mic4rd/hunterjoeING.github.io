@@ -1,4 +1,4 @@
-import type { ChargerNetwork, LevelConfig, SocShortfall } from '../types';
+import type { ChargerNetwork, LevelConfig, SocShortfall, WeatherKind } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
 
 export const NETWORK_LABELS: Record<ChargerNetwork, string> = {
@@ -8,7 +8,20 @@ export const NETWORK_LABELS: Record<ChargerNetwork, string> = {
 };
 
 export function displaySoc(socPct: number): string {
-  return `${Math.max(0, Math.round(socPct))} %`;
+  const rounded = Math.round(socPct);
+  return `${rounded < 0 ? '−' : ''}${Math.abs(rounded)} %`;
+}
+
+export function displayLiveSoc(socPct: number): string {
+  return displaySoc(Math.max(0, socPct));
+}
+
+const WEATHER_LABELS: Record<WeatherKind, string> = {
+  clear: 'klar', rain: 'Regen', storm: 'Sturm', snow: 'Schnee', fog: 'Nebel'
+};
+
+export function weatherLabel(weather: WeatherKind): string {
+  return WEATHER_LABELS[weather];
 }
 
 export function shortfallText(shortfall: SocShortfall, batteryKwh: number): string {
@@ -18,12 +31,11 @@ export function shortfallText(shortfall: SocShortfall, batteryKwh: number): stri
 }
 
 export function forecastRating(forecast: PlanForecast) {
-  if (!forecast.valid) return { stable: false, target: 'Ziel 0 %' };
-  const arrival = forecast.finalArrivalSocPct === 0 ? '< 1 %' : displaySoc(forecast.finalArrivalSocPct);
-  return {
-    stable: forecast.warnings.length === 0,
-    target: `Ziel ${arrival}`
-  };
+  const target = `Ziel ${displaySoc(forecast.finalArrivalSocPct)}`;
+  if (!forecast.valid) return { band: 'depleted', label: 'Reicht nicht', target } as const;
+  if (forecast.minSocRaw < 10) return { band: 'caution', label: 'Planung ist knapp', target } as const;
+  if (forecast.warnings.length) return { band: 'caution', label: 'Reicht · Hinweise', target } as const;
+  return { band: 'stable', label: 'Planung stabil', target } as const;
 }
 
 export function wholeEuros(amount: number): string {

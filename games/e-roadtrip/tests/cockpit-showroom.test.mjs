@@ -19,17 +19,16 @@ export default function register(test, game) {
       socPct: 94.6, socText: '95 %', nextStop: pred.nextStopName,
       reachesNext: true, nextStatus: 'reicht · 39 %', timeScale: '1×', needs: ''
     });
-    for (const arrival of [0, -0.1, -30]) {
+    for (const [arrival, expected] of [[0, '0 %'], [-0.4, '0 %'], [-30, '−30 %']]) {
       const low = highwayDisplay({ ...input, socPct: -3 }, { ...pred, exactArrivalNextSocPct: arrival }, 15);
       assert.equal(low.reachesNext, false);
-      assert.equal(low.nextStatus, 'reicht nicht');
+      assert.equal(low.nextStatus, 'reicht nicht · ' + expected);
       assert.equal(low.socText, '0 %');
       assert.equal(low.timeScale, '15×');
-      assert.doesNotMatch(low.nextStatus, /[−-]\d/);
     }
     const close = highwayDisplay(input, { ...pred, exactArrivalNextSocPct: 0.1 }, 5);
     assert.equal(close.reachesNext, true);
-    assert.equal(close.nextStatus, 'reicht · < 1 %');
+    assert.equal(close.nextStatus, 'reicht · 0 %');
     assert.equal(close.timeScale, '5×');
   });
 

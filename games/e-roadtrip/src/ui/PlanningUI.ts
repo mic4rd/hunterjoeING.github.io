@@ -33,7 +33,7 @@ import { getBestPriceForStation } from '../sim/EnergyModel';
 import { isProviderSubscribed } from '../phaser/MapLayout';
 import { SoundFX } from '../phaser/SoundFX';
 import { suggestedLegs } from './PlanningStops';
-import { displaySoc, htmlText, NETWORK_LABELS, wholeEuros } from './TripDisplay';
+import { displaySoc, htmlText, NETWORK_LABELS, weatherLabel, wholeEuros } from './TripDisplay';
 import { adviseSubscription, routeComparisonText, subscriptionsForLevel } from './PlanningAdvice';
 import { renderPlanningForecast, renderPlanStart } from './PlanningForecast';
 import { PLANNING_STEPS, readPlanningView, rememberPlanningView, type PlanningStep, type PlanningView } from './PlanningView';
@@ -415,7 +415,7 @@ export class PlanningUI {
     const overnightNote = spec.overnightAtEnd
       ? `<div class="leg-overnight">🏨 Abends Übernachtung. Hotel mit AC, Spa und Frühstücksbuffet: ${HOTEL_AC.lodgingEur}&nbsp;€.
         ${hotelAc?.legIndex === index
-          ? `Akku ${displaySoc(hotelAc.arriveSoc)} → ${displaySoc(hotelAc.departSoc)} (${hotelAc.minutes} Min. Ladezeit). ${hotelAc.reachable ? `Am Reiseziel: ${displaySoc(hotelAc.finalSocPct)}.` : 'Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
+          ? `Akku ${displaySoc(hotelAc.arriveSoc)} → ${displaySoc(hotelAc.departSoc)} (${hotelAc.minutes} Min. Ladezeit). Am Reiseziel: ${displaySoc(hotelAc.finalSocPct)}.${hotelAc.reachable ? '' : ' Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
           : 'Das Hotel ist mit dem aktuellen Ladeplan nicht erreichbar.'}
         Die Hauptprognose rechnet mit der Hotelnacht und der Akkuladung bei Ankunft, wie im Budgethotel ohne AC. Schlafen im Auto kostet 2&nbsp;% Akku und birgt ein Einbruchrisiko von 10&nbsp;%.</div>`
       : '';
@@ -426,7 +426,7 @@ export class PlanningUI {
           ${speedSignHtml(sign)}
           <div class="leg-title-block">
             <button type="button" class="leg-select" id="plan-leg-${index}" aria-pressed="${selected}">${selected ? '<span aria-hidden="true">📍 </span>' : ''}Etappe ${index + 1}: ${htmlText(lf.label)}</button>
-            <span class="leg-meta">${htmlText(lf.highwayName)} · ${lf.distanceKm} km · ⛰️ +${lf.elevationGainM}/−${lf.elevationLossM} m · 🚦 Stau ${Math.round(lf.trafficRisk * 100)} % · ${htmlText(lf.weather)}${edge.tollEur ? ` · Maut ${edge.tollEur.toFixed(2)} €` : ''}</span>
+            <span class="leg-meta">${htmlText(lf.highwayName)} · ${lf.distanceKm} km · ⛰️ +${lf.elevationGainM}/−${lf.elevationLossM} m · 🚦 Stau ${Math.round(lf.trafficRisk * 100)} % · ${weatherLabel(lf.weather)}${edge.tollEur ? ` · Maut ${edge.tollEur.toFixed(2)} €` : ''}</span>
           </div>
           <div class="leg-soc ${lf.endSocPct < STAGE_CHARGE_RESERVE_PCT ? 'danger' : ''}">${displaySoc(lf.startSocPct)} → <strong>${displaySoc(lf.endSocPct)}</strong></div>
         </div>

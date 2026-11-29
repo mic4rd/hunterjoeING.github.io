@@ -1,5 +1,6 @@
 import type { LevelConfig, RunState } from '../types';
 import { evaluateStopSkip, getApproachingRoadStop, SKIP_RESERVE_SOC_PCT } from '../sim/RoutePlanner';
+import { displaySoc } from './TripDisplay';
 
 export const stopSkipCardHtml = `
   <section class="dhud-stop-card" hidden aria-label="Geplanter Ladestopp">
@@ -62,13 +63,12 @@ export class StopSkipCard {
     this.setText(this.title, `Ladestopp ${approach.station.name} in ${Math.ceil(approach.distanceKm)} km`);
     this.skip.disabled = !evaluation.allowed;
     this.warning.hidden = evaluation.allowed;
-    const soc = Math.max(0, evaluation.projectedSocPct ?? 0);
-    const rounded = Math.round(soc);
-    const displaySoc = !evaluation.allowed && rounded >= SKIP_RESERVE_SOC_PCT
-      ? (Math.floor(soc * 100) / 100).toLocaleString('de-DE')
-      : String(rounded);
-    this.setText(this.forecast, `Ohne Laden: Ankunft ${evaluation.nextTargetName} ≈ ${displaySoc} %`);
-    this.setText(this.warning, `Reicht nicht – nur noch ≈ ${displaySoc} % am nächsten Ziel`);
+    const soc = evaluation.projectedSocPct ?? 0;
+    const arrival = !evaluation.allowed && Math.round(soc) >= SKIP_RESERVE_SOC_PCT
+      ? `${(Math.floor(soc * 100) / 100).toLocaleString('de-DE')} %`
+      : displaySoc(soc);
+    this.setText(this.forecast, `Ohne Laden: Ankunft ${evaluation.nextTargetName} ≈ ${arrival}`);
+    this.setText(this.warning, `Reicht nicht – nur noch ≈ ${arrival} am nächsten Ziel`);
   }
 
   private setText(element: HTMLElement, value: string): void {

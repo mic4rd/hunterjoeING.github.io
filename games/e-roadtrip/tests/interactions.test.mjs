@@ -37,6 +37,10 @@ export default function register(test, game) {
     skip.click();
     assert.deepEqual(calls, []);
     assert.deepEqual(run.skippedStopKeys, [], 'driving toward the charger is the default');
+    run.socPct = 0;
+    hud.update(route1, run, 1);
+    assert.match(card.querySelector('[data-field="skip-forecast"]').textContent, /≈ −\d+ %/);
+    assert.ok(skip.disabled);
     run.socPct = 80;
     hud.update(route1, run, 1);
     assert.equal(root.innerHTML, shell);

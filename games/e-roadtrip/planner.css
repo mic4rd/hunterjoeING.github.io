@@ -199,11 +199,12 @@ html[data-theme="light"] .leg-charge-recommendation { color: #85530b; }
 .plan-footer-cta button { min-height: 44px; }
 .plan-start-forecast { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
 .plan-start-state { font-weight: 800; font-size: 11px; }
-.plan-start-state.stable { color: var(--accent-green); }
-.plan-start-state.caution { color: #f6c66e; }
-html[data-theme="light"] .plan-start-state.caution { color: #85530b; }
-.plan-section .forecast-warnings { border-color: #b78338; }
-.plan-start-state.depleted { color: var(--accent-red); }
+.plan-start-state.stable, .forecast-state.stable { color: var(--accent-green); }
+.plan-start-state.caution, .forecast-state.caution { color: #f6c66e; }
+html[data-theme="light"] :is(.plan-start-state, .forecast-state).caution { color: #85530b; }
+.forecast-warnings.caution { border-color: #b78338; }
+.forecast-warnings.depleted { border-color: var(--accent-red); }
+.plan-start-state.depleted, .forecast-state.depleted { color: var(--accent-red); }
 .plan-start-locked { color: var(--text-muted); font-size: 12px; text-align: right; }
 
 .plan-section .forecast-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }

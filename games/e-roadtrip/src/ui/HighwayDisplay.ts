@@ -31,7 +31,7 @@ export function highwayDisplay(
     socText: displaySoc(socPct),
     nextStop: prediction.nextStopName,
     reachesNext,
-    nextStatus: reachesNext ? `reicht · ${arrival < .5 ? '< 1 %' : displaySoc(arrival)}` : 'reicht nicht',
+    nextStatus: `${reachesNext ? 'reicht' : 'reicht nicht'} · ${displaySoc(arrival)}`,
     timeScale: `${timeScale}×`,
     needs: needs.filter(([, value]) => value >= COCKPIT_NEED_THRESHOLD)
     .map(([label, value]) => `${label} ${Math.round(value)}%`).join(' · ')

@@ -12,6 +12,7 @@ export interface PlanningView {
 
 const VIEW_KEY = 'eroadtrip_planner_view_v1';
 const DEFAULT_VIEW: PlanningView = { step: 'route', all: false };
+export const STOPPS_PREVIEWS = ['plan-stopps', 'plan-stopps-mix', 'plan-stopps-short'];
 
 export function readPlanningView(storage?: Pick<Storage, 'getItem'>): PlanningView {
   try {
@@ -33,6 +34,6 @@ export function rememberPlanningView(view: PlanningView): void {
 
 export function planningPreviewView(preview: string): PlanningView {
   if (preview === 'plan-auto') return { step: 'car', all: false };
-  if (['plan-stopps', 'plan-stopps-mix', 'level3stopps'].includes(preview)) return { step: 'stops', all: false };
+  if (STOPPS_PREVIEWS.includes(preview) || preview === 'level3stopps') return { step: 'stops', all: false };
   return { step: 'route', all: preview === 'plan-alles' };
 }
