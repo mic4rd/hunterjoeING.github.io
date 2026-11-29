@@ -689,5 +689,5 @@ Both dealer previews accept an optional `car` catalog ID and `yaw` in degrees (0
 - **2026-11-29** · `codex/eroadtrip-ux-quick` · SHA `9e525b8` · Updated the cockpit and its accessible labels to show “Ankunft mit” and kilometres beside the next halt’s arrival time. All displayed clock times now use an unpadded hour and two-digit minutes, as in “27km • 8:25”. Release catalog checked (rule 10).
 - **2026-11-29** · `codex/eroadtrip-ux-quick` · SHA `276bff2` · Removed the expanded planner. Older preferences keep the active step, and the former preview opens Route. Release catalog checked (rule 10).
 
-- **2026-11-29** · `codex/eroadtrip-ux-quick` · SHA `(folgt)` · Level 2 now starts at home in Köln. Added the signed A4 and A3 exits and the Frankfurt–Straßburg–Lyon corridor in place of the Paris route.
+- **2026-11-29** · `codex/eroadtrip-ux-quick` · SHA `df51ffa` · Level 2 now starts at home in Köln. Added the signed A4 and A3 exits and the Frankfurt–Straßburg–Lyon corridor in place of the Paris route.
   Preserved saved A and Mitte stops across the added leg and synchronized the charged MG4 benchmark and Worker window. Release catalog checked (rule 10).
