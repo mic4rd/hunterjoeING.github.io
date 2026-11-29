@@ -327,14 +327,14 @@ const arcadeReleases = {
       ],
     },
     {
-      app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler, neuer Planer und Puffer-Poker",
+      app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler, Reiseplaner und Bordcomputer",
       author: "Michi", model: "Sol 6.2",
       highlights: [
-        "Wähle dein erstes Auto im Pixel-Showroom. Später kannst du es eintauschen und den Restwert anhand von Kilometern und abgeschlossenen Levels nachvollziehen.",
-        "Plane Route, Auto und Ladetarif sowie Stopps in drei Schritten. Vorschläge und eine feste Startleiste helfen beim Einstieg. Mit „Alles zeigen“ siehst du sämtliche Schritte.",
-        "Beim Puffer-Poker zeigt das Band am Startknopf und in der Prognose, wie viel Restakku du am Ziel erwarten kannst und was er für deine Punkte bedeutet. Die Karte zeigt den Abzug direkt am Zielort.",
+        "Wähle im Pixel-Autohaus dein erstes Auto auf dem Drehteller. Später kannst du es eintauschen und den Restwert anhand der gefahrenen Kilometer und abgeschlossenen Level nachvollziehen.",
+        "Plane Route, Auto und Ladetarif sowie Stopps in drei Schritten. Die feste Startleiste und die Karte zeigen beim Puffer-Poker, was dein Zielakku für deine Punkte bedeutet.",
+        "Der Bordcomputer zeigt auf der Autobahn Akku, Reichweite bis zum nächsten Halt und Zeitraffer. Fahrsteuerung und Navi kannst du bei Bedarf aufklappen.",
         "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",
-        "In Aachen gibt dir der erste harte Stoß Zeit zur Orientierung. Unterwegs sind Akku, Wegweiser und Pause auf dem Handy schnell erreichbar. Winterhinweise erscheinen dort, wo du sie brauchst.",
+        "In Aachen gibt dir der erste harte Stoß Zeit zur Orientierung. In der Stadt bleiben Akku, Wegweiser und Pause auf dem Handy schnell erreichbar. Winterhinweise erscheinen dort, wo du sie brauchst.",
       ],
     },
     {

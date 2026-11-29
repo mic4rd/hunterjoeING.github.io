@@ -10,6 +10,7 @@ import {
   TripPlan
 } from '../types';
 import type { PropertyDamage } from '../sim/PropertyDamage';
+import type { HighwayDisplay } from '../ui/HighwayDisplay';
 
 export interface TouchInputState {
   left: boolean;
@@ -36,6 +37,7 @@ export interface ERoadtripBridge {
   showChargerStations: boolean;
   timeScale: number; // 1 | 5 | 15
   paused: boolean;
+  highwayDisplay?: HighwayDisplay;
   touch: TouchInputState;
   isLightTheme: () => boolean;
 

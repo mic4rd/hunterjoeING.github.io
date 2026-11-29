@@ -170,7 +170,7 @@ class ERoadtripController {
         this.drivingHUD.update(this.level, run, this.bridge.timeScale);
       },
 
-      onCityStressChanged: run => this.drivingHUD.updateStress(run),
+      onCityStressChanged: run => this.drivingHUD.update(this.level, run, this.bridge.timeScale),
       onCityGuidanceChanged: guidance => this.drivingHUD.updateCityGuidance(guidance),
 
       onTriggerChargerSegment: (station: ChargerStation) => {
@@ -255,6 +255,7 @@ class ERoadtripController {
     }
 
     this.drivingHUD = new DrivingHUD(hudEl, touchEl, {
+      onHighwayDisplay: display => { this.bridge.highwayDisplay = display; },
       onSpeedChange: (spd: number) => {
         const run = this.bridge.runState;
         if (!run) return;
@@ -527,6 +528,8 @@ class ERoadtripController {
   }
 
   private setDrivingMode(mode: 'city' | 'autobahn' | 'hidden'): void {
+    this.stageWrapEl?.classList.toggle('highway-active', mode === 'autobahn');
+    if (mode !== 'autobahn') this.bridge.highwayDisplay = undefined;
     this.drivingHUD.setMode(mode);
     this.controls?.setDriving(mode !== 'hidden');
   }
@@ -832,6 +835,8 @@ class ERoadtripController {
     if (!preview) return;
     const stressedArrival = preview === 'level2arrival-stress';
     const kind = stressedArrival ? 'level2arrival' : preview;
+    const highwayPreview = kind === 'autobahn' || kind === 'autobahn-needs';
+    const busyCockpit = kind === 'autobahn-needs';
     const level2 = ['level2plan', 'level2hotel', 'level2arrival', 'level2rain', 'level2wc'].includes(kind);
     if (level2 || kind === 'level3plan') {
       this.level = getLevelById(level2 ? 'level_2_family_summer' : WINTER_LEVEL_ID);
@@ -860,13 +865,13 @@ class ERoadtripController {
       levelId: this.level.id,
       plan: clonedPlan,
       currentLegIndex: 0,
-      legProgressKm: kind === 'autobahn' ? 13.2 : 0,
+      legProgressKm: highwayPreview ? 13.2 : 0,
       socPct: 96,
       elapsedMinutes: 0,
-      stress: this.level.passengers.initialStress,
-      peakStress: this.level.passengers.initialStress,
-      bladderNeed: 10,
-      hungerNeed: 22,
+      stress: busyCockpit ? 64 : this.level.passengers.initialStress,
+      peakStress: busyCockpit ? 64 : this.level.passengers.initialStress,
+      bladderNeed: busyCockpit ? 72 : 10,
+      hungerNeed: busyCockpit ? 67 : 22,
       energyUsedKwh: 0,
       distanceDrivenKm: 0,
       chargingCostEur: 0,
@@ -885,9 +890,9 @@ class ERoadtripController {
       completedStopKeys: [],
       skippedStopKeys: [],
       triggeredEventIds: [],
-      wifeDialogueTriggered: false,
+      wifeDialogueTriggered: busyCockpit,
       incidentLog: [],
-      activeWeather: kind === 'tracks' || kind === 'autobahn' ? 'rain' : 'clear',
+      activeWeather: kind === 'tracks' || highwayPreview ? 'rain' : 'clear',
       currentSpeedKmh: clonedPlan.legPlans[0]?.targetSpeedKmh || 130,
       isNight: false
     };
@@ -960,7 +965,7 @@ class ERoadtripController {
       if (!station || !this.bridge.runState) return;
       this.bridge.runState.activeCityChargerId = station.id;
       this.enterCitySegment('charger_park', station.id);
-    } else if (kind === 'autobahn') {
+    } else if (highwayPreview) {
       this.enterAutobahn({ previewWeather: 'rain', previewRisk: 0.55, forceWorkZone: true });
     } else if (kind === 'traffic') {
       const run = this.bridge.runState;
@@ -1284,7 +1289,6 @@ class ERoadtripController {
     const gameOver = damage.tier === 'airbag';
     run.propertyDamageEur += damage.lossEur;
     applyStress(run, damage.stressDelta);
-    this.drivingHUD.updateStress(run);
     const detail = `Wertverlust Auto: ${damage.lossEur.toLocaleString('de-DE')} €` +
       (damage.stressDelta ? ` · +${damage.stressDelta} Stress` : '');
     run.incidentLog.push({

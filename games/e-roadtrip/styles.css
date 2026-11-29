@@ -507,7 +507,6 @@ body {
 
 /* Live Driving HUD */
 .er-driving-hud {
-  --dhud-safe: #bbf7d0;
   --dhud-warning: #fde68a;
   --dhud-danger: #fca5a5;
   position: absolute;
@@ -522,7 +521,6 @@ body {
 }
 
 html[data-theme="light"] .er-driving-hud {
-  --dhud-safe: #166534;
   --dhud-warning: #854d0e;
   --dhud-danger: #991b1b;
 }
@@ -541,7 +539,6 @@ html[data-theme="light"] .er-driving-hud {
   position: relative;
   z-index: 2;
 }
-.dhud-shortfall:not(:empty),
 .dhud-replan-feedback:not(:empty) {
   align-self: flex-start;
   position: relative;
@@ -552,7 +549,6 @@ html[data-theme="light"] .er-driving-hud {
   color: var(--text-main);
   font-size: 12px;
 }
-.dhud-shortfall:empty,
 .dhud-replan-feedback:empty {
   position: absolute;
 }
@@ -661,10 +657,6 @@ html[data-theme="light"] .er-driving-hud {
   border-color: #ef4444;
   color: var(--dhud-danger);
 }
-.dhud-pill.warn {
-  border-color: #f59e0b;
-  color: var(--dhud-warning);
-}
 
 .dhud-controls {
   background: var(--bg-elevated);
@@ -688,10 +680,6 @@ html[data-theme="light"] .er-driving-hud {
   flex-wrap: wrap;
 }
 
-.dhud-max {
-  color: var(--text-muted);
-  white-space: nowrap;
-}
 .dhud-tempo {
   white-space: nowrap;
 }
@@ -1367,22 +1355,6 @@ body .abm-backdrop {
   font-size: 11px;
 }
 
-/* Prominent Next-Destination SoC Prediction in DrivingHUD & Charging Modal */
-.dhud-pill.soc-pred {
-  font-weight: 600;
-}
-.dhud-pill.soc-pred.ok {
-  border-color: #22c55e;
-  color: var(--dhud-safe);
-}
-.dhud-pill.soc-pred.warn {
-  border-color: #f59e0b;
-  color: var(--dhud-warning);
-}
-.dhud-pill.soc-pred.low {
-  border-color: #ef4444;
-  color: var(--dhud-danger);
-}
 
 .charge-arrival-pred {
   padding: 9px 12px;

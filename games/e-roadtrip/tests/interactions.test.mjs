@@ -347,7 +347,7 @@ export default function register(test, game) {
     hud.setMode('autobahn');
     hud.update(route1, run, 1);
     assert.match(compact.innerHTML, /max="200" step="5"/);
-    assert.match(compact.innerHTML, /class="er-trip-computer"\s*>/);
+    assert.match(compact.innerHTML, /<details[^>]*class="highway-tools-panel er-trip-computer"\s*>/);
     const markup = compact.innerHTML;
     const slider = compact.querySelector('.dhud-speed-slider');
     t.after(() => { document.activeElement = null; });
@@ -360,6 +360,7 @@ export default function register(test, game) {
     assert.equal(compact.innerHTML, markup);
     assert.equal(slider.value, '165');
     assert.match(compact.querySelector('[data-field="speed-sign"]').innerHTML, /80 km\/h/);
+    assert.equal(compact.querySelector('[data-field="road-notice"]').textContent, 'Baustelle');
     const map = compact.querySelector('#er-trip-computer').innerHTML;
     const segments = compact.querySelector('[data-field="nav-segments"]').innerHTML;
     assert.match(segments, /aria-current="step"[\s\S]*Köln → Aachen/);

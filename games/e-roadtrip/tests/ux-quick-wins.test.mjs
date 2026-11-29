@@ -151,7 +151,7 @@ export default function register(test, game) {
       'Schaffst du so nicht – dir fehlen ca. 70 kWh vor Hannover.');
   });
 
-  test('City and highway suppress negative SoC strings and only the highway shows the route warning', () => {
+  test('The city keeps guidance and the highway reports a depleted next stop without negative percentages', () => {
     const run = mkRun(route1);
     const root = new DomStub();
     const hud = new DrivingHUD(root, new DomStub(), {});
@@ -165,9 +165,10 @@ export default function register(test, game) {
     const prediction = predictLiveTripSoc(route1, run);
     assert.equal(prediction.shortfall.targetName, 'Hannover Messe');
     assert.ok(prediction.predictedArrivalNextSocPct < 0);
-    assert.match(root.querySelector('[data-field="pred"]').innerHTML, /Ankunft 0 %/);
-    assert.doesNotMatch(root.querySelector('[data-field="pred"]').innerHTML, negativePercent);
-    assert.equal(root.querySelector('[data-field="shortfall"]').textContent, shortfallText(prediction.shortfall, car.batteryKwh));
+    const reading = root.querySelector('[data-field="cockpit-a11y"]').textContent;
+    assert.match(reading, /Hannover Messe reicht nicht/);
+    assert.doesNotMatch(reading, negativePercent);
+    assert.doesNotMatch(root.innerHTML, /data-field="pred"|data-field="shortfall"/);
   });
 
   test('AC and DC charging dialogs show charge estimates, shop copy and a DC-only chart', t => {

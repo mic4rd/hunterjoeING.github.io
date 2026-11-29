@@ -1,4 +1,5 @@
 import { SoundFX } from '../phaser/SoundFX';
+import { drivingOverlayOpen } from './HighwayDisplay';
 
 declare global {
   interface Window {
@@ -87,10 +88,7 @@ export class GameControls {
   }
 
   private togglePause(playSound = true): boolean {
-    if (!this.driving || document.querySelector([
-      '#er-modal-overlay:not(.hidden)', '#er-results-overlay:not(.hidden)',
-      '#arcade-modal-root', '#arcade-auth-modal-root', 'dialog[open]'
-    ].join(', '))) return false;
+    if (!this.driving || drivingOverlayOpen()) return false;
     if (!this.actions.setPaused(!this.paused)) return false;
     this.paused = !this.paused;
     this.updatePauseButtons();

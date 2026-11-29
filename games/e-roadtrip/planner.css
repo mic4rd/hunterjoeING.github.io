@@ -145,6 +145,8 @@
 
 .plan-footer-cta button { min-height: 44px; }
 .plan-start-forecast { display: grid; gap: 3px; min-width: 0; font-size: 12px; }
+.plan-start-puffer { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px; }
+.plan-start-puffer > span { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
 .plan-start-state { font-weight: 800; font-size: 11px; }
 .plan-start-state.stable { color: var(--accent-green); }
 .plan-start-state.caution { color: #f6c66e; }

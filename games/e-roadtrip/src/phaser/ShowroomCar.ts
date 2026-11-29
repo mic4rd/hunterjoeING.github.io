@@ -1,152 +1,189 @@
-import type { VehicleShape, VehicleSpec } from '../types';
+import type { VehicleSpec } from '../types';
+import { showroomProfile, type ShowroomPoint } from './ShowroomGeometry';
+import type { ShowroomFace } from './ShowroomRaster';
 
-type Point = [x: number, height: number, z: number];
-type Face = { points: Point[]; color: string };
-type Profile = { width: number; length: number; roof: number; rear: number; hood: number };
+type RGB = ShowroomFace['color'];
+type Section = { z: number; width: number; height: number };
 
-const PROFILES: Record<VehicleShape, Profile> = {
-  hatchback: { width: .88, length: 1.95, roof: 1.43, rear: -.72, hood: .85 },
-  sedan_aero: { width: .94, length: 2.22, roof: 1.36, rear: -.40, hood: .92 },
-  suv: { width: 1, length: 2.16, roof: 1.67, rear: -.82, hood: .94 },
-  touring: { width: .94, length: 2.28, roof: 1.45, rear: -.82, hood: .87 },
-  sport: { width: .98, length: 2.17, roof: 1.23, rear: -.49, hood: .76 }
-};
-
-function showroomColor(color: number, light: number): string {
-  const levels = [16, 8, 0].map(shift => {
-    const channel = (color >> shift) & 255;
-    return Math.round(light > 1 ? channel + (255 - channel) * (light - 1) : channel * light);
-  });
-  return `rgb(${levels.join(',')})`;
+function litColor(hex: number, light: number): RGB {
+  const channel = (shift: number) => {
+    const value = (hex >> shift) & 255;
+    return Math.round(light > 1 ? value + (255 - value) * (light - 1) : value * light);
+  };
+  return [channel(16), channel(8), channel(0)];
 }
 
-export function createShowroomCar(vehicle: VehicleSpec): (ctx: CanvasRenderingContext2D, yaw: number, x: number, y: number, scale: number) => void {
-  const { width: w, length: l, roof, rear, hood } = PROFILES[vehicle.shape];
-  const faces: Face[] = [];
-  const frontDetails: Face[] = [];
-  const rearDetails: Face[] = [];
-  const paint = (light: number) => showroomColor(vehicle.primaryColor, light);
-  const accent = (light: number) => showroomColor(vehicle.accentColor, light);
-  const face = (color: string, ...points: Point[]) => faces.push({ color, points });
+function between(a: ShowroomPoint, b: ShowroomPoint, fraction: number): ShowroomPoint {
+  return [a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction, a[2] + (b[2] - a[2]) * fraction];
+}
 
-  const shoulder = [
-    [-l, .80, hood - .09], [-l + .18, .96, hood + .01], [-l * .49, 1, hood + .05],
-    [l * .42, 1, hood + .04], [l - .19, .94, hood - .03], [l, .77, hood - .10]
+export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
+  const p = showroomProfile(vehicle);
+  const L = p.halfLength;
+  const W = p.halfWidth;
+  const clearance = p.tire * .68;
+  const faces: ShowroomFace[] = [];
+  const face = (color: RGB, ...points: ShowroomPoint[]) => faces.push({ color, points });
+  const fill = (hex: number, ...points: ShowroomPoint[]) => face(litColor(hex, 1), ...points);
+  const body = (light: number, ...points: ShowroomPoint[]) => face(litColor(vehicle.primaryColor, light), ...points);
+
+  const shoulders: Section[] = [
+    { z: -L, width: W * .79, height: p.belt - .09 },
+    { z: -.90 * L, width: W * .94, height: p.belt - .035 },
+    { z: -.62 * L, width: W, height: p.belt },
+    { z: .25 * L, width: W, height: p.belt },
+    { z: .53 * L, width: W * .99, height: p.belt - .025 },
+    { z: .87 * L, width: W * .95, height: p.hood + .025 },
+    { z: L, width: W * .80, height: p.hood }
   ];
-  for (let i = 0; i < shoulder.length - 1; i++) {
-    const [z1, a, h1] = shoulder[i];
-    const [z2, b, h2] = shoulder[i + 1];
-    face(paint(i === 3 ? 1.28 : 1.18), [-a * w, h1, z1], [a * w, h1, z1], [b * w, h2, z2], [-b * w, h2, z2]);
+  const rawSection = (z: number): Section => {
+    const index = shoulders.findIndex(part => part.z >= z);
+    if (index <= 0) return shoulders[index === 0 ? 0 : shoulders.length - 1];
+    const a = shoulders[index - 1], b = shoulders[index];
+    const t = (z - a.z) / (b.z - a.z);
+    return { z, width: a.width + (b.width - a.width) * t, height: a.height + (b.height - a.height) * t };
+  };
+
+  const archRadius = p.tire + .041;
+  const axleCenters = [-p.axle, p.axle];
+  const archHeight = (z: number) => {
+    const offset = Math.min(...axleCenters.map(axle => Math.abs(axle - z)));
+    return offset <= archRadius ? p.tire + Math.sqrt(Math.max(0, archRadius ** 2 - offset ** 2)) : clearance;
+  };
+  const archVertices = axleCenters.flatMap(axle => Array.from({ length: 13 }, (_, i) =>
+    axle + Math.cos(i * Math.PI / 12) * archRadius));
+  const samples = [...new Set([...shoulders.map(part => part.z), ...archVertices])].sort((a, b) => a - b);
+  const section = (z: number): Section => {
+    const part = rawSection(z);
+    return { ...part, height: Math.max(part.height, archHeight(z) + .071) };
+  };
+  function bodySide(side: number, part: Section, height: number, offset = 0): ShowroomPoint {
+    return [side * (part.width * (.96 + .04 * height / p.belt) + offset), height, part.z];
+  }
+
+  for (let i = 1; i < samples.length; i++) {
+    const a = section(samples[i - 1]), b = section(samples[i]);
+    const centerA = rawSection(a.z).height, centerB = rawSection(b.z).height;
+    const top = (side: number, part: Section, height = part.height): ShowroomPoint => [side * part.width, height, part.z];
+    body(1.28, top(-.65, a, centerA), top(.65, a, centerA), top(.65, b, centerB), top(-.65, b, centerB));
     for (const side of [-1, 1]) {
-      face(paint(side < 0 ? .84 : 1.03), [side * a * w, h1, z1], [side * b * w, h2, z2],
-        [side * (b + .045) * w, .44, z2], [side * (a + .045) * w, .44, z1]);
-      face(paint(.57), [side * (a + .045) * w, .44, z1], [side * (b + .045) * w, .44, z2],
-        [side * b * w * .93, .26, z2], [side * a * w * .93, .26, z1]);
+      body(side < 0 ? 1.35 : 1.19, top(side * .65, a, centerA), top(side, a),
+        top(side, b), top(side * .65, b, centerB));
     }
   }
 
-  const rearRoof = l * rear;
-  const rearGlass = Math.max(-l + .13, rearRoof - .45);
-  const frontRoof = l * .23;
-  const frontGlass = l * .54;
-  const roofWidth = w * .70;
-  const glassWidth = w * .89;
-  face(paint(1.25), [-roofWidth, roof, rearRoof], [roofWidth, roof, rearRoof],
-    [roofWidth, roof, frontRoof], [-roofWidth, roof, frontRoof]);
-  face('#3e626b', [-roofWidth, roof, frontRoof], [roofWidth, roof, frontRoof],
-    [glassWidth, hood + .055, frontGlass], [-glassWidth, hood + .055, frontGlass]);
-  face('#304952', [-roofWidth, roof, rearRoof], [roofWidth, roof, rearRoof],
-    [glassWidth, hood + .065, rearGlass], [-glassWidth, hood + .065, rearGlass]);
-  face('#72939a', [-roofWidth * .88, roof - .018, frontRoof + .014], [roofWidth * .88, roof - .018, frontRoof + .014],
-    [roofWidth * .91, roof - .057, frontRoof + .047], [-roofWidth * .91, roof - .057, frontRoof + .047]);
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < samples.length; i++) {
+      const a = section(samples[i - 1]), b = section(samples[i]);
+      // At the outer corner of the arch the sill is vertical.
+      const inside = axleCenters.some(axle => Math.abs((a.z + b.z) / 2 - axle) < archRadius);
+      const baseA = inside ? archHeight(a.z) : clearance;
+      const baseB = inside ? archHeight(b.z) : clearance;
+      const topA = a.height - .012, topB = b.height - .012;
+      const midA = Math.min(topA, Math.max(baseA, a.height - .13));
+      const midB = Math.min(topB, Math.max(baseB, b.height - .13));
+      body(side < 0 ? 1.13 : .98, bodySide(side, a, a.height), bodySide(side, b, b.height),
+        bodySide(side, b, midB), bodySide(side, a, midA));
+      body(side < 0 ? .95 : .81, bodySide(side, a, midA), bodySide(side, b, midB),
+        bodySide(side, b, Math.min(topB, baseB)), bodySide(side, a, Math.min(topA, baseA)));
+      if (inside) {
+        const lipA = Math.min(topA, baseA), lipB = Math.min(topB, baseB);
+        body(.49, bodySide(side, a, Math.min(topA, lipA + .057), .009),
+          bodySide(side, b, Math.min(topB, lipB + .057), .009),
+          bodySide(side, b, lipB, .009), bodySide(side, a, lipA, .009));
+      }
+    }
+
+    for (const z of [-.17, .40]) {
+      const a = section(z * L), b = section((z + .086) * L);
+      const h1 = a.height - .146, h2 = b.height - .146;
+      body(.49, bodySide(side, a, h1, .011), bodySide(side, b, h2, .011),
+        bodySide(side, b, h2 - .039, .011), bodySide(side, a, h1 - .039, .011));
+    }
+  }
+
+  const rear = section(p.rearGlass * L), front = section(p.frontGlass * L);
+  const cabin = (s: number, part: Section, bias = 0): ShowroomPoint => [s * (part.width * .89 + bias), part.height + .015, part.z];
+  const roof = (s: number, z: number, bias = 0): ShowroomPoint => [s * (p.roofWidth * W + bias), p.roof, z * L];
+  body(1.31, roof(-1, p.rearRoof), roof(1, p.rearRoof), roof(1, p.frontRoof), roof(-1, p.frontRoof));
+  fill(0x21414f, cabin(-1, rear), cabin(1, rear), roof(1, p.rearRoof), roof(-1, p.rearRoof));
+  fill(0x355864, roof(-1, p.frontRoof), roof(1, p.frontRoof), cabin(1, front), cabin(-1, front));
+  const screen = (s: number, t: number) => between(roof(s, p.frontRoof), cabin(s, front), t);
+  const glassHighlight = (side: number, t: number): ShowroomPoint => {
+    const [x, h, z] = screen(side, t);
+    return [x, h + .004, z + .009];
+  };
+  fill(0x75989d, glassHighlight(-.86, .13), glassHighlight(.87, .13), glassHighlight(.88, .19), glassHighlight(-.86, .19));
+  if (vehicle.id.startsWith('tesla_') || vehicle.shape === 'sport') {
+    const glassRoof = (s: number, z: number): ShowroomPoint => [s * p.roofWidth * W, p.roof + .006, z * L];
+    fill(0x30474e, glassRoof(-.76, p.rearRoof + .045), glassRoof(.76, p.rearRoof + .045),
+      glassRoof(.76, p.frontRoof - .035), glassRoof(-.76, p.frontRoof - .035));
+  }
 
   for (const side of [-1, 1]) {
-    face('#182e38', [side * glassWidth, hood + .07, rearGlass], [side * roofWidth, roof, rearRoof],
-      [side * roofWidth, roof, frontRoof], [side * glassWidth, hood + .06, frontGlass]);
-    face('#496973', [side * roofWidth * 1.025, roof - .047, rearRoof + .05], [side * roofWidth * 1.025, roof - .047, frontRoof - .06],
-      [side * glassWidth * .994, hood + .13, frontGlass - .16], [side * glassWidth * .994, hood + .13, rearGlass + .16]);
-    face('#20343c', [side * roofWidth * 1.04, roof - .045, -.07], [side * roofWidth * 1.04, roof - .045, .045],
-      [side * glassWidth * 1.01, hood + .117, .045], [side * glassWidth * 1.01, hood + .117, -.07]);
-    const mirrorZ = frontGlass - .13;
-    face(paint(1.15), [side * w * .90, hood + .21, mirrorZ - .12], [side * w * 1.13, hood + .21, mirrorZ - .12],
-      [side * w * 1.14, hood + .14, mirrorZ + .085], [side * w * .92, hood + .14, mirrorZ + .085]);
-    face(paint(.69), [side * w * 1.012, hood - .075, -.26], [side * w * 1.012, hood - .075, -.04],
-      [side * w * 1.012, hood - .115, -.04], [side * w * 1.012, hood - .115, -.26]);
+    const upperA = roof(side, p.rearRoof), upperB = roof(side, p.frontRoof);
+    const lowerA = cabin(side, rear), lowerB = cabin(side, front);
+    fill(0x172a36, upperA, upperB, lowerB, lowerA);
+    const pane = (u: number, t: number): ShowroomPoint => {
+      const a = between(upperA, upperB, u), b = between(lowerA, lowerB, u);
+      const [x, h, z] = between(a, b, t);
+      return [x + side * .012, h, z];
+    };
+    const paneColor = side < 0 ? 0x4e747c : 0x365967;
+    fill(paneColor, pane(.058, .10), pane(.41, .10), pane(.43, .86), pane(.091, .86));
+    fill(paneColor, pane(.49, .10), pane(.93, .10), pane(.91, .86), pane(.48, .86));
+    fill(0x8ba7a8, pane(.53, .14), pane(.86, .14), pane(.82, .20), pane(.52, .20));
+    const z = front.z - .12;
+    const x = side * W * .88;
+    body(1.23, [x, front.height + .19, z - .10], [x + side * .24, front.height + .19, z - .10],
+      [x + side * .24, front.height + .11, z + .06], [x, front.height + .09, z + .06]);
   }
 
   for (const end of [-1, 1]) {
-    const z = end * l;
-    const fascia = end > 0 ? .77 : .80;
-    face(paint(.91), [-w * fascia, hood - .1, z], [w * fascia, hood - .1, z], [w * .82, .42, z], [-w * .82, .42, z]);
-    face(accent(.55), [-w * .75, .42, z * 1.002], [w * .75, .42, z * 1.002],
-      [w * .69, .27, z * .986], [-w * .69, .27, z * .986]);
-    const details = end > 0 ? frontDetails : rearDetails;
-    const light = end > 0 ? '#d9fbf5' : '#ff6366';
-    const decal = (color: string, ...points: Point[]) => details.push({ color, points });
+    const rim = section(end * L);
+    body(.93, [-rim.width, rim.height, rim.z], [rim.width, rim.height, rim.z],
+      [rim.width * .93, clearance, rim.z], [-rim.width * .93, clearance, rim.z]);
+    const endPoint = (x: number, h: number, offset = .009): ShowroomPoint => [x * rim.width, h, rim.z + end * offset];
+    const bumper = clearance + .07;
+    fill(0x24333a, endPoint(-.82, bumper + .11), endPoint(.82, bumper + .11), endPoint(.76, bumper), endPoint(-.76, bumper));
+    const lampY = rim.height - .036;
     for (const side of [-1, 1]) {
-      decal('#26363e', [side * w * .34, hood - .13, z], [side * w * .77, hood - .16, z],
-        [side * w * .73, hood - .26, z], [side * w * .39, hood - .22, z]);
-      decal(light, [side * w * .38, hood - .144, z], [side * w * .74, hood - .172, z],
-        [side * w * .71, hood - .211, z], [side * w * .42, hood - .192, z]);
-      decal('#4c5d64', [side * w * .59, .37, z], [side * w * .73, .37, z],
-        [side * w * .67, .31, z], [side * w * .58, .31, z]);
+      const light = end < 0 ? 0xff6971 : 0xe3ffff;
+      fill(0x273b43, endPoint(side * .41, lampY), endPoint(side * .98, lampY + .013),
+        endPoint(side * .91, lampY - .109), endPoint(side * .44, lampY - .088));
+      fill(light, endPoint(side * .47, lampY - .021, .017), endPoint(side * .94, lampY - .007, .017),
+        endPoint(side * .89, lampY - .064, .017), endPoint(side * .50, lampY - .057, .017));
     }
-    decal('#c0ccca', [-.19, .52, z], [.19, .52, z], [.19, .45, z], [-.19, .45, z]);
-    decal('#526168', [-.14, .493, z], [.14, .493, z], [.14, .477, z], [-.14, .477, z]);
-
+    fill(0xc9d4d1, endPoint(-.20, bumper + .12, .019), endPoint(.20, bumper + .12, .019),
+      endPoint(.20, bumper + .054, .019), endPoint(-.20, bumper + .054, .019));
   }
+
+  const floor: ShowroomPoint[] = [[-W * .75, clearance, -L * .91], [W * .75, clearance, -L * .91],
+    [W * .75, clearance, L * .91], [-W * .75, clearance, L * .91]];
+  fill(0x20292e, ...floor);
 
   for (const side of [-1, 1]) {
-    for (const axle of [-.68, .68]) {
-      const wheel = (radius: number, x: number): Point[] => Array.from({ length: 16 }, (_, i) => {
-        const angle = i * Math.PI / 8;
-        return [x, .34 + Math.cos(angle) * radius, l * axle + Math.sin(angle) * radius];
+    for (const axle of axleCenters) {
+      const outer = Math.min(W * .955, section(axle).width * .98);
+      const wheel = (r: number, x: number): ShowroomPoint[] => Array.from({ length: 24 }, (_, i) => {
+        const a = i * Math.PI / 12;
+        return [side * x, p.tire + Math.cos(a) * r, axle + Math.sin(a) * r];
       });
-      const inner = wheel(.34, side * w * .81);
-      const outer = wheel(.34, side * w * 1.065);
-      face('#171d22', ...inner);
-      outer.forEach((p, i) => {
-        const j = (i + 1) % outer.length;
-        face(i > 3 && i < 12 ? '#141b1e' : '#303a40', p, outer[j], inner[j], inner[i]);
+      const inner = wheel(p.tire, outer - .22), tread = wheel(p.tire, outer);
+      fill(0x181f27, ...inner);
+      tread.forEach((a, i) => {
+        const next = (i + 1) % tread.length;
+        fill(i < 6 || i >= 18 ? 0x333d42 : 0x1f282f, a, tread[next], inner[next], inner[i]);
       });
-      face('#141b20', ...outer);
-      face('#81949c', ...wheel(.222, side * w * 1.073));
-      face('#303d44', ...wheel(.176, side * w * 1.080));
-      const rim = wheel(.171, side * w * 1.088);
-      for (const i of [0, 3, 6, 9, 12, 15]) {
-        face('#c0cbd0', [side * w * 1.089, .34, l * axle], rim[i], rim[(i + 1) % rim.length]);
+      fill(0x18232c, ...tread);
+      fill(0x8d9ba0, ...wheel(p.tire * .69, outer + .008));
+      fill(0x35434d, ...wheel(p.tire * .55, outer + .016));
+      const rim = wheel(p.tire * .51, outer + .022);
+      for (let i = 0; i < rim.length; i += 4) {
+        fill(0xabbabf, [side * (outer + .025), p.tire, axle], rim[i], rim[(i + 1) % rim.length]);
       }
-      face('#adbcc2', ...wheel(.053, side * w * 1.095));
+      fill(0xc2cbd1, ...wheel(p.tire * .16, outer + .032));
     }
   }
-
-  return (ctx, yaw, x, y, scale) => {
-    const sin = Math.sin(yaw);
-    const cos = Math.cos(yaw);
-    const project = ({ color, points }: Face) => {
-      let depth = 0;
-      const shape = points.map(([width, height, length]) => {
-        const across = width * cos + length * sin;
-        const away = length * cos - width * sin;
-        depth += away + height * .48;
-        return [Math.round(x + across * scale), Math.round(y + (away * .42 - height) * scale)];
-      });
-      return { color, shape, depth: depth / shape.length };
-    };
-    const projected = faces.map(project).sort((a, b) => a.depth - b.depth);
-    if (cos > .19) projected.push(...frontDetails.map(project));
-    if (cos < -.19) projected.push(...rearDetails.map(project));
-
-    ctx.lineWidth = 1;
-    ctx.lineJoin = 'round';
-    for (const { color, shape } of projected) {
-      ctx.beginPath();
-      shape.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
-      ctx.closePath();
-      ctx.fillStyle = color;
-      ctx.strokeStyle = color;
-      ctx.fill();
-      ctx.stroke();
-    }
-  };
+  return faces;
 }

@@ -110,15 +110,11 @@
   .er-driving-hud.city-hud {
     display: none;
   }
-  .dhud-shortfall:not(:empty) {
-    order: -3;
-  }
-
-  body:has(.er-driving-hud:not(.hidden)) .er-topbar-pause {
+  body:has(.er-driving-hud.city-hud:not(.hidden)) .er-topbar-pause {
     display: none;
   }
 
-  .er-stage-panel:has(.er-driving-hud:not(.hidden)) .er-compact-drive {
+  .er-stage-panel:has(.er-driving-hud.city-hud:not(.hidden)) .er-compact-drive {
     display: flex;
     align-items: center;
     order: -1;

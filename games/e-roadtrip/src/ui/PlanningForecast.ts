@@ -60,7 +60,7 @@ export function renderPlanStart(level: LevelConfig, save: CampaignSave, f: PlanF
       <div class="plan-start-forecast">
         <span class="plan-start-state ${rating.stable ? 'stable' : f.valid ? 'caution' : 'depleted'}">${status}</span>
         <strong>${htmlText(rating.target)}</strong>
-        ${renderPufferBand(f.valid, f.exactFinalArrivalSocPct, true)}
+        <div class="plan-start-puffer"><span>Puffer-Poker</span>${renderPufferBand(f.valid, f.exactFinalArrivalSocPct, true)}</div>
       </div>
       ${start}
     </div>`;

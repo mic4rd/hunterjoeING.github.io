@@ -22,9 +22,11 @@
   image-rendering: pixelated;
 }
 
+.dealer-active #phaser-stage { height: calc(100% - 62px); }
+
 .dealer-nav {
   position: absolute;
-  bottom: 16px;
+  bottom: 4px;
   left: 50%;
   display: grid;
   grid-template-columns: auto minmax(68px, auto) auto;
@@ -190,7 +192,6 @@
     height: clamp(250px, 36svh, 440px);
     min-height: 0;
   }
-  .dealer-nav { bottom: 8px; }
   .dealer-panel {
     max-height: none;
     overflow: visible;

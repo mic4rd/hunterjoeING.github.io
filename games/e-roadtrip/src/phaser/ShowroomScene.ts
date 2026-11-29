@@ -1,19 +1,21 @@
 import * as Phaser from 'phaser';
 import type { VehicleSpec } from '../types';
 import { createShowroomCar } from './ShowroomCar';
-import { paintShowroom, SHOWROOM_HEIGHT, SHOWROOM_WIDTH } from './ShowroomArt';
+import { paintShowroom, pixelEllipse } from './ShowroomArt';
+import { SHOWROOM_CAMERA, SHOWROOM_HEIGHT, SHOWROOM_WIDTH, showroomProfile, showroomProjection, wheelContacts } from './ShowroomGeometry';
+import { ShowroomRaster } from './ShowroomRaster';
 
 const TEXTURE = 'er-showroom';
 const ANGLE = .62;
-const FLOOR_Y = 217;
 const MOTION_STEP_MS = 48;
 
 export class ShowroomScene extends Phaser.Scene {
   private art!: HTMLCanvasElement;
   private carLayer!: HTMLCanvasElement;
+  private raster!: ShowroomRaster;
   private texture!: Phaser.Textures.CanvasTexture;
   private sceneImage!: Phaser.GameObjects.Image;
-  private paintCar!: ReturnType<typeof createShowroomCar>;
+  private mesh!: ReturnType<typeof createShowroomCar>;
   private vehicle!: VehicleSpec;
   private isLight!: () => boolean;
   private light = false;
@@ -38,11 +40,12 @@ export class ShowroomScene extends Phaser.Scene {
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.art = this.createLayer();
     this.carLayer = this.createLayer();
+    this.raster = new ShowroomRaster(this.carLayer.getContext('2d')!);
     this.light = this.isLight();
     paintShowroom(this.art.getContext('2d')!, this.light);
     this.texture = this.textures.createCanvas(TEXTURE, SHOWROOM_WIDTH, SHOWROOM_HEIGHT)!;
     this.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    this.paintCar = createShowroomCar(this.vehicle);
+    this.mesh = createShowroomCar(this.vehicle);
     this.sceneImage = this.add.image(0, 0, TEXTURE);
     this.fitStage();
     this.draw();
@@ -57,7 +60,7 @@ export class ShowroomScene extends Phaser.Scene {
 
   setVehicle(vehicle: VehicleSpec): void {
     this.vehicle = vehicle;
-    this.paintCar = createShowroomCar(vehicle);
+    this.mesh = createShowroomCar(vehicle);
     this.yaw = ANGLE;
     this.dirty = true;
   }
@@ -85,30 +88,36 @@ export class ShowroomScene extends Phaser.Scene {
 
   private fitStage(): void {
     const { width, height } = this.scale;
-    this.sceneImage.setPosition(width / 2, height / 2)
-      .setScale(Math.max(width / SHOWROOM_WIDTH, height / SHOWROOM_HEIGHT));
+    const scale = Math.max(width / SHOWROOM_WIDTH, height / SHOWROOM_HEIGHT);
+    const centerY = Math.max(height / 2, (SHOWROOM_HEIGHT / 2 - 8) * scale);
+    this.sceneImage.setPosition(width / 2, centerY).setScale(scale);
   }
 
   private draw(): void {
     this.dirty = false;
     const ctx = this.texture.context;
     const car = this.carLayer.getContext('2d')!;
-    const { width, height } = this.carLayer;
-    car.clearRect(0, 0, width, height);
-    this.paintCar(car, this.yaw, width / 2, FLOOR_Y, 56);
-
     ctx.drawImage(this.art, 0, 0);
+
+    const { x, y, platformRadius, pitch, scale } = SHOWROOM_CAMERA;
+    const rx = platformRadius * scale - 4;
+    const ry = platformRadius * scale * Math.sin(pitch) - 3;
+    this.raster.draw(car, this.mesh, this.yaw, true);
     ctx.save();
-    ctx.globalAlpha = .19;
-    ctx.translate(0, FLOOR_Y * 1.37);
-    ctx.scale(1, -.37);
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.globalAlpha = this.light ? .12 : .10;
     ctx.drawImage(this.carLayer, 0, 0);
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(16,25,32,.43)';
-    ctx.beginPath();
-    ctx.ellipse(width / 2 + 6, FLOOR_Y + 2, 104, 21, Math.sin(this.yaw) * .15, 0, Math.PI * 2);
-    ctx.fill();
+    const project = showroomProjection(this.yaw);
+    for (const contact of wheelContacts(showroomProfile(this.vehicle))) {
+      const point = project(contact);
+      pixelEllipse(ctx, point.x, point.y + 1, 11, 4, '#18263077');
+      pixelEllipse(ctx, point.x, point.y, 7, 2, '#182630bf');
+    }
+    this.raster.draw(car, this.mesh, this.yaw);
     ctx.drawImage(this.carLayer, 0, 0);
     this.texture.refresh();
   }

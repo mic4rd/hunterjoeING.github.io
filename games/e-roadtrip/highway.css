@@ -1,0 +1,131 @@
+body:has(.highway-active) #btn-arcade-theme,
+body:not(:has(.highway-active)) #btn-menu-theme {
+  display: none;
+}
+
+.er-workspace.highway-active .er-stage-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.er-workspace.highway-active #phaser-stage {
+  order: 1;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+.er-workspace.highway-active .er-driving-hud {
+  position: relative;
+  inset: auto;
+  order: -1;
+  flex: 0 0 auto;
+  max-height: min(48%, 330px);
+  padding: 5px 8px;
+  gap: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.highway-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.highway-tools .highway-tools-panel {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  box-shadow: none;
+  order: 0;
+}
+
+.highway-tools .highway-tools-panel[open] {
+  grid-column: 1 / -1;
+}
+
+.highway-tools .highway-tools-panel summary {
+  display: list-item;
+  align-content: center;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 10px;
+  cursor: pointer;
+  color: var(--text-main);
+  font: 700 12px var(--font-ui);
+}
+
+.highway-tools summary small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-left: 11px;
+}
+
+.highway-tools summary small:empty,
+.highway-tools details[open] summary small {
+  display: none;
+}
+
+.highway-active .dhud-controls {
+  margin: 0 5px 5px;
+  border-radius: 7px;
+  background: var(--bg-card);
+}
+
+.highway-active .dhud-btn,
+.highway-active .dhud-action,
+.highway-active .dhud-speed-slider {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.highway-active .dhud-speed {
+  align-items: center;
+  grid-template-columns: auto auto minmax(45px, 1fr);
+}
+
+.highway-active .dhud-tempo {
+  white-space: normal;
+}
+
+.highway-active .dhud-stop-card:not([hidden]) {
+  order: -1;
+  align-self: stretch;
+}
+
+.highway-nav {
+  padding: 0 9px 8px;
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.highway-nav .stage-map {
+  max-width: 270px;
+}
+
+.highway-a11y {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 920px) {
+  .highway-active .dhud-presets {
+    flex-wrap: wrap;
+  }
+
+  .highway-active .dhud-presets .dhud-btn {
+    flex: 0 1 44px;
+  }
+}
