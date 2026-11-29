@@ -30,11 +30,11 @@ export class DomStub {
   setAttribute(key, value) { this.attrs[key] = value; }
   removeAttribute(key) { delete this.attrs[key]; }
 
-  dispatch(name) {
+  dispatch(name, event) {
     const listener = this.listeners.get(name);
     if (!listener) return;
     if (listener.once) this.listeners.delete(name);
-    listener.callback();
+    listener.callback(event);
   }
 
   click() { this.dispatch('click'); }

@@ -838,15 +838,17 @@ class ERoadtripController {
     const highwayPreview = kind === 'autobahn' || kind === 'autobahn-needs';
     const busyCockpit = kind === 'autobahn-needs';
     const level2 = ['level2plan', 'level2hotel', 'level2arrival', 'level2rain', 'level2wc'].includes(kind);
-    if (level2 || kind === 'level3plan') {
+    const winterPlanner = kind === 'level3plan' || kind === 'level3stopps';
+    if (level2 || winterPlanner) {
       this.level = getLevelById(level2 ? 'level_2_family_summer' : WINTER_LEVEL_ID);
       this.bridge.level = this.level;
       if (level2) this.save.unlockedLevelOrder = Math.max(this.save.unlockedLevelOrder, this.level.order);
       this.plan = createPlayerPlan(this.level, this.save.ownedVehicleId || 'mg4_standard', this.save);
       this.bridge.plan = this.plan;
-      if (kind.endsWith('plan')) this.renderPlanning();
+      if (kind === 'level3stopps') this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
+      if (kind === 'level2plan' || winterPlanner) this.renderPlanning();
     }
-    if (['signs', 'plan', 'plan-auto', 'plan-stopps', 'plan-alles', 'menu', 'level2plan', 'level3plan'].includes(kind)) {
+    if (winterPlanner || ['signs', 'plan', 'plan-auto', 'plan-stopps', 'plan-stopps-mix', 'plan-alles', 'menu', 'level2plan'].includes(kind)) {
       if (kind === 'menu') {
         const map = this.game.scene.getScene('EuropeMapScene');
         map.events.once(Phaser.Scenes.Events.CREATE, () => {
@@ -1549,9 +1551,17 @@ class ERoadtripController {
       this.plan = createPlayerPlan(this.level, 'mg4_standard', this.save);
       this.maybeStartPreview();
     } else if (preview) {
+      if (preview === 'plan-stopps-mix') {
+        const fresh = migrateCampaignSave();
+        this.save = buyVehicle(fresh, this.level, 'mg4_standard') ?? fresh;
+        this.plan = createPlayerPlan(this.level, 'mg4_standard', this.save);
+        // Omit one return charge so a later empty stage reaches 9% before the next planned charge.
+        this.plan.plannedStops = this.plan.plannedStops.filter(stop => stop.chargerId !== 'chg_bad_oeynhausen_ewego');
+        this.bridge.plan = this.plan;
+      }
       if (!this.save.ownedVehicleId) this.save = buyVehicle(this.save, this.level, this.plan.vehicleId) ?? this.save;
       this.planningUI.setView(planningPreviewView(preview));
-      if (preview === 'plan-stopps') this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
+      if (preview === 'plan-stopps' || preview === 'plan-stopps-mix') this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
       this.plannerEl.classList.remove('hidden');
       this.renderPlanning();
       this.maybeStartPreview();

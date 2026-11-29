@@ -33,6 +33,6 @@ export function rememberPlanningView(view: PlanningView): void {
 
 export function planningPreviewView(preview: string): PlanningView {
   if (preview === 'plan-auto') return { step: 'car', all: false };
-  if (preview === 'plan-stopps') return { step: 'stops', all: false };
+  if (['plan-stopps', 'plan-stopps-mix', 'level3stopps'].includes(preview)) return { step: 'stops', all: false };
   return { step: 'route', all: preview === 'plan-alles' };
 }

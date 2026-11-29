@@ -2,6 +2,7 @@ import {
   CampaignSave,
   ChargerNetwork,
   LevelConfig,
+  LevelRouteLegSpec,
   ProviderFilterMap,
   RouteOption,
   TripPlan,
@@ -9,21 +10,21 @@ import {
 } from '../types';
 import { getVehicleById } from '../data/vehicles';
 import { roamingPriceForProvider } from '../data/subscriptions';
-import { CHARGERS, getCityById, getEdgeById } from '../data/europeMap';
+import { CHARGERS, getEdgeById } from '../data/europeMap';
 import { LEVELS } from '../data/levels';
 import { WINTER_LEVEL_ID } from '../sim/WinterDriving';
-import { HOTEL_AC, REST_AREA_STAY_MINUTES } from '../data/events';
+import { HOTEL_AC } from '../data/events';
 import {
   getActiveRouteLegs,
   getActiveRouteOption,
   getReturnRouteOption,
   isStationOnLeg,
   levelHasReturnRoutes,
+  LegForecast,
   MESSE_CHARGE_MINUTES,
   PlanForecast,
   routeOutboundLegs,
   routeReturnLegs,
-  activeSignKmh,
   snapSpeedKmh
 } from '../sim/RoutePlanner';
 import { speedSignHtml } from './speedSign';
@@ -39,6 +40,7 @@ import { PLANNING_STEPS, readPlanningView, rememberPlanningView, type PlanningSt
 
 /** Map filter "Alle Ladestationen" starts off so the planning map stays uncluttered. */
 export const DEFAULT_SHOW_ALL_CHARGERS = false;
+const STAGE_CHARGE_RESERVE_PCT = 10;
 
 export interface PlanningCallbacks {
   onPlanChanged: () => void;
@@ -112,6 +114,8 @@ export class PlanningUI {
   private filterBarEl: HTMLElement | null;
   private view = readPlanningView();
   private cb: PlanningCallbacks;
+  private chargerContext = '';
+  private chargerDisclosures = new Map<number, { open: boolean; manualOpen?: boolean; recommended: boolean; stopCount: number }>();
 
   constructor(root: HTMLElement, cb: PlanningCallbacks, filterBarEl?: HTMLElement | null) {
     this.root = root;
@@ -142,6 +146,7 @@ export class PlanningUI {
     const previousScroll = this.root.querySelector<HTMLElement>('.plan-scroll')?.scrollTop ?? 0;
     const tariffsOpen = this.root.querySelector<HTMLDetailsElement>('.plan-other-tariffs')?.open ?? false;
     const focusId = this.root.contains?.(document.activeElement) ? document.activeElement?.id : undefined;
+    this.rememberChargerDisclosures(level, plan);
 
     if (this.filterBarEl && providerFilter) {
       this.renderMapFilterBar(level, plan, selectedVehicle, providerFilter, showChargerStations);
@@ -156,9 +161,6 @@ export class PlanningUI {
           const advice = adviseSubscription(level, forecast, selectedVehicle);
           return `
             ${this.renderOwnedVehicle(hasCar ? selectedVehicle : undefined)}
-            <h3>Reisetempo</h3>
-            ${this.renderStageSelect(forecast, clampedLegIdx, 'tempo')}
-            ${this.renderTravelSpeed(level, plan, forecast, clampedLegIdx)}
             <h3>Ladetarif</h3>
             <p class="plan-advice"><strong>Abo-Vorschlag</strong> ${htmlText(advice.text)}</p>
             ${this.renderSubsTab(level, plan, selectedVehicle, advice.id, tariffsOpen)}`;
@@ -386,75 +388,54 @@ export class PlanningUI {
       </details>`;
   }
 
-  private renderStageSelect(forecast: PlanForecast, selectedLegIndex: number, field: 'tempo' | 'stopps'): string {
-    return `
-      <label class="plan-stage-picker" for="plan-stage-${field}">Etappe wählen
-        <select class="er-select" id="plan-stage-${field}" data-plan-leg>
-          ${forecast.legForecasts.map(leg => `<option value="${leg.legIndex}"${selectedLegIndex === leg.legIndex ? ' selected' : ''}>
-            ${leg.legIndex + 1} · ${htmlText(leg.label)}
-          </option>`).join('')}
-        </select>
-      </label>`;
-  }
-
-  private renderTravelSpeed(level: LevelConfig, plan: TripPlan, forecast: PlanForecast, index: number): string {
-    const lf = forecast.legForecasts[index];
-    if (!lf) return '';
-    const spec = getActiveRouteLegs(level, plan)[index];
+  private renderLegCard(
+    lf: LegForecast,
+    spec: LevelRouteLegSpec,
+    hotelAc: PlanForecast['hotelAc'],
+    maximum: number,
+    selected: boolean,
+    suggested: boolean,
+    chargers: string
+  ): string {
+    const index = lf.legIndex;
     const edge = getEdgeById(spec.edgeId);
-    const vehicle = getVehicleById(plan.vehicleId);
-    const maximum = snapSpeedKmh(vehicle.maxSpeedKmh, vehicle.maxSpeedKmh);
-    const speed = snapSpeedKmh(lf.targetSpeedKmh, maximum);
-    const sign = activeSignKmh(edge, lf.weather);
+    const minimum = Math.min(40, maximum);
+    const speed = snapSpeedKmh(lf.targetSpeedKmh, maximum, minimum);
+    const sign = lf.speedLimitKmh;
     const over = sign > 0 && speed > sign;
-    const risk = lf.policeRisk > 0.45 ? 'Hohes Blitzer-Risiko' : lf.policeRisk > 0.25 ? 'Erhöhtes Blitzer-Risiko' : 'Geringes Blitzer-Risiko';
-    return `
-      <div class="leg-card">
-        <div class="leg-top">
-          ${speedSignHtml(lf.speedLimitKmh)}
-          <div class="leg-title-block"><strong>${htmlText(lf.highwayName)}</strong><span>${lf.distanceKm} km · Ø ${lf.cruiseKmh} km/h im Verkehr</span></div>
-        </div>
-        <div class="leg-controls">
-          <label for="plan-speed-${index}">Zieltempo <strong class="${over ? 'speed-over-limit' : ''}" data-speed-readout="${index}">${speed} km/h</strong></label>
-          <input type="range" id="plan-speed-${index}" class="leg-speed-slider${over ? ' over-limit' : ''}" data-leg="${index}" data-sign="${sign}" min="40" max="${maximum}" step="5" value="${speed}"${over ? ' title="über dem Temposchild"' : ''} />
-          <span class="leg-meta">${risk} · Verbrauch ${formatConsumption(lf.consumptionKwh100)}${edge.speedLimitRainKmh ? ` · ${edge.speedLimitRainKmh} km/h bei Regen` : ''}</span>
-        </div>
-      </div>`;
-  }
-
-  private renderStopStep(level: LevelConfig, plan: TripPlan, save: CampaignSave, forecast: PlanForecast, selectedLegIndex: number): string {
-    const vehicle = getVehicleById(plan.vehicleId);
-    const activeLegs = getActiveRouteLegs(level, plan);
-    const spec = activeLegs[selectedLegIndex];
-    const lf = forecast.legForecasts[selectedLegIndex];
-    if (!spec || !lf) return renderPlanningForecast(level, forecast, vehicle);
-    const stageChargers = CHARGERS.filter(station => isStationOnLeg(station, spec));
-    const proposedLegs = suggestedLegs(level, plan, save);
-    const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
-    const count = plan.plannedStops.length;
-    const hotelAc = forecast.hotelAc;
+    const riskBadge = lf.policeRisk > 0.45
+      ? '<span class="risk-pill high">📸 Hohes Blitzer-Risiko</span>'
+      : lf.policeRisk > 0.25
+        ? '<span class="risk-pill med">⚠️ Erhöhtes Blitzer-Risiko</span>'
+        : '<span class="risk-pill low">🟢 Geringes Blitzer-Risiko</span>';
+    const rainActive = lf.weather === 'rain' || lf.weather === 'storm';
+    const rainNote = edge.speedLimitRainKmh
+      ? `<div class="leg-rain-cap">🌧️ Frankreich: ${edge.speedLimitKmh} km/h, bei Regen ${edge.speedLimitRainKmh} km/h.${rainActive ? ' Auf dieser Etappe gilt das Regenlimit.' : ''}</div>`
+      : '';
     const overnightNote = spec.overnightAtEnd
       ? `<div class="leg-overnight">🏨 Abends Übernachtung. Hotel mit AC, Spa und Frühstücksbuffet: ${HOTEL_AC.lodgingEur}&nbsp;€.
-        ${hotelAc?.legIndex === lf.legIndex
+        ${hotelAc?.legIndex === index
           ? `Akku ${displaySoc(hotelAc.arriveSoc)} → ${displaySoc(hotelAc.departSoc)} (${hotelAc.minutes} Min. Ladezeit). ${hotelAc.reachable ? `Am Reiseziel: ${displaySoc(hotelAc.finalSocPct)}.` : 'Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
           : 'Das Hotel ist mit dem aktuellen Ladeplan nicht erreichbar.'}
         Die Hauptprognose rechnet mit der Hotelnacht und der Akkuladung bei Ankunft, wie im Budgethotel ohne AC. Schlafen im Auto kostet 2&nbsp;% Akku und birgt ein Einbruchrisiko von 10&nbsp;%.</div>`
       : '';
 
     return `
-      ${this.renderStageSelect(forecast, selectedLegIndex, 'stopps')}
-      <div class="plan-stops-row">
-        <span>${hasSuggestions ? 'Vorschlag · ' : ''}${count === 1 ? '1 geplanter Ladestopp' : `${count} geplante Ladestopps`} insgesamt</span>
-        ${count ? '<button type="button" id="btn-clear-stops" class="plan-text-btn" title="Alle Ladestopps der Reise entfernen">Stopps leeren</button>' : ''}
-      </div>
-      <div class="leg-card active-stage" data-leg-card="${lf.legIndex}">
+      <div class="leg-card${selected ? ' active-stage' : ''}" data-leg-card="${index}">
         <div class="leg-top">
+          ${speedSignHtml(sign)}
           <div class="leg-title-block">
-            <strong>Etappe ${lf.legIndex + 1} · ${htmlText(lf.label)}</strong>
-            <span class="leg-meta">${htmlText(lf.highwayName)} · ${lf.distanceKm} km</span>
+            <button type="button" class="leg-select" id="plan-leg-${index}" aria-pressed="${selected}">${selected ? '<span aria-hidden="true">📍 </span>' : ''}Etappe ${index + 1}: ${htmlText(lf.label)}</button>
+            <span class="leg-meta">${htmlText(lf.highwayName)} · ${lf.distanceKm} km · ⛰️ +${lf.elevationGainM}/−${lf.elevationLossM} m · 🚦 Stau ${Math.round(lf.trafficRisk * 100)} % · ${htmlText(lf.weather)}${edge.tollEur ? ` · Maut ${edge.tollEur.toFixed(2)} €` : ''}</span>
           </div>
-          <div class="leg-soc ${lf.endSocPct < 10 ? 'danger' : ''}">${displaySoc(lf.startSocPct)} → <strong>${displaySoc(lf.endSocPct)}</strong></div>
+          <div class="leg-soc ${lf.endSocPct < STAGE_CHARGE_RESERVE_PCT ? 'danger' : ''}">${displaySoc(lf.startSocPct)} → <strong>${displaySoc(lf.endSocPct)}</strong></div>
         </div>
+        <div class="leg-controls">
+          <label for="plan-speed-${index}">Zieltempo <strong class="${over ? 'speed-over-limit' : ''}" data-speed-readout="${index}">${speed} km/h</strong> (max. ${maximum}) · Ø ${lf.cruiseKmh} km/h im Verkehr (${formatConsumption(lf.consumptionKwh100)})</label>
+          <input type="range" id="plan-speed-${index}" class="leg-speed-slider${over ? ' over-limit' : ''}" data-leg="${index}" data-sign="${sign}" min="${minimum}" max="${maximum}" step="5" value="${speed}"${over ? ' title="über dem Temposchild"' : ''} />
+          ${riskBadge}
+        </div>
+        ${rainNote}
         ${overnightNote}
         ${
           lf.stopSummaries.length > 0
@@ -464,7 +445,7 @@ export class PlanningUI {
                     ss => `
                     <div class="planned-stop-pill">
                       <div class="psp-info">
-                        <span>⚡ <b class="station-name" title="${htmlText(ss.station.name)}">${htmlText(ss.station.name)}</b>${proposedLegs.has(lf.legIndex) ? ' · Vorschlag' : ''} · Ankunft <strong class="${ss.arriveSoc <= 8 ? 'text-danger' : ''}">${displaySoc(ss.arriveSoc)}</strong>${ss.blockedDepartSoc === undefined
+                        <span>⚡ <b class="station-name" title="${htmlText(ss.station.name)}">${htmlText(ss.station.name)}</b>${suggested ? ' · Vorschlag' : ''} · Ankunft <strong class="${ss.arriveSoc <= 8 ? 'text-danger' : ''}">${displaySoc(ss.arriveSoc)}</strong>${ss.blockedDepartSoc === undefined
                           ? ` → Abfahrt <strong>${displaySoc(ss.departSoc)}</strong> (~${ss.minutes} Min · ${ss.costEur.toFixed(2)} €)`
                           : ` · Abfahrt bei freiem Platz (50&nbsp;%): <strong>${displaySoc(ss.departSoc)}</strong> (${ss.minutes} Min · ${ss.costEur.toFixed(2)} €) · bei Belegung: <strong>${displaySoc(ss.blockedDepartSoc)}</strong>`}</span>
                         <label class="psp-soc-ctl">
@@ -479,22 +460,81 @@ export class PlanningUI {
               </div>`
             : ''
         }
+        ${chargers}
+      </div>`;
+  }
+
+  private renderStopStep(level: LevelConfig, plan: TripPlan, save: CampaignSave, forecast: PlanForecast, selectedLegIndex: number): string {
+    const vehicle = getVehicleById(plan.vehicleId);
+    const activeLegs = getActiveRouteLegs(level, plan);
+    if (forecast.legForecasts.length === 0) return renderPlanningForecast(level, forecast, vehicle);
+    const outbound = getActiveRouteOption(level, plan);
+    const inbound = getReturnRouteOption(level, plan);
+    const proposedLegs = suggestedLegs(level, plan, save);
+    const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
+    const count = plan.plannedStops.length;
+    const maximum = snapSpeedKmh(vehicle.maxSpeedKmh, vehicle.maxSpeedKmh);
+
+    return `
+      <div class="plan-stops-row">
+        <span>${hasSuggestions ? 'Vorschlag · ' : ''}${count === 1 ? '1 geplanter Ladestopp' : `${count} geplante Ladestopps`} insgesamt</span>
+        ${count ? '<button type="button" id="btn-clear-stops" class="plan-text-btn" title="Alle Ladestopps der Reise entfernen">Stopps leeren</button>' : ''}
+      </div>
+      <div class="route-legs-list">
+        ${forecast.legForecasts.map(lf => {
+          const index = lf.legIndex;
+          const spec = activeLegs[index];
+          const isReturn = !!spec.reverse;
+          const firstOfDirection = index === 0 || !!activeLegs[index - 1].reverse !== isReturn;
+          const heading = isReturn ? `⬅️ Rückweg · ${inbound.shortLabel}` : `➡️ Hinweg · ${outbound.shortLabel}`;
+          const chargers = this.renderLegChargers(lf, spec, plan, vehicle);
+          return `${firstOfDirection ? `<h3 class="leg-direction">${htmlText(heading)}</h3>` : ''}
+            ${this.renderLegCard(lf, spec, forecast.hotelAc, maximum, index === selectedLegIndex, proposedLegs.has(index), chargers)}`;
+        }).join('')}
       </div>
       <h3>Reiseprognose</h3>
       ${renderPlanningForecast(level, forecast, vehicle)}
-      <div class="charger-directory">
-        <h4>⚡ Ladepunkte auf dieser Etappe (${stageChargers.length})</h4>
+    `;
+  }
+
+  private rememberChargerDisclosures(level: LevelConfig, plan: TripPlan): void {
+    const context = `${level.id}:${plan.vehicleId}:${plan.selectedRouteId}:${plan.returnRouteId ?? ''}`;
+    if (context !== this.chargerContext) {
+      this.chargerContext = context;
+      this.chargerDisclosures.clear();
+      return;
+    }
+    // Read the live state before replacing the markup, even if a native toggle event is still pending.
+    this.root.querySelectorAll<HTMLDetailsElement>('[data-leg-chargers]').forEach(details => {
+      const saved = this.chargerDisclosures.get(Number(details.dataset.legChargers));
+      if (saved && saved.open !== details.open) saved.manualOpen = details.open;
+    });
+  }
+
+  private renderLegChargers(lf: LegForecast, spec: LevelRouteLegSpec, plan: TripPlan, vehicle: VehicleSpec): string {
+    const index = lf.legIndex;
+    const stations = CHARGERS.filter(station => isStationOnLeg(station, spec));
+    const stopCount = lf.stopSummaries.length;
+    const isLow = (socPct: number) => socPct < STAGE_CHARGE_RESERVE_PCT;
+    // The exact driving sections also reveal local depletion or a dip before Alpine recuperation.
+    const recommended = isLow(lf.startSocPct) || isLow(lf.endSocPct) || lf.stopSummaries.some(stop => isLow(stop.arriveSoc)) ||
+      lf.socSections.some(section => isLow(section.startSocPct) || isLow(section.endSocPct));
+    const previous = this.chargerDisclosures.get(index);
+    const keepClosed = previous?.recommended === recommended && previous.stopCount === stopCount;
+    const manualOpen = previous?.manualOpen === false && !keepClosed ? undefined : previous?.manualOpen;
+    const open = manualOpen ?? (recommended || stopCount > 0);
+    this.chargerDisclosures.set(index, { open, manualOpen, recommended, stopCount });
+
+    return `
+      <details class="leg-chargers" data-leg-chargers="${index}"${open ? ' open' : ''}>
+        <summary id="plan-chargers-${index}">Ladepunkte (${stations.length})${recommended ? ' <strong class="leg-charge-recommendation">Ladestopp empfohlen</strong>' : ''}</summary>
         <div class="charger-cards">
-          ${
-            stageChargers.length === 0
-              ? '<div class="chg-empty">Auf dieser Etappe liegen keine Ladepunkte.</div>'
-              : stageChargers
-            .map(st => {
+          ${stations.length === 0
+            ? '<div class="chg-empty">Auf dieser Etappe liegen keine Ladepunkte.</div>'
+            : stations.map(st => {
               const tariff = getBestPriceForStation(st, plan.subscriptionIds, vehicle);
               const subscribed = isProviderSubscribed(st.network, plan.subscriptionIds, vehicle.isTesla);
-              const plannedHere = plan.plannedStops.some(
-                s => s.chargerId === st.id && s.legIndex === selectedLegIndex
-              );
+              const plannedHere = lf.stopSummaries.some(stop => stop.station.id === st.id);
               return `
               <div class="chg-card ${plannedHere ? 'selected' : ''} ${subscribed ? 'with-sub' : 'roaming'}">
                 <div class="chg-top">
@@ -522,15 +562,13 @@ export class PlanningUI {
                     : ''
                 }
                 <div class="chg-actions">
-                  <button type="button" class="er-mini-btn add-stop-btn" data-chg-id="${st.id}" data-leg-idx="${selectedLegIndex}" ${plannedHere ? 'disabled' : ''}>${plannedHere ? '✓ Eingeplant' : st.fairStay ? '+ Messe-AC einplanen' : '+ Stopp einplanen'}</button>
+                  <button type="button" class="er-mini-btn add-stop-btn" data-chg-id="${st.id}" data-leg-idx="${index}" ${plannedHere ? 'disabled' : ''}>${plannedHere ? '✓ Eingeplant' : st.fairStay ? '+ Messe-AC einplanen' : '+ Stopp einplanen'}</button>
                 </div>
               </div>
             `;
-            })
-            .join('')
-          }
+            }).join('')}
         </div>
-      </div>
+      </details>
     `;
   }
 
@@ -576,10 +614,16 @@ export class PlanningUI {
       });
     });
 
-    this.root.querySelectorAll<HTMLSelectElement>('[data-plan-leg]').forEach(select => {
-      select.addEventListener('change', () => {
+    this.root.querySelectorAll<HTMLElement>('[data-leg-card]').forEach(card => {
+      const index = Number(card.dataset.legCard);
+      const selectLeg = () => {
+        if (index === selectedLegIndex) return;
         SoundFX.click();
-        this.cb.onSelectLeg(Number(select.value));
+        this.cb.onSelectLeg(index);
+      };
+      card.querySelector('.leg-select')?.addEventListener('click', selectLeg);
+      card.addEventListener('click', event => {
+        if (!(event.target as Element | null)?.closest('input, button, label, details')) selectLeg();
       });
     });
 
