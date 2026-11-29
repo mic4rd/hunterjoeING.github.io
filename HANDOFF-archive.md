@@ -2,6 +2,17 @@
 
 Ältere Session-Einträge in ihrer damaligen Fassung. Zurück zum [aktuellen Handoff](HANDOFF.md).
 
+### 2026-11-29 – Michi / Codex CLI · gpt-6.2-sol xhigh – Sachschäden als Punkteabzug (t241u)
+
+- **Branch und Stand** · `codex/eroadtrip-ux-quick` · Ausgangsstand im Fork `e35ab85` · SHA `79190fd` (**Orchestrator**) · kein Commit durch Codex · Doku `d588f21` · in den Fork gepusht, HEAD `123e967` · kein PR. [Teststand auf Fork-Pages](https://mic4rd.github.io/hunterjoeING.github.io/games/e-roadtrip/).
+- **Erledigt** · Statische Stadt- und Passkontakte lassen die Kapsel an der Kante gleiten. Treffer buchen stufenweise Minuspunkte mit Abstand und Deckel pro Level, kurzem Toast und negativem Fahrtbucheintrag. Aachens erster harter Stoß zeigt den gelben Hinweis und bleibt straffrei. Pylonen, Verkehrsdialog und Autobahn behalten ihre bisherige Logik.
+- **Geprüft** · `npm run typecheck`, `npm run build`, `node --check` für das Bundle und geänderte JS-/MJS-Dateien, `npm test` (235 → 240, alle grün), Versionsprüfung gegen `upstream/main`, `git diff --check` und Abgleich der Lock-Zeilen 10–22 gegen den Fork-Branch.
+- **Browser** · 16 PNGs unter `/home/box/projects/shot/eroadtrip-ux/property-damage-2026-11-29/` bei 1280 × 800 und 390 × 844 in Hell und Dunkel. Lokale Vorschauen zeigen die Lanxess Arena und die Fernpass-Leitplanke mit Toast, den gelben Aachen-Hinweis und den Kölner Verkehrsdialog. Der Pass-Einstieg wurde nur im lokalen Screenshot-Test ergänzt. Externe Anfragen gesperrt, 0 POSTs und 0 Seitenfehler.
+- **GitHub** · Offene Issues und PRs in Upstream und Fork mit `gh issue list` und `gh pr list` geprüft. Upstream 0 Issues und 0 PRs. Im Fork sind Issues deaktiviert, 0 offene PRs.
+- **Offen** · Fahrprobe mit Touch auf echten Mobilgeräten. Der Fork-Teststand für diese Runde folgt nach Übernahme durch den Orchestrator.
+- **Orchestrator-Sichtprüfung** · Toast „Schäden am Fahrzeug −30“ ist in Stadt und Pass lesbar, kein Modal. Aachen zeigt gelben Ring und „Zurück auf die Fahrspur“ ohne Punkte. Verkehrsdialog ist unverändert. Die Stufe richtet sich nach dem vollen Tempo, nicht nach dem Anteil gegen die Wand. Ein frontaler Treffer setzt das Tempo weiter auf 0. Parkende Autos zählen jetzt als Sachschaden. Changelog-Wort „höchstens“ vom Orchestrator in „nur“ geändert.
+- Version/Release-Eintrag geprüft (shared/releases.js, Regel 10). v0.7.0 bleibt unveröffentlicht. Der fünfte von fünf Stichpunkten ergänzt Sachschäden und behält den Satz zur Orientierung in Aachen. Autor Michi · Sol 6.2.
+
 ### 2026-11-29 – Michi / Codex CLI · gpt-6.2-sol xhigh – AWD-Fahrbonus in Pass- und Stadtsequenzen (t240u)
 
 - **Branch und Stand** · `codex/eroadtrip-ux-quick`. SHA `119efbd` (**Orchestrator**, enthält AWD, Bordcomputer und Taycan 22 kW AC in einem Commit) · kein Commit durch Codex · Doku `d4c614c` · in den Fork gepusht, HEAD `47d98d8` · kein PR. [Teststand auf Fork-Pages](https://mic4rd.github.io/hunterjoeING.github.io/games/e-roadtrip/)
