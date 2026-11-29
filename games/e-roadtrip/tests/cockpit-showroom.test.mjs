@@ -145,6 +145,9 @@ export default function register(test, game) {
     const models = VEHICLES.map(car => ({ id: car.id, ...showroomProfile(car) }));
     const order = key => [...models].sort((a, b) => a[key] - b[key]).map(model => model.id);
     assert.equal(order('halfLength')[0], 'vw_id3_pro');
+    assert.deepEqual(models.find(model => model.id === 'vw_id3_pro').dimensions, [4053, 1816, 1530, 2592]);
+    assert.deepEqual(models.find(model => model.id === 'tesla_model_y_lr').dimensions, [4790, 1921, 1624, 2890]);
+    assert.deepEqual(order('halfLength').slice(4, 6), ['xpeng_g6_lr', 'tesla_model_y_lr']);
     assert.deepEqual(order('halfLength').slice(-3), ['vw_id7_tourer', 'porsche_taycan', 'tesla_model_s_2015']);
     assert.equal(order('roof')[0], 'porsche_taycan');
     assert.deepEqual(order('roof').slice(-2), ['tesla_model_y_lr', 'xpeng_g6_lr']);
@@ -176,6 +179,33 @@ export default function register(test, game) {
     }
   });
 
+  test('Polo and Juniper glazing gives the two hatches shorter bonnets and steeper backs than the Model 3', () => {
+    function proportions(id) {
+      const car = VEHICLES.find(vehicle => vehicle.id === id);
+      const mesh = createShowroomCar(car);
+      const pane = kind => mesh.filter(face => face.glass === kind).flatMap(face => face.points);
+      const rear = pane('backlight').filter(([x]) => x === 0).sort((a, b) => a[2] - b[2]);
+      const first = rear[0], last = rear.at(-1);
+      const { halfLength } = showroomProfile(car);
+      const screenBase = Math.max(...pane('windscreen').map(point => point[2]));
+      const doorGlass = pane('left').filter(point => Math.abs(point[2]) < .20);
+      assert.ok(doorGlass.length, id);
+      return {
+        rearSlope: (last[1] - first[1]) / (last[2] - first[2]),
+        bonnetFraction: (halfLength - screenBase) / (2 * halfLength),
+        beltHeight: Math.min(...doorGlass.map(point => point[1])),
+        panoramic: pane('roof').length > 0
+      };
+    }
+    const polo = proportions('vw_id3_pro'), juniper = proportions('tesla_model_y_lr');
+    const sedan = proportions('tesla_model_3_highland');
+    assert.ok(polo.rearSlope > juniper.rearSlope && juniper.rearSlope > sedan.rearSlope);
+    assert.ok(polo.bonnetFraction < sedan.bonnetFraction && juniper.bonnetFraction < sedan.bonnetFraction);
+    assert.ok(juniper.beltHeight > sedan.beltHeight + .10);
+    assert.equal(juniper.panoramic, true);
+    assert.equal(polo.panoramic, false);
+  });
+
   test('the projected metal outline encloses every pane through a 5-degree rotation sweep', () => {
     // Upper convex envelope of the opaque structural points, independent of glazing.
     // Pixel y increases downwards, so every pane must lie on or below every support line.
@@ -200,11 +230,35 @@ export default function register(test, game) {
     }
   });
 
-  test('side views expose only the near side windows and foreshorten the panoramic roof', () => {
-    const ctx = {
+  function rasterContext() {
+    return {
       createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
       putImageData(image) { this.pixels = image.data; }
     };
+  }
+
+  test('Polo and Juniper glass stays within the local roofline in every side-view pixel column', () => {
+    const ctx = rasterContext(), raster = new ShowroomRaster(ctx);
+    function roofline(mesh, yaw) {
+      raster.draw(ctx, mesh, yaw);
+      const line = new Int16Array(SHOWROOM_WIDTH).fill(SHOWROOM_HEIGHT);
+      for (let i = 0; i < line.length * SHOWROOM_HEIGHT; i++) {
+        const x = i % SHOWROOM_WIDTH;
+        if (ctx.pixels[4 * i + 3] && line[x] === SHOWROOM_HEIGHT) line[x] = Math.floor(i / SHOWROOM_WIDTH);
+      }
+      return line;
+    }
+    for (const id of ['vw_id3_pro', 'tesla_model_y_lr']) {
+      const mesh = createShowroomCar(VEHICLES.find(car => car.id === id));
+      const frame = mesh.filter(face => !face.glass);
+      for (const yaw of [Math.PI / 2, 3 * Math.PI / 2]) {
+        assert.deepEqual(roofline(mesh, yaw), roofline(frame, yaw), id);
+      }
+    }
+  });
+
+  test('side views expose only the near side windows and foreshorten the panoramic roof', () => {
+    const ctx = rasterContext();
     const raster = new ShowroomRaster(ctx);
     for (const car of VEHICLES) {
       const labels = { left: 1, right: 2, roof: 3 };
@@ -277,34 +331,53 @@ export default function register(test, game) {
     }
   });
 
-  test('front-on raster resolves eight Taycan LED points and a continuous G6 light bar', () => {
-    const ctx = {
-      createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
-      putImageData(image) { this.pixels = image.data; }
-    };
-    const frontLamps = id => {
-      new ShowroomRaster(ctx).draw(ctx, createShowroomCar(VEHICLES.find(car => car.id === id)), 0);
-      const pixels = new Set();
-      for (let i = 0; i < ctx.pixels.length; i += 4) {
-        const [r, g, b] = ctx.pixels.subarray(i, i + 3);
-        if (r === 236 && g === 255 && b === 251) pixels.add(i / 4);
-      }
-      return pixels;
-    };
-    const dots = frontLamps('porsche_taycan');
-    let clusters = 0;
-    while (dots.size) {
-      clusters++;
-      const todo = [dots.values().next().value];
+  function lampClusters(id, degrees, [red, green, blue]) {
+    const ctx = rasterContext();
+    const car = VEHICLES.find(vehicle => vehicle.id === id);
+    new ShowroomRaster(ctx).draw(ctx, createShowroomCar(car), degrees * Math.PI / 180);
+    const pixels = new Set(), clusters = [];
+    for (let i = 0; i < ctx.pixels.length; i += 4) {
+      if (ctx.pixels[i] === red && ctx.pixels[i + 1] === green && ctx.pixels[i + 2] === blue) pixels.add(i / 4);
+    }
+    while (pixels.size) {
+      const todo = [pixels.values().next().value], columns = new Set();
       while (todo.length) {
         const i = todo.pop();
-        if (dots.delete(i)) todo.push(i - 1, i + 1, i - SHOWROOM_WIDTH, i + SHOWROOM_WIDTH);
+        if (!pixels.delete(i)) continue;
+        columns.add(i % SHOWROOM_WIDTH);
+        todo.push(i - 1, i + 1, i - SHOWROOM_WIDTH, i + SHOWROOM_WIDTH);
       }
+      clusters.push(columns);
     }
-    assert.equal(clusters, 8);
-    const columns = new Set([...frontLamps('xpeng_g6_lr')].map(i => i % SHOWROOM_WIDTH));
+    return clusters;
+  }
+
+  const headlight = [236, 255, 251], taillight = [255, 85, 91];
+  test('front-on raster resolves eight Taycan LED points and a continuous G6 light bar', () => {
+    assert.equal(lampClusters('porsche_taycan', 0, headlight).length, 8);
+    const columns = new Set(lampClusters('xpeng_g6_lr', 0, headlight).flatMap(cluster => [...cluster]));
     assert.ok(columns.size > 48);
     assert.equal(Math.max(...columns) - Math.min(...columns) + 1, columns.size);
+  });
+
+  test('Juniper light bars span both ends while the Polo resolves paired front lamps and four rear LEDs', () => {
+    const profile = showroomProfile({ id: 'tesla_model_y_lr' });
+    for (const [yaw, color] of [[0, headlight], [180, taillight]]) {
+      const clusters = lampClusters('tesla_model_y_lr', yaw, color);
+      assert.equal(clusters.length, 1);
+      const [bar] = clusters;
+      const project = showroomProjection(yaw * Math.PI / 180);
+      const axle = yaw === 0 ? profile.frontAxle : profile.rearAxle;
+      for (const side of [-1, 1]) {
+        assert.ok(bar.has(Math.floor(project([side * profile.halfTrack, 0, axle]).x)));
+      }
+    }
+    for (const [yaw, color, perSide] of [[0, headlight, 1], [180, taillight, 2]]) {
+      const clusters = lampClusters('vw_id3_pro', yaw, color);
+      assert.equal(clusters.length, 2 * perSide);
+      assert.equal(clusters.filter(cols => Math.max(...cols) < SHOWROOM_WIDTH / 2).length, perSide);
+      assert.equal(clusters.filter(cols => Math.min(...cols) > SHOWROOM_WIDTH / 2).length, perSide);
+    }
   });
 
   test('the car raster writes sharp silhouette pixels and stays within the showroom frame', () => {

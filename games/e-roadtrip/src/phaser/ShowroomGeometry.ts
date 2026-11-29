@@ -22,7 +22,7 @@ interface Model {
   canopy: readonly CanopyStation[];
   // Indices of the rear and front roof headers, and the extent of the side glazing.
   headers: readonly [rear: number, front: number];
-  sideGlass: readonly [quarterStart: number, quarterPillar: number, bPillar: number, frontEnd: number];
+  sideGlass: readonly [rearEnd: number, quarterPillar: number | null, bPillar: number, frontEnd: number];
   glassRoof: boolean;
   fenderRise: number;
 }
@@ -41,10 +41,10 @@ const MODELS: Record<string, Model> = {
     headers: [2, 5], sideGlass: [-.71, -.49, -.08, .46], glassRoof: true, fenderRise: .095
   },
   vw_id3_pro: {
-    dimensions: [4261, 1809, 1562, 2770], frontOverhang: 755, wheels: [1535, 340, 18, 5, .74],
-    deck: [[-1, .87, .96], [-.76, 1, 1.00], [-.26, .99, .94], [.31, .99, .91], [.63, 1, .86], [.84, .97, .78], [1, .81, .686]],
-    canopy: [[-.95, 0, .86], [-.89, .88, .78], [-.76, .97, .76], [-.49, 1, .76], [.02, .992, .75], [.21, .95, .72], [.70, 0, .85]],
-    headers: [2, 5], sideGlass: [-.86, -.55, -.07, .65], glassRoof: false, fenderRise: .045
+    dimensions: [4053, 1816, 1530, 2592], frontOverhang: 740, wheels: [1535, 326, 18, 5, .62],
+    deck: [[-1, .91, 1.045], [-.79, 1, 1.04], [-.40, .99, 1.01], [.29, .99, .97], [.62, 1, .90], [.85, .98, .82], [1, .88, .765]],
+    canopy: [[-.97, 0, .88], [-.91, .875, .84], [-.82, .975, .80], [-.49, 1, .79], [.02, .997, .78], [.265, .957, .75], [.65, 0, .85]],
+    headers: [2, 5], sideGlass: [-.74, null, -.045, .60], glassRoof: false, fenderRise: .04
   },
   tesla_model_3_highland: {
     dimensions: [4720, 1850, 1441, 2875], frontOverhang: 875, wheels: [1580, 334, 18, 7, .65],
@@ -53,10 +53,10 @@ const MODELS: Record<string, Model> = {
     headers: [2, 5], sideGlass: [-.70, -.50, -.13, .51], glassRoof: true, fenderRise: .075
   },
   tesla_model_y_lr: {
-    dimensions: [4751, 1921, 1624, 2890], frontOverhang: 885, wheels: [1640, 359, 19, 7, .78],
-    deck: [[-1, .79, 1.01], [-.83, .96, 1.085], [-.62, 1, 1.05], [-.03, 1, .99], [.49, .99, .945], [.80, .96, .78], [1, .79, .685]],
-    canopy: [[-.93, 0, .85], [-.77, .775, .80], [-.55, .91, .73], [-.32, .975, .71], [-.10, 1, .71], [.12, .97, .72], [.59, 0, .85]],
-    headers: [2, 5], sideGlass: [-.80, -.51, -.12, .54], glassRoof: true, fenderRise: .075
+    dimensions: [4790, 1921, 1624, 2890], frontOverhang: 885, wheels: [1640, 359, 19, 7, .78],
+    deck: [[-1, .89, 1.105], [-.84, .99, 1.16], [-.60, 1, 1.125], [-.08, .99, 1.06], [.43, 1, 1.015], [.68, 1, .91], [.85, .97, .82], [1, .87, .735]],
+    canopy: [[-.955, 0, .87], [-.845, .85, .82], [-.66, .947, .76], [-.37, .989, .73], [-.12, 1, .73], [.165, .96, .72], [.655, 0, .86]],
+    headers: [2, 5], sideGlass: [-.82, -.53, -.105, .60], glassRoof: true, fenderRise: .065
   },
   xpeng_g6_lr: {
     dimensions: [4753, 1920, 1650, 2890], frontOverhang: 890, wheels: [1635, 365, 20, 5, .72],

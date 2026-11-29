@@ -19,6 +19,7 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
   const L = p.halfLength;
   const W = p.halfWidth;
   const clearance = p.tire * .68;
+  const juniper = vehicle.id === 'tesla_model_y_lr';
   const faces: ShowroomFace[] = [];
   const face = (color: RGB, ...points: ShowroomPoint[]) => faces.push({ color, points });
   const fill = (hex: number, ...points: ShowroomPoint[]) => face(litColor(hex, 1), ...points);
@@ -76,6 +77,16 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
       body(s < 0 ? 1.055 : .91, a.top(s), b.top(s), midB, midA);
       body(s < 0 ? .87 : .72, midA, midB, lowB, lowA);
       if (insideArch) {
+        if (juniper) {
+          // The moulding follows the tire radially, even at the ends of the arch.
+          const axle = (a.z + b.z) / 2 < (p.frontAxle + p.rearAxle) / 2 ? p.rearAxle : p.frontAxle;
+          const moulding = (z: number, h: number, radius: number) => {
+            const ratio = radius / arch;
+            return section(axle + (z - axle) * ratio).flank(s, p.tire + (h - p.tire) * ratio, -.009);
+          };
+          fill(0x414b52, moulding(a.z, baseA, arch), moulding(b.z, baseB, arch),
+            moulding(b.z, baseB, arch + .047), moulding(a.z, baseA, arch + .047));
+        }
         const innerA: ShowroomPoint = [s * W * .69, baseA, lowA[2]];
         const innerB: ShowroomPoint = [s * W * .69, baseB, lowB[2]];
         fill(0x263038, lowA, lowB, innerB, innerA);
@@ -109,8 +120,14 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
     // Sill and flush handles follow the local side, including the rising hatchback waist.
     const sill = (z: number, h: number) => section(z).flank(s, h, -.011);
     const rear = p.rearAxle + arch + .02, front = p.frontAxle - arch - .02;
-    body(.53, sill(rear, clearance + .055), sill(front, clearance + .095), sill(front, clearance), sill(rear, clearance));
-    for (const z of [quarter + .09, pillar + .095]) {
+    if (juniper) {
+      fill(0x414b52, sill(rear, clearance + .087), sill(front, clearance + .105), sill(front, clearance), sill(rear, clearance));
+    } else {
+      body(.53, sill(rear, clearance + .055), sill(front, clearance + .095), sill(front, clearance), sill(rear, clearance));
+    }
+    // The Polo's rear handle is concealed at the C-pillar.
+    const handles = quarter === null ? [pillar + .095] : [quarter + .09, pillar + .095];
+    for (const z of handles) {
       const handle = (pos: number, drop: number) => {
         const part = section(pos * L);
         return part.flank(s, part.top(s)[1] - drop, -.01);
@@ -180,10 +197,32 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
       body(.78, fascia(s, 1), fascia(s, 0), part.flank(s, clearance));
     }
     fill(0x263038, ...ribs.map(u => fascia(u, 0)), part.flank(1, clearance), part.flank(-1, clearance));
+    if (end < 0 && (juniper || vehicle.id === 'vw_id3_pro')) {
+      // The liftgate shut line turns in below the lenses and runs above the bumper plate.
+      for (const s of [-1, 1]) {
+        const lip = (u: number, t: number) => fascia(s * u, t, .009);
+        body(.73, lip(.84, .79), lip(.856, .79), lip(.826, .505), lip(.806, .51));
+        body(.73, lip(.806, .51), lip(.826, .505), lip(.74, .459), lip(.73, .478));
+        for (const [l, r] of [[0, .52], [.52, .74]]) {
+          body(.73, lip(l, .478), lip(r, .478), lip(r, .459), lip(l, .459));
+        }
+      }
+    }
     showroomLamps(vehicle, end, (u, t, lift) => fascia(u, t, .014 + lift), (u, z, lift) => {
       const [x, h, d] = section(z * L).top(u);
       return [x, h + .014 + lift, d];
     }, cuts.filter(z => Math.abs(z / L) > .73).map(z => z / L), fill);
+    if (juniper || vehicle.id === 'vw_id3_pro') {
+      // Wrap the outer lens onto the wing so its tip also reads in profile.
+      const front = end > 0;
+      const tip = section(end * L * (front ? .855 : .87));
+      for (const s of [-1, 1]) {
+        const lens = (t: number) => tip.flank(s, clearance + (tip.top(s)[1] - clearance) * t, -.012);
+        fill(0x263641, fascia(s, .95, .019), lens(.96), lens(.87), fascia(s, .74, .019));
+        fill(front ? 0xc2d9e0 : 0xb5414d, fascia(s, front ? .92 : .85, .027),
+          lens(.94), lens(.906), fascia(s, front ? .86 : .80, .027));
+      }
+    }
   }
 
   // Low tailgate wing on the EV6; the MG's roof spoiler splits above the rear screen.

@@ -37,13 +37,26 @@ export function buildShowroomCabin(
   const slopes = sections.map((_, i) => roofSlope(sections, i));
   const tail = sections[0].z, nose = sections[sections.length - 1].z;
   const rearHeader = sections[headers[0]].z, frontHeader = sections[headers[1]].z;
+  const juniper = id === 'tesla_model_y_lr';
+  const polo = id === 'vw_id3_pro';
+  const flushGlazing = polo || juniper;
   const apertures: Aperture[] = [
-    { from: tail + .015, to: rearHeader - .012, breadth: .82, kind: 'backlight' },
-    { from: frontHeader + .008, to: nose - .016, breadth: .84, kind: 'windscreen' }
+    { from: tail + .015, to: rearHeader - .012, breadth: juniper ? .89 : .82, kind: 'backlight' },
+    { from: frontHeader + .008, to: nose - .016, breadth: juniper ? .90 : .84, kind: 'windscreen' }
   ];
-  if (profile.glassRoof) apertures.push({ from: rearHeader + .055, to: frontHeader - .032, breadth: .67, kind: 'roof' });
+  if (profile.glassRoof) apertures.push({
+    from: rearHeader + (juniper ? .018 : .055), to: frontHeader - (juniper ? .016 : .032),
+    breadth: juniper ? .85 : .67, kind: 'roof'
+  });
   const [start, quarter, pillar, end] = sideGlass;
-  const cuts = new Set([start, quarter - .014, quarter + .014, pillar - .018, pillar + .018, end]);
+  const rearWindowRake = polo ? .115 : 0;
+  const cuts = new Set([start, pillar - .018, pillar + .018, end]);
+  if (quarter !== null) {
+    cuts.add(quarter - .014);
+    cuts.add(quarter + .014);
+  }
+  // The Polo's rear door glass ends against a broad, raked C-pillar.
+  if (rearWindowRake) cuts.add(start + rearWindowRake);
   sections.forEach(({ z }, i) => {
     cuts.add(z);
     if (i > 0 && z - sections[i - 1].z > .20) cuts.add((z + sections[i - 1].z) / 2);
@@ -60,16 +73,19 @@ export function buildShowroomCabin(
     const h = a.height + (b.height - a.height) * t * t * (3 - 2 * t)
       + span * t * (1 - t) * ((1 - t) * slopes[i] - t * slopes[i + 1]);
     const w = a.width + (b.width - a.width) * t;
-    const sweep = -.20 * Math.max(-1, Math.min(1, z / (z < 0 ? .60 : .38)));
+    const sweep = (flushGlazing ? -.08 : -.20) * Math.max(-1, Math.min(1, z / (z < 0 ? .60 : .38)));
     const shoulder = sill(z * halfLength + sweep, 1);
     const rise = Math.max(0, h - shoulder[1]);
     const blend = Math.min(1, (z - tail) / .10, (nose - z) / .12);
     const deckHeight = blend < 1 ? sill(z * halfLength, 0)[1] : 0;
     const top = (u: number): ShowroomPoint => {
       const v = Math.abs(u);
-      const depth = z * halfLength + sweep * v * v;
+      // On the Polo and Juniper the pane spans a straight transverse section.
+      // Roll the outer rail down to the side glass beyond the pane and seal.
+      const roll = flushGlazing ? Math.max(0, (v - .92) / .08) : v;
+      const depth = z * halfLength + sweep * roll * roll;
       // Blend into the actual deck at the two ends, including its fender crests.
-      const crown = Math.min(.11, rise * .25) * (v * v * .45 + v ** 4 * .55);
+      const crown = Math.min(flushGlazing ? .065 : .11, rise * .25) * (roll * roll * .45 + roll ** 4 * .55);
       const deckRise = blend < 1 ? (1 - blend) * (sill(depth, v)[1] - deckHeight) : 0;
       return [u * w, h - crown + deckRise, depth];
     };
@@ -90,7 +106,6 @@ export function buildShowroomCabin(
   const aperturesWithHeaders = apertures.map(aperture => ({
     ...aperture, rear: ring(aperture.from).top(0), front: ring(aperture.to).top(0)
   }));
-  const contrastRoof = id === 'vw_id3_pro';
 
   // The same transverse rings carry the paint, outer seals and panes. Every
   // aperture has a painted header and cant rail, even on panoramic roofs.
@@ -108,6 +123,10 @@ export function buildShowroomCabin(
     // Loft the middle of the pane between its actual headers and side seals.
     // On a steep tailgate the centre of the glass must not bulge aft of the frame.
     const paneCentre = (r: Ring, width: number): ShowroomPoint => {
+      if (flushGlazing && r.z > tail && r.z < nose) {
+        const [, height, z] = r.top(width);
+        return [0, height, z];
+      }
       if (!pane) return r.top(0);
       const t = (r.z - pane.from) / (pane.to - pane.from);
       const edgeWeight = 4 * t * (1 - t);
@@ -133,9 +152,10 @@ export function buildShowroomCabin(
         const tint = pane.kind === 'windscreen' ? (atHeader ? 0x63828e : 0x496b7d)
           : pane.kind === 'backlight' ? 0x344e5f : 0x344b59;
         glaze(pane.kind, tint, ...inner);
-      } else if (contrastRoof && mid > rearHeader && mid < frontHeader) {
-        trim(0x33434d, ...seal);
-        trim(0x3e505b, ...inner);
+      } else if (juniper && mid > rearHeader - .012 && mid < frontHeader + .008) {
+        // Dark transverse seals connect the three panes inside the painted roof rails.
+        trim(0x253642, ...seal);
+        trim(0x253642, ...inner);
       } else {
         paint(1.14, ...seal);
         paint(1.14, ...inner);
@@ -147,15 +167,24 @@ export function buildShowroomCabin(
       };
       if (mid <= start || mid >= end) {
         paint(s < 0 ? 1.08 : .89, ...strip(0, 1));
-      } else if (Math.abs(mid - quarter) < .014 || Math.abs(mid - pillar) < .018) {
+      } else if ((quarter !== null && Math.abs(mid - quarter) < .014) || Math.abs(mid - pillar) < .018) {
         trim(0x23313a, ...strip(0, 1));
       } else {
         const kind = s < 0 ? 'left' : 'right';
-        trim(0x253642, ...strip(0, a.frame, 0, b.frame));
-        const glint = (r: Ring) => r.frame + .86 * (1 - 2 * r.frame);
-        glaze(kind, mid < pillar ? 0x334e60 : 0x47697a, ...strip(a.frame, glint(a), b.frame, glint(b)));
-        glaze(kind, mid < pillar ? 0x455e6e : 0x547788, ...strip(glint(a), 1 - a.frame, glint(b), 1 - b.frame));
-        paint(s < 0 ? 1.19 : 1.05, ...strip(1 - a.frame, 1, 1 - b.frame, 1));
+        // The Juniper's rear quarter light narrows to a point above the rear haunch.
+        const waist = (r: Ring) => juniper && quarter !== null && r.z < quarter
+          ? (1 - 2 * r.frame) * (quarter - r.z) / (quarter - start) : 0;
+        const loA = waist(a), loB = waist(b);
+        if (loA || loB) paint(s < 0 ? 1.08 : .89, ...strip(0, loA, 0, loB));
+        const bottomA = loA + a.frame, bottomB = loB + b.frame;
+        trim(0x253642, ...strip(loA, bottomA, loB, bottomB));
+        const upper = (r: Ring) => r.z < start + rearWindowRake
+          ? r.frame + (1 - 2 * r.frame) * (r.z - start) / rearWindowRake : 1 - r.frame;
+        const topA = upper(a), topB = upper(b);
+        const glintA = bottomA + .86 * (topA - bottomA), glintB = bottomB + .86 * (topB - bottomB);
+        glaze(kind, mid < pillar ? 0x334e60 : 0x47697a, ...strip(bottomA, glintA, bottomB, glintB));
+        glaze(kind, mid < pillar ? 0x455e6e : 0x547788, ...strip(glintA, topA, glintB, topB));
+        paint(s < 0 ? 1.19 : 1.05, ...strip(topA, 1, topB, 1));
       }
     }
   }

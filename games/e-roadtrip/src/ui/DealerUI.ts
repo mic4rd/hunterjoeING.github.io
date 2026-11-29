@@ -4,7 +4,7 @@ import { CHARGE_SETUP_MINUTES, dcChargeMinutes } from '../sim/EnergyModel';
 import { vehicleOffer } from '../sim/VehicleOwnership';
 import { chargingCurveChart } from './ChargingCurve';
 import { formatConsumption } from './DrivingStatus';
-import { htmlText, wholeEuros } from './TripDisplay';
+import { htmlText, vehicleConditionBadge, wholeEuros } from './TripDisplay';
 import { SoundFX } from '../phaser/SoundFX';
 
 const budgetLabels: Record<BudgetEntryKind, string> = {
@@ -18,8 +18,12 @@ export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, leve
   const distance = Math.round(vehicle.batteryKwh / vehicle.baseConsumption100 * 100);
   const tradeCar = owned && getVehicleById(owned.vehicleId);
   return `
-    <div class="dealer-heading"><h3>${htmlText(vehicle.name)}</h3><strong>${wholeEuros(vehicle.priceEur)}</strong></div>
+    <div class="dealer-heading">
+      <h3>${htmlText(vehicle.name)} ${vehicleConditionBadge(vehicle.condition)}</h3>
+      <strong>${wholeEuros(vehicle.priceEur)}</strong>
+    </div>
     ${restriction ? `<p class="dealer-restriction">${htmlText(restriction)}</p>` : ''}
+    ${vehicle.condition === 'used' ? `<p class="dealer-tagline">${htmlText(vehicle.tagline)}</p>` : ''}
     <dl class="dealer-specs">
       <div><dt>Akku</dt><dd>${vehicle.batteryKwh.toLocaleString('de-DE')} kWh · ${vehicle.chemistry}</dd></div>
       <div><dt>Basisreichweite im Spiel</dt><dd>${distance} km</dd></div>
@@ -49,7 +53,7 @@ export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, leve
             <h4>Inzahlungnahme · ${htmlText(tradeCar.shortName)}</h4>
             <p>${owned.purchasedAtLevel ? `Gekauft in Level ${owned.purchasedAtLevel}` : 'Kauflevel unbekannt'}</p>
             <dl>
-              <div><dt>Neupreis beim Kauf</dt><dd>${wholeEuros(trade.price)}</dd></div>
+              <div><dt>Kaufpreis</dt><dd>${wholeEuros(trade.price)}</dd></div>
               <div><dt>Händlerabschlag</dt><dd>−${wholeEuros(trade.dealerDeduction)}</dd></div>
               <div><dt>Für ${trade.km.toLocaleString('de-DE')} km</dt><dd>−${wholeEuros(trade.mileageDeduction)}</dd></div>
               <div><dt>Restwert ${trade.calculated < trade.floor ? '(Mindestwert)' : '(auf 50 € gerundet)'}</dt><dd>${wholeEuros(trade.valueEur)}</dd></div>

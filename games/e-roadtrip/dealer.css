@@ -83,7 +83,7 @@
 }
 .dealer-title h2:focus { outline: none; }
 .dealer-title h2 { font-size: clamp(23px, 2.4vw, 30px); }
-.dealer-title p, .dealer-trade p {
+.dealer-title p, .dealer-trade p, .dealer-tagline {
   color: var(--text-muted);
   font-size: 13px;
   line-height: 1.45;
@@ -97,6 +97,20 @@
 }
 .dealer-heading h3 { font-size: 19px; }
 .dealer-heading strong, .dealer-budget strong { white-space: nowrap; }
+
+.vehicle-condition {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.vehicle-condition[data-condition="used"] { background: var(--accent-gold-soft); }
 
 .dealer-restriction {
   align-self: start;

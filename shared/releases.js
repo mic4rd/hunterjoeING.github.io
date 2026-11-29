@@ -330,7 +330,7 @@ const arcadeReleases = {
       app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler, Reiseplaner und Bordcomputer",
       author: "Michi", model: "Sol 6.2",
       highlights: [
-        "Wähle dein Auto im Pixel-Autohaus. Der Händler zeigt Antrieb, Komfort und DC-Ladezeit von 10 bis 80 %. Händlerabschlag und gefahrene Kilometer mindern den Restwert.",
+        "Im Pixel-Autohaus stehen der kompakte ID. Polo, das Model Y Juniper mit Lichtbändern und der ID.7 Tourer GTX als Neuwagen. Model S und Taycan Turbo sind gebraucht. Der Händler zeigt Antrieb, Komfort und DC-Ladezeit von 10 bis 80 %. Händlerabschlag und Kilometer mindern den Restwert.",
         "Plane in drei Schritten mit klarerer Reichweitenampel, negativen Akku-Prognosen und Wetter auf Deutsch. Unter „Stopps“ stellst du je Etappe das Tempo ein und klappst die Ladepunkte auf. Der Akkustand am Ziel kostet keine Punkte mehr.",
         "Der Bordcomputer zeigt Akku, Reichweite zum nächsten Halt und Zeitraffer. Fahrsteuerung und Navi lassen sich aufklappen.",
         "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",

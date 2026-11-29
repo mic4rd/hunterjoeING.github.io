@@ -84,6 +84,7 @@ export default function register(test, game) {
       assert.doesNotMatch(root.innerHTML, stageDropdown);
       if (step === 'car') {
         assert.match(root.innerHTML, /Zum Autohändler[\s\S]*Ladetarif/);
+        assert.match(root.innerHTML, /class="plan-current-car">\s*<strong>MG4 Electric Standard <small class="vehicle-condition" data-condition="new">Neu<\/small>/);
         assert.doesNotMatch(root.innerHTML, /Reisetempo|Zieltempo|leg-speed-slider|leg-chargers/);
       }
       if (step === 'route') root.querySelector('go-car').click();

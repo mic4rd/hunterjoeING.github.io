@@ -344,14 +344,14 @@ export default function register(test, game) {
 
   test('Reachable charge plans with varied speed, vehicles, stops and incident delays still arrive in the afternoon', t => {
     const scenarios = [
-      [routeA, 'vw_id7_tourer', 10, 80, 0, ['nancy_tesla', 'macon_electra']],
+      [routeA, 'vw_id7_tourer', 10, 80, 0, ['nancy_tesla', 'macon_electra', 'valence_ionity']],
       [routeA, 'vw_id7_tourer', -10, 80, 6, ['lux_ionity', 'arlon_tesla', 'nancy_tesla', 'macon_electra']],
       [routeA, 'mg4_standard', 0, 90, 0, ['lux_ionity', 'nancy_tesla', 'beaune_ionity', 'valence_ionity']],
       [routeA, 'mg4_standard', -10, 95, 11, ['lux_ionity', 'arlon_tesla', 'nancy_tesla', 'beaune_ionity', 'valence_ionity']],
       [mid, 'tesla_model_3_highland', 0, 80, 14, ['charleville_atlante', 'troyes_vianeo', 'moulins_vianeo', 'millau_electra']],
       [mid, 'tesla_model_3_highland', 0, 80, 0, ['charleville_atlante', 'troyes_vianeo', 'nevers_atlante', 'moulins_vianeo', 'millau_electra', 'beziers_atlante']],
       [routeB, 'tesla_model_3_highland', 0, 80, 14, ['senlis_electra', 'orleans_tesla', 'clermont_ionity', 'millau_electra']],
-      [routeB, 'vw_id3_pro', 0, 70, 11, ['valenciennes_tesla', 'orleans_tesla', 'clermont_ionity', 'millau_electra']]
+      [routeB, 'vw_id3_pro', 0, 90, 11, ['valenciennes_tesla', 'orleans_tesla', 'clermont_ionity', 'millau_electra']]
     ];
     for (const [route, vehicle, speedDelta, targetSocPct, delay, stationIds] of scenarios) {
       const plan = createDefaultPlan(level, vehicle, route.id);

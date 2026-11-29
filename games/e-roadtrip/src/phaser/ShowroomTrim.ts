@@ -46,14 +46,60 @@ export function showroomLamps(vehicle: VehicleSpec, end: number, fascia: Surface
       [side * outer, b - thickness], [side * inner, a - thickness]], lift);
     }
   };
-  if (end > 0) {
+  if (id === 'vw_id3_pro') {
+    if (end > 0) {
+      band(ink, 0, .80, .245, .29, .14);
+      band(ink, 0, .98, .903, .931, .105);
+      band(white, .07, .94, .877, .909, .052, .021);
+      for (const s of [-1, 1]) {
+        const lamp: Surface = (u, h, lift) => fascia(s * u, h, lift);
+        paint(lamp, ink, [[.53, .91], [.985, .98], [.93, .765], [.76, .697], [.57, .727]], .012);
+        paint(lamp, white, [[.56, .885], [.965, .955], [.95, .902], [.58, .842]], .033);
+        paint(lamp, 0xb4d6dd, [[.58, .766], [.78, .746], [.94, .849], [.87, .748], [.76, .708], [.60, .724]], .03);
+        plate(lamp, ink, .89, .95, .25, .51);
+      }
+    } else {
+      band(ink, 0, 1, .955, .925, .225);
+      band(ruby, 0, .98, .846, .82, .043, .016);
+      // Two small rectangular LED loops at each end of the dark tailgate panel.
+      for (const s of [-1, 1]) {
+        const lamp: Surface = (u, h, lift) => fascia(s * u, h, lift);
+        for (const x of [.52, .75]) {
+          plate(lamp, red, x, x + .17, .755, .894, .022);
+          plate(lamp, ink, x + .041, x + .13, .79, .851, .034);
+        }
+      }
+      band(ink, 0, .92, .42, .31, .29);
+    }
+    const badgeY = end > 0 ? .845 : .85;
+    paint(fascia, 0xc3d1d6, [[-.058, badgeY], [-.035, badgeY + .061], [.035, badgeY + .061],
+      [.058, badgeY], [.035, badgeY - .061], [-.035, badgeY - .061]], .036);
+  } else if (id === 'tesla_model_y_lr') {
+    if (end > 0) {
+      // A slim daytime light at the hood edge, with the projectors down in the bumper.
+      band(ink, 0, .99, .94, .976, .137);
+      band(white, 0, .975, .907, .942, .057, .019);
+      for (const s of [-1, 1]) {
+        const lamp: Surface = (u, h, lift) => fascia(s * u, h, lift);
+        paint(lamp, ink, [[.63, .625], [.97, .685], [.93, .452], [.75, .474]]);
+        plate(lamp, 0xb8cdd3, .79, .92, .53, .594, .018);
+      }
+      band(ink, 0, .80, .235, .258, .155);
+    } else {
+      // The red light reflects off the recessed face below the black lip of the hatch.
+      band(ink, 0, 1, .96, .935, .226);
+      band(ruby, 0, .977, .868, .847, .111, .018);
+      band(red, 0, .956, .851, .831, .051, .033);
+      band(ink, 0, .92, .19, .27, .15);
+    }
+  } else if (end > 0) {
     const inlet = id === 'porsche_taycan' ? .49 : id === 'tesla_model_s_2015' ? .58 : .78;
     band(ink, 0, inlet, .21, .26, .15);
     if (id === 'tesla_model_s_2015') {
       paint(fascia, 0x99a6ad, [[-.54, .86], [.54, .86], [.48, .59], [.28, .47], [-.28, .47], [-.48, .59]]);
       paint(fascia, 0x1d2932, [[-.49, .81], [.49, .81], [.43, .61], [.26, .53], [-.26, .53], [-.43, .61]], .021);
     }
-    if (id === 'xpeng_g6_lr' || id === 'vw_id7_tourer' || id === 'vw_id3_pro') {
+    if (id === 'xpeng_g6_lr' || id === 'vw_id7_tourer') {
       band(white, id === 'xpeng_g6_lr' ? 0 : .07, .98, .82, .90, .092);
     }
     for (const side of [-1, 1]) {
@@ -67,7 +113,7 @@ export function showroomLamps(vehicle: VehicleSpec, end: number, fascia: Surface
       } else if (id === 'xpeng_g6_lr') {
         paint(bumper, ink, [[.70, .68], [.99, .74], [.94, .39], [.72, .42]]);
         plate(bumper, 0xbcd7dc, .76, .90, .51, .60, .021);
-      } else if (id === 'vw_id3_pro' || id === 'vw_id7_tourer') {
+      } else if (id === 'vw_id7_tourer') {
         paint(hood, ink, [[.42, .97], [.66, .992], [.97, .916], [.88, .84], [.65, .89]]);
         paint(hood, white, [[.48, .968], [.67, .966], [.91, .888], [.85, .874], [.65, .941]], .021);
       } else if (id === 'mg4_standard' || id === 'kia_ev6_gtline') {
@@ -76,11 +122,9 @@ export function showroomLamps(vehicle: VehicleSpec, end: number, fascia: Surface
         paint(bumper, ink, [[.57, .36], [.98, .66], [.91, .16], [.76, .15]]);
         if (id === 'kia_ev6_gtline') paint(hood, white, [[.78, .92], [.89, .89], [.86, .924], [.76, .945]], .021);
       } else {
-        // Highland's narrow blades, the taller Model Y teardrop and the old S swept lamp.
-        const highland = id === 'tesla_model_3_highland';
-        const tip = highland ? .78 : .82;
-        const back = id === 'tesla_model_y_lr' ? .76 : .81;
-        paint(hood, ink, [[.46, .97], [.72, .983], [.96, .89], [.93, back], [tip, .875]]);
+        // Highland's narrow blades and the old S swept lamp.
+        const tip = id === 'tesla_model_3_highland' ? .78 : .82;
+        paint(hood, ink, [[.46, .97], [.72, .983], [.96, .89], [.93, .81], [tip, .875]]);
         paint(hood, white, [[.49, .962], [.71, .972], [.93, .856], [.88, .838], [.70, .909]], .024);
       }
     }
@@ -98,17 +142,11 @@ export function showroomLamps(vehicle: VehicleSpec, end: number, fascia: Surface
       band(ruby, .48, 1, .86, .96, .21);
       band(red, .52, 1, .85, .94, .075, .021);
     } else {
-      const vw = id === 'vw_id3_pro';
-      const inner = vw ? .27 : .41;
-      band(ink, inner, 1, .81, .945, .23);
-      band(red, inner, 1, .81, .925, .084, .021);
-      if (id === 'tesla_model_3_highland') {
-        // The Highland's open C returns inwards below the top blade.
-        band(red, .89, 1, .81, .89, .20, .021);
-        band(red, .55, .96, .60, .71, .079, .021);
-      } else {
-        band(red, inner, inner + .10, .77, .80, vw ? .15 : .22, .021);
-      }
+      // The Highland's open C returns inwards below the top blade.
+      band(ink, .41, 1, .81, .945, .23);
+      band(red, .41, 1, .81, .925, .084, .021);
+      band(red, .89, 1, .81, .89, .20, .021);
+      band(red, .55, .96, .60, .71, .079, .021);
     }
     for (const side of [-1, 1]) {
       paint(deck, ruby, [[side * .74, -.984], [side * .99, -.917], [side * .99, -.78], [side * .93, -.842]]);

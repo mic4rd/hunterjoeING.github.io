@@ -254,8 +254,9 @@ export default function register(test, game) {
     assert.match(run.overnightNote, /Einbruch −500 €, \+2 h/);
     const taycan = m.getVehicleById('porsche_taycan');
     const sim = m.estimateHotelCharge(taycan, 0.25);
-    assert.ok(sim.departSoc >= 94.5 && sim.departSoc <= 95);
-    assert.ok(sim.durationMinutes > 480 && sim.durationMinutes <= 960);
+    assert.equal(taycan.acMaxKw, 11);
+    assert.equal(sim.departSoc, 95);
+    assert.equal(sim.durationMinutes, 411);
 
     const routePlan = m.createDefaultPlan(route2, 'tesla_model_s_2015');
     m.getActiveRouteLegs(route2, routePlan).forEach((leg, legIndex) => {
@@ -297,7 +298,10 @@ export default function register(test, game) {
     assert.equal(m.getChargingPowerKw(modelS, suc, 98), 2);
     assert.equal(m.getChargingPowerKw(modelS, suc, 100), 0);
     assert.ok(Number.isFinite(m.estimateChargeSession(modelS, suc, 98, 100, []).durationMinutes));
-    assert.ok(m.getChargingPowerKw(m.getVehicleById('porsche_taycan'), suc, 30) <= 150);
+    const taycan = m.getVehicleById('porsche_taycan');
+    assert.equal(taycan.packVoltage, 800);
+    assert.equal(m.getChargingPowerKw(taycan, suc, 30), 150);
+    assert.ok(m.getChargingPowerKw(taycan, m.getChargerById('chg_aachener_land_ionity'), 30) > 260);
 
     const root = new DomStub();
     const run = mkRun();

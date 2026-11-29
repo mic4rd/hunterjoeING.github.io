@@ -13,6 +13,7 @@ export interface VehicleSpec {
   name: string;
   brand: string;
   year: number;
+  condition: 'new' | 'used';
   drivetrain: 'RWD' | 'FWD' | 'AWD' | '4WD';
   chemistry: BatteryChemistry;
   batteryKwh: number;

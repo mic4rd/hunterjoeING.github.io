@@ -33,7 +33,7 @@ import { getBestPriceForStation } from '../sim/EnergyModel';
 import { isProviderSubscribed } from '../phaser/MapLayout';
 import { SoundFX } from '../phaser/SoundFX';
 import { suggestedLegs } from './PlanningStops';
-import { displaySoc, htmlText, NETWORK_LABELS, weatherLabel, wholeEuros } from './TripDisplay';
+import { displaySoc, htmlText, NETWORK_LABELS, vehicleConditionBadge, weatherLabel, wholeEuros } from './TripDisplay';
 import { adviseSubscription, routeComparisonText, subscriptionsForLevel } from './PlanningAdvice';
 import { renderPlanningForecast, renderPlanStart } from './PlanningForecast';
 import { PLANNING_STEPS, readPlanningView, rememberPlanningView, type PlanningStep, type PlanningView } from './PlanningView';
@@ -345,7 +345,7 @@ export class PlanningUI {
   private renderOwnedVehicle(vehicle?: VehicleSpec): string {
     return `
       <div class="plan-current-car">
-        ${vehicle ? `<strong>${htmlText(vehicle.name)}</strong>
+        ${vehicle ? `<strong>${htmlText(vehicle.name)} ${vehicleConditionBadge(vehicle.condition)}</strong>
           <span>${vehicle.batteryKwh.toLocaleString('de-DE')} kWh · ${formatConsumption(vehicle.baseConsumption100)}</span>`
           : '<span>Du hast noch kein eigenes Auto.</span>'}
         <button type="button" class="plan-text-btn" id="btn-plan-dealer">Zum Autohändler</button>

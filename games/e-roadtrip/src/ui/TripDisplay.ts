@@ -1,4 +1,4 @@
-import type { ChargerNetwork, LevelConfig, SocShortfall, WeatherKind } from '../types';
+import type { ChargerNetwork, LevelConfig, SocShortfall, VehicleSpec, WeatherKind } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
 
 export const NETWORK_LABELS: Record<ChargerNetwork, string> = {
@@ -44,6 +44,10 @@ export function wholeEuros(amount: number): string {
 
 export function htmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function vehicleConditionBadge(condition: VehicleSpec['condition']): string {
+  return `<small class="vehicle-condition" data-condition="${condition}">${condition === 'used' ? 'Gebraucht' : 'Neu'}</small>`;
 }
 
 export function renderWinterRules(level: LevelConfig): string {
