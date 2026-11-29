@@ -35,6 +35,7 @@ export const CITY_COORDINATES: Readonly<Record<string, GeoCoordinate>> = {
   reims: [49.2583, 4.0317],
   nevers: [46.9896, 3.1590],
   paris: [48.8566, 2.3522],
+  strasbourg: [48.5839, 7.7481],
   lyon: [45.7640, 4.8357],
   nizza: [43.7034, 7.2663],
   dijon: [47.3220, 5.0415],

@@ -11,10 +11,7 @@ import { NETWORK_LABELS } from './TripDisplay';
 
 export function subscriptionsForLevel(level: LevelConfig): typeof SUBSCRIPTIONS {
   const french = level.id === 'level_2_family_summer';
-  return SUBSCRIPTIONS.filter(sub => {
-    if (french && (sub.provider === 'enbw' || sub.provider === 'ewego')) return false;
-    return french || (sub.provider !== 'atlante' && sub.provider !== 'vianeo');
-  });
+  return SUBSCRIPTIONS.filter(sub => french || (sub.provider !== 'atlante' && sub.provider !== 'vianeo'));
 }
 
 export function adviseSubscription(level: LevelConfig, forecast: PlanForecast, vehicle: VehicleSpec) {
@@ -52,7 +49,7 @@ export function routeComparisonText(level: LevelConfig, plan: TripPlan): string 
   const stats = (route: RouteOption) => {
     const candidate = createDefaultPlan(level, plan.vehicleId, route.id);
     loadPlayerRoute(level, candidate, {});
-    const outbound = routeOutboundLegs(route);
+    const outbound = routeOutboundLegs(level, route);
     const legs = evaluateTripPlan(level, candidate).legForecasts.slice(0, outbound.length);
     return {
       route,

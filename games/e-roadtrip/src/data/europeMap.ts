@@ -42,6 +42,7 @@ const cityData: Omit<CityNode, 'mapX' | 'mapY'>[] = [
   { id: 'reims', name: 'Reims', country: 'FR' },
   { id: 'nevers', name: 'Nevers', country: 'FR' },
   { id: 'paris', name: 'Paris', country: 'FR', landmark: 'eiffel', isMajor: true },
+  { id: 'strasbourg', name: 'Straßburg', country: 'FR' },
   { id: 'lyon', name: 'Lyon', country: 'FR', isMajor: true },
   { id: 'nizza', name: 'Nizza', country: 'FR', isMajor: true },
   { id: 'dijon', name: 'Dijon', country: 'FR', isMajor: true },
@@ -250,7 +251,7 @@ const edgeData: Omit<HighwayEdge, 'waypoints'>[] = [
     defaultWeather: 'clear'
   },
 
-  // === LEVEL 2 (Aachen -> Paris) ===
+  // === Aachen corridors through Belgium, Luxembourg and northern France ===
   {
     id: 'edge_aachen_luettich',
     fromCityId: 'aachen',
@@ -392,7 +393,7 @@ const edgeData: Omit<HighwayEdge, 'waypoints'>[] = [
     defaultWeather: 'clear'
   },
 
-  // === LEVEL 2 south (Aachen -> Montpellier, long French corridors) ===
+  // === LEVEL 2 south (Köln -> Montpellier, long French corridors) ===
   {
     id: 'edge_luxemburg_dijon',
     fromCityId: 'luxemburg',
@@ -425,6 +426,39 @@ const edgeData: Omit<HighwayEdge, 'waypoints'>[] = [
     baseTrafficRisk: 0.28,
     policeRiskBase: 0.36,
     tollEur: 18,
+    defaultWeather: 'clear'
+  },
+  {
+    id: 'edge_frankfurt_strasbourg',
+    fromCityId: 'frankfurt',
+    toCityId: 'strasbourg',
+    highwayName: 'A5 / A35',
+    distanceKm: 225,
+    speedLimitKmh: 0,
+    roadSections: [
+      { fromKm: 0, country: 'DE', speedLimitKmh: 0 },
+      { fromKm: 175, country: 'FR', speedLimitKmh: 130, speedLimitRainKmh: 110 }
+    ],
+    elevationGainM: 510,
+    elevationLossM: 467,
+    baseTrafficRisk: 0.27,
+    policeRiskBase: 0.22,
+    tollEur: 0,
+    defaultWeather: 'clear'
+  },
+  {
+    id: 'edge_strasbourg_lyon',
+    fromCityId: 'strasbourg',
+    toCityId: 'lyon',
+    highwayName: 'A35 / A36 / A39 / A6 (FR)',
+    distanceKm: 500,
+    speedLimitKmh: 130,
+    speedLimitRainKmh: 110,
+    elevationGainM: 1050,
+    elevationLossM: 1020,
+    baseTrafficRisk: 0.20,
+    policeRiskBase: 0.30,
+    tollEur: 33,
     defaultWeather: 'clear'
   },
   {
@@ -1898,7 +1932,7 @@ const chargerData: Omit<ChargerStation, 'mapX' | 'mapY'>[] = [
     hasRestroom: true
   },
 
-  // === LEVEL 2 (Paris Corridors) ===
+  // === Charging sites along the Benelux and northern France corridors ===
   {
     id: 'chg_mons_ionity',
     name: 'IONITY Mons / Saint-Ghislain',
@@ -2392,6 +2426,90 @@ const chargerData: Omit<ChargerStation, 'mapX' | 'mapY'>[] = [
     baseAdhocEurPerKwh: 0.49,
     occupancyRisk: 0.14,
     defectRisk: 0.04,
+    hasRestroom: true
+  },
+  {
+    id: 'chg_bensheim_tesla',
+    name: 'Tesla Supercharger Bensheim',
+    cityHint: 'A5 Bergstraße',
+    edgeId: 'edge_frankfurt_strasbourg',
+    edgeProgress: 0.23,
+    network: 'tesla',
+    stalls: 12,
+    maxKw: 250,
+    baseAdhocEurPerKwh: 0.65,
+    occupancyRisk: 0.12,
+    defectRisk: 0.03,
+    hasRestroom: true
+  },
+  {
+    id: 'chg_bruchsal_ionity',
+    name: 'IONITY Bruchsal West',
+    cityHint: 'A5 Rastanlage Bruchsal West',
+    edgeId: 'edge_frankfurt_strasbourg',
+    edgeProgress: 0.53,
+    network: 'ionity',
+    stalls: 6,
+    maxKw: 350,
+    baseAdhocEurPerKwh: 0.79,
+    occupancyRisk: 0.17,
+    defectRisk: 0.04,
+    hasRestroom: true
+  },
+  {
+    id: 'chg_karlsruhe_enbw',
+    name: 'EnBW Karlsruhe-Durlach',
+    cityHint: 'A5 Karlsruhe-Durlach',
+    edgeId: 'edge_frankfurt_strasbourg',
+    edgeProgress: 0.61,
+    network: 'enbw',
+    stalls: 8,
+    maxKw: 300,
+    baseAdhocEurPerKwh: 0.69,
+    occupancyRisk: 0.15,
+    defectRisk: 0.04,
+    hasRestroom: true
+  },
+  {
+    id: 'chg_mulhouse_electra',
+    name: 'Electra Mulhouse-West',
+    cityHint: 'A36 Morschwiller-le-Bas (FR)',
+    edgeId: 'edge_strasbourg_lyon',
+    edgeProgress: 0.23,
+    network: 'electra',
+    stalls: 4,
+    maxKw: 300,
+    baseAdhocEurPerKwh: 0.49,
+    occupancyRisk: 0.18,
+    defectRisk: 0.04,
+    hasRestroom: true
+  },
+  {
+    id: 'chg_besancon_tesla',
+    name: 'Tesla Supercharger Besançon-West',
+    cityHint: 'A36 Chemaudin et Vaux (FR)',
+    edgeId: 'edge_strasbourg_lyon',
+    edgeProgress: 0.50,
+    network: 'tesla',
+    stalls: 12,
+    maxKw: 250,
+    baseAdhocEurPerKwh: 0.64,
+    occupancyRisk: 0.13,
+    defectRisk: 0.03,
+    hasRestroom: true
+  },
+  {
+    id: 'chg_bresse_tesla',
+    name: 'Tesla Supercharger Poulet de Bresse',
+    cityHint: 'A39 Aire du Poulet de Bresse (FR)',
+    edgeId: 'edge_strasbourg_lyon',
+    edgeProgress: 0.71,
+    network: 'tesla',
+    stalls: 12,
+    maxKw: 250,
+    baseAdhocEurPerKwh: 0.64,
+    occupancyRisk: 0.14,
+    defectRisk: 0.03,
     hasRestroom: true
   },
   {

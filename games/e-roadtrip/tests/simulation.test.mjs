@@ -9,7 +9,7 @@ export default function register(test, game) {
     estimateMesseCharge, evaluateRun, findReachableAdditionalStop, getBestPriceForStation,
     computeSubscriptionTripCost, buildRemainingRoute, levelHasReturnRoutes, LEVELS,
     evaluateStopSkip, getRoadStopDecision, isSkippableRoadStop, SKIP_PROMPT_KM, SKIP_RESERVE_SOC_PCT,
-    CITY_TRANSITION_MINUTES, congestedCruiseKmh
+    CITY_TRANSITION_MINUTES, congestedCruiseKmh, highwaySection
   } = game;
   const l1 = getLevelById('level_1_aachen_hannover');
   const l2 = getLevelById('level_2_family_summer');
@@ -340,14 +340,22 @@ export default function register(test, game) {
   });
 
   test('Level 2 tolls are included in the forecast and score', () => {
-    for (const [i, toll] of [75, 94, 103.5].entries()) {
+    const corridors = [
+      [75, ['Aachen', 'Luxemburg', 'Dijon', 'Lyon', 'Montpellier']],
+      [94, ['Aachen', 'Reims', 'Nevers', 'Clermont-Ferrand', 'Montpellier']],
+      [60, ['Frankfurt', 'Straßburg', 'Lyon', 'Montpellier']]
+    ];
+    for (const [i, [toll, cities]] of corridors.entries()) {
       const l2Plan = createDefaultPlan(l2, mg.id, l2.routeOptions[i].id);
       const forecast = evaluateTripPlan(l2, l2Plan);
       const route = l2.routeOptions[i];
       const legs = getActiveRouteLegs(l2, l2Plan);
       assert.equal(levelHasReturnRoutes(l2), false);
       assert.equal(l2Plan.returnRouteId, '');
-      assert.equal(legs.length, 4);
+      assert.deepEqual(forecast.legForecasts.map(leg => leg.label),
+        cities.map((city, index) => `${index === 0 ? 'Köln' : cities[index - 1]} → ${city}`));
+      assert.equal(legs[0].citySegmentAtStart, 'koeln_start');
+      assert.ok(legs.slice(1).every(leg => !leg.citySegmentAtStart));
       assert.equal(legs.filter(leg => leg.overnightAtEnd).length, 1);
       assert.equal(legs.filter(leg => leg.destinationAtEnd).length, 1);
       assert.equal(getEdgeById(legs.at(-1).edgeId).toCityId, 'montpellier');
@@ -376,6 +384,15 @@ export default function register(test, game) {
       };
       assert.equal(evaluateRun(l2, l2Run, true).totalCostEur, toll + 126);
     }
+  });
+
+  test('The first Elsass edge changes from unrestricted A5 to French limits at the Rhine crossing', () => {
+    const edge = getEdgeById('edge_frankfurt_strasbourg');
+    const border = edge.roadSections[1].fromKm;
+    assert.deepEqual(highwaySection(edge, false, border - 0.1, 'rain'), { country: 'DE', signKmh: 0, endKm: border });
+    assert.deepEqual(highwaySection(edge, false, border, 'clear'), { country: 'FR', signKmh: 130, endKm: edge.distanceKm });
+    assert.equal(highwaySection(edge, false, border, 'rain').signKmh, 110);
+    assert.equal(highwaySection(getEdgeById('edge_strasbourg_lyon'), false, 0, 'rain').signKmh, 110);
   });
 
   test('Replanning picks a reachable additional road charger', () => {

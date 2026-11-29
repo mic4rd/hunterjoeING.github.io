@@ -81,18 +81,17 @@ export function filterNetworksForLevel(level: LevelConfig): ChargerNetwork[] {
   const present = new Set(CHARGERS.filter(station => edgeIds.has(station.edgeId)).map(station => station.network));
   const extras = (['fastned', 'totalenergies', 'ac_dorfladen', 'a22', 'neogy'] as ChargerNetwork[]).filter(net => present.has(net));
   if (level.id === 'level_2_family_summer') {
-    const french: ChargerNetwork[] = ['tesla', 'electra', 'ionity', 'atlante', 'vianeo'];
-    if (present.has('ac_dorfladen')) french.push('ac_dorfladen');
-    return french;
+    const networks: ChargerNetwork[] = [...BASE_FILTER_NETWORKS, 'atlante', 'vianeo', 'ac_dorfladen'];
+    return networks.filter(network => present.has(network));
   }
   return [...BASE_FILTER_NETWORKS.filter(net => present.has(net)), ...extras];
 }
 
-function summarizeRouteStats(opt: RouteOption, direction: 'out' | 'ret') {
+function summarizeRouteStats(level: LevelConfig, opt: RouteOption, direction: 'out' | 'ret') {
   let distKm = 0;
   let elevGainM = 0;
   const edgeIds = new Set<string>();
-  const legs = direction === 'ret' ? routeReturnLegs(opt) : routeOutboundLegs(opt);
+  const legs = direction === 'ret' ? routeReturnLegs(level, opt) : routeOutboundLegs(level, opt);
   legs.forEach(l => {
     const e = getEdgeById(l.edgeId);
     distKm += e.distanceKm;
@@ -283,7 +282,7 @@ export class PlanningUI {
     return level.routeOptions
       .map(opt => {
         const isSelected = opt.id === activeId;
-        const stats = summarizeRouteStats(opt, direction);
+        const stats = summarizeRouteStats(level, opt, direction);
         const colorCss = '#' + opt.colorHex.toString(16).padStart(6, '0');
         const trafficCls =
           opt.trafficRisk === 'Hoch' ? 'high' : opt.trafficRisk === 'Mittel' ? 'med' : 'low';
@@ -314,7 +313,7 @@ export class PlanningUI {
     const inbound = hasReturn ? getReturnRouteOption(level, plan) : null;
     const briefing = level.briefingText.split(/(?<=[.!?])\s+/).slice(0, level.order === 1 ? 1 : 2).join(' ');
     return `
-      <div class="route-compare-wrap">
+      <div class="route-compare-wrap" data-level-id="${level.id}">
         <p class="plan-briefing">${htmlText(briefing)}</p>
         <p class="plan-advice">${htmlText(routeComparisonText(level, plan))}</p>
         <div class="rc-header">
@@ -410,8 +409,9 @@ export class PlanningUI {
         ? '<span class="risk-pill med">⚠️ Erhöhtes Blitzer-Risiko</span>'
         : '<span class="risk-pill low">🟢 Geringes Blitzer-Risiko</span>';
     const rainActive = lf.weather === 'rain' || lf.weather === 'storm';
-    const rainNote = edge.speedLimitRainKmh
-      ? `<div class="leg-rain-cap">🌧️ Frankreich: ${edge.speedLimitKmh} km/h, bei Regen ${edge.speedLimitRainKmh} km/h.${rainActive ? ' Auf dieser Etappe gilt das Regenlimit.' : ''}</div>`
+    const frenchLimit = edge.speedLimitRainKmh ? edge : edge.roadSections?.find(section => section.country === 'FR');
+    const rainNote = frenchLimit?.speedLimitRainKmh
+      ? `<div class="leg-rain-cap">🌧️ Frankreich: ${frenchLimit.speedLimitKmh} km/h, bei Regen ${frenchLimit.speedLimitRainKmh} km/h.${rainActive && frenchLimit === edge ? ' Auf dieser Etappe gilt das Regenlimit.' : ''}</div>`
       : '';
     const overnightNote = spec.overnightAtEnd
       ? `<div class="leg-overnight">🏨 Abends Übernachtung. Hotel mit AC, Spa und Frühstücksbuffet: ${HOTEL_AC.lodgingEur}&nbsp;€.
@@ -473,6 +473,7 @@ export class PlanningUI {
     const inbound = getReturnRouteOption(level, plan);
     const proposedLegs = suggestedLegs(level, plan, save);
     const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
+    const hasReturn = levelHasReturnRoutes(level);
     const count = plan.plannedStops.length;
     const maximum = snapSpeedKmh(vehicle.maxSpeedKmh, vehicle.maxSpeedKmh);
 
@@ -485,8 +486,8 @@ export class PlanningUI {
         ${forecast.legForecasts.map(lf => {
           const index = lf.legIndex;
           const spec = activeLegs[index];
-          const isReturn = !!spec.reverse;
-          const firstOfDirection = index === 0 || !!activeLegs[index - 1].reverse !== isReturn;
+          const isReturn = hasReturn && !!spec.reverse;
+          const firstOfDirection = index === 0 || (hasReturn && !!activeLegs[index - 1].reverse !== isReturn);
           const heading = isReturn ? `⬅️ Rückweg · ${inbound.shortLabel}` : `➡️ Hinweg · ${outbound.shortLabel}`;
           const chargers = this.renderLegChargers(lf, spec, plan, vehicle);
           return `${firstOfDirection ? `<h3 class="leg-direction">${htmlText(heading)}</h3>` : ''}

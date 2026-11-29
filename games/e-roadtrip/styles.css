@@ -1274,6 +1274,10 @@ body .abm-backdrop {
   color: var(--text-main);
   overflow-wrap: anywhere;
 }
+.route-compare-wrap[data-level-id="level_2_family_summer"] .roc-hwy {
+  white-space: normal;
+}
+
 .roc-hwy {
   font-size: 10px;
   color: var(--text-muted);

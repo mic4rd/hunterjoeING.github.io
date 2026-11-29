@@ -8,25 +8,29 @@ const scene = { add: { graphics: () => fake, text: () => fake, renderTexture: ()
 export default function register(test, game) {
   const {
     HANNOVER, HANNOVER_JUNCTIONS, HANNOVER_ENTRIES, HANNOVER_MESSESCHNELLWEG, HANNOVER_MESSE_LOT,
-    KOELN, KOELN_JUNCTIONS, KOELN_RHEIN, KOELN_EXITS, HIRTSHALS, HIRTSHALS_CHECK_IN,
+    KOELN, KOELN_ENTRY, KOELN_HOME, KOELN_JUNCTIONS, KOELN_RHEIN, KOELN_EXITS, HIRTSHALS, HIRTSHALS_CHECK_IN,
     regionalCityDrive, mappedRoadSpans, mappedRoadContains, mappedCityNavigator, pointInCityRect,
     paintDrivingPlace, vehicleCapsule, capsuleOverlapsRect, ERoadtripController, createDefaultPlan,
     getLevelById, LEVELS, CITY_TRANSITION_MINUTES
   } = game;
   const { mkRun, route1: level1 } = createFixtures(game);
   const [a, b, c] = level1.routeOptions;
+  const level2 = getLevelById('level_2_family_summer');
+  const [lux, reims, alsace] = level2.routeOptions;
 
-
-  test('Playable levels no longer use a Köln city drive; the map stays for Level 5', () => {
+  test('Only Level 2 starts at home in Köln and the ring remains reserved for Level 5', () => {
     const legsOf = level => [level.routeLegs, ...level.routeOptions.map(option => option.legs)].flat();
     const segments = level => legsOf(level).flatMap(leg => [leg.citySegmentAtStart, leg.citySegmentAtEnd]);
     for (const level of LEVELS.filter(level => level.playable)) {
       assert.ok(!segments(level).includes('koeln_ring'), level.id);
+      assert.equal(segments(level).includes('koeln_start'), level === level2, level.id);
     }
     const level5 = getLevelById('level_5_ecannonball');
     assert.equal(level5.playable, false);
     assert.equal(level5.startCityId, 'koeln');
     assert.ok(!segments(level5).includes('koeln_ring'));
+    assert.ok(!segments(level5).includes('koeln_start'));
+    assert.ok(!Object.values(KOELN.signs).includes(KOELN_EXITS.a4Aachen));
   });
 
   test('Hannover places the Cityring, centre, forest, Messe and motorway junctions north-up', () => {
@@ -118,6 +122,9 @@ export default function register(test, game) {
       ['hannover_messe', a, HANNOVER_ENTRIES.north, [seelhorst, messeNord]],
       ['hannover_messe', b, HANNOVER_ENTRIES.north, [seelhorst, messeNord]],
       ['hannover_messe', c, HANNOVER_ENTRIES.south, [messeSued]],
+      ['koeln_start', lux, KOELN_HOME, [kreuzSued, kreuzWest]],
+      ['koeln_start', reims, KOELN_HOME, [kreuzSued, kreuzWest]],
+      ['koeln_start', alsace, KOELN_HOME, [kreuzSued, rodenkirchen, heumar]],
       ['koeln_ring', a, undefined, [kreuzWest, kreuzNord]],
       ['koeln_ring', c, undefined, [kreuzWest, kreuzSued, rodenkirchen, heumar]],
       ['ferry_denmark', a, undefined, []]
@@ -142,6 +149,12 @@ export default function register(test, game) {
         assert.equal(drive.goal, route === c ? KOELN_EXITS.a4 : KOELN_EXITS.a1);
         assert.equal(drive.passThrough, true);
         assert.ok(route === c ? drive.goal.x > heumar.x : drive.goal.y < kreuzNord.y);
+      } else if (preset === 'koeln_start') {
+        assert.equal(drive.spawn, spawn);
+        assert.notDeepEqual(drive.spawn, KOELN_ENTRY);
+        assert.equal(drive.goal, route === alsace ? KOELN_EXITS.a3 : KOELN_EXITS.a4Aachen);
+        assert.equal(drive.passThrough, true);
+        assert.equal(drive.wrongExits.length, Object.keys(KOELN_EXITS).length - 1);
       }
       t.diagnostic(`${drive.title}: ${Math.round(navigate(drive.spawn).distance)} px`);
       let position = drive.spawn;
@@ -155,6 +168,9 @@ export default function register(test, game) {
         assert.ok(mappedRoadContains(spans, position), `${drive.title}: off road at ${JSON.stringify(position)}`);
         const shape = vehicleCapsule(position.x, position.y, angle + Math.PI / 2);
         assert.ok(!obstacles.some(rect => capsuleOverlapsRect(shape, rect)), `${drive.title}: blocked at ${JSON.stringify(position)}`);
+        if (preset === 'koeln_start') {
+          assert.ok(!drive.wrongExits.some(exit => pointInCityRect(position, exit.zone)), drive.title);
+        }
         if (nextJunction < via.length && distance(position, via[nextJunction]) < 48) nextJunction++;
       }
       assert.ok(distance(position, drive.goal) <= 5, drive.title);
@@ -165,7 +181,7 @@ export default function register(test, game) {
   });
 
   test('Regional city traffic follows the painted lanes clear of buildings and shoreline', () => {
-    for (const preset of ['hannover_messe', 'koeln_ring', 'ferry_denmark']) {
+    for (const preset of ['hannover_messe', 'koeln_start', 'koeln_ring', 'ferry_denmark']) {
       const place = paintDrivingPlace(scene, { preset, mobile: true, light: true });
       const night = paintDrivingPlace(scene, { preset, mobile: false, light: false, night: true });
       const obstacles = [...place.buildings, ...place.water];
@@ -212,11 +228,31 @@ export default function register(test, game) {
       controller.handleCitySegmentComplete('hannover_messe', true);
       assert.deepEqual(transitions, [1, true]);
     }
+
+    for (const [route, clean, exit, detail] of [
+      [lux, true, 'A4 Aachen', 'A4 Aachen erreicht'],
+      [alsace, false, 'A3 Frankfurt', 'A3 Frankfurt nach einem Zwischenfall erreicht.']
+    ]) {
+      const run = mkRun(level2);
+      run.plan = createDefaultPlan(level2, 'mg4_standard', route.id);
+      const transitions = [];
+      const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+        level: level2, bridge: { runState: run }, enterAutobahn: () => transitions.push(run.currentLegIndex)
+      });
+      controller.handleCitySegmentComplete('koeln_start', clean);
+      assert.deepEqual(transitions, [0]);
+      assert.equal(run.legProgressKm, 0);
+      assert.equal(run.elapsedMinutes, 9);
+      assert.deepEqual(run.incidentLog, [{
+        timeStr: '12:09', title: `Köln · Zuhause → ${exit}`, detail, impact: clean ? 'positive' : 'negative'
+      }]);
+    }
   });
 
   test('City traffic never starts on top of the player spawn', () => {
     const cases = [
       ...['hannover_messe', 'koeln_ring'].flatMap(preset => [a, b, c].map(route => regionalCityDrive(preset, route.id))),
+      regionalCityDrive('koeln_start', lux.id),
       regionalCityDrive('ferry_denmark', '')
     ];
     for (const drive of cases) {

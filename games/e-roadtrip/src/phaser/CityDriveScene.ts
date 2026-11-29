@@ -1048,9 +1048,10 @@ export class CityDriveScene extends Phaser.Scene {
   private updateLightingVisuals(dt: number, profile: CityLightingProfile): void {
     const t = this.trafficTimer;
     // Keep additive lights and street reflections visible in the ambient palette.
-    const aachenDeparture = this.preset === 'aachen_start' && this.bridge.level.order === 2 && !profile.isRain;
-    const visualAmbientAlpha = profile.isNight
-      ? aachenDeparture ? 0.44 : Math.max(0.56, profile.ambientAlpha)
+    const koelnDeparture = this.preset === 'koeln_start' && this.bridge.level.order === 2 && !profile.isRain;
+    const koelnDaylight = koelnDeparture && !profile.headlightsOn;
+    const visualAmbientAlpha = koelnDaylight ? profile.ambientAlpha : profile.isNight
+      ? koelnDeparture ? 0.44 : Math.max(0.56, profile.ambientAlpha)
       : profile.isDuskOrDawn
         ? Math.max(0.32, profile.ambientAlpha + 0.14)
         : profile.isRain || profile.isStorm
@@ -1069,7 +1070,7 @@ export class CityDriveScene extends Phaser.Scene {
     this.fogOverlay.setAlpha(profile.isFog ? 0.22 + Math.sin(t * 0.8) * 0.05 : 0);
 
     // Wetness drives wet-asphalt reflections & shimmer (strongest in rain/storm, damp neo-noir sheen otherwise)
-    const wetness = profile.isStorm
+    const wetness = koelnDaylight ? 0 : profile.isStorm
       ? 1.0
       : profile.isRain
         ? 0.92
@@ -1090,7 +1091,7 @@ export class CityDriveScene extends Phaser.Scene {
     }
 
     // Streetlamp additive pools & wet-asphalt specular shimmer
-    const lampStrength = profile.isNight
+    const lampStrength = koelnDaylight ? 0 : profile.isNight
       ? 0.95
       : profile.streetlampsOn || profile.isDuskOrDawn || profile.isRain
         ? 0.72

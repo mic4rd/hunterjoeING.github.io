@@ -19,8 +19,8 @@ function stopGroups(level: LevelConfig, plan: TripPlan) {
     return [{ key: `${level.id}:out:${outbound.id}`, legs: outbound.legs, suggested: routeSuggestions(outbound, outbound.legs), offset: 0 }];
   }
   const inbound = getReturnRouteOption(level, plan);
-  const outgoing = routeOutboundLegs(outbound);
-  const incoming = routeReturnLegs(inbound);
+  const outgoing = routeOutboundLegs(level, outbound);
+  const incoming = routeReturnLegs(level, inbound);
   return [
     {
       key: `${level.id}:out:${outbound.id}`, legs: outgoing, offset: 0,
@@ -39,9 +39,15 @@ export function loadPlanningStops(level: LevelConfig, plan: TripPlan, save: Pick
     const stops = Array.isArray(saved) ? saved : group.suggested;
     return stops.flatMap(stop => {
       const station = typeof stop?.chargerId === 'string' ? getChargerById(stop.chargerId) : undefined;
-      return station && Number.isInteger(stop.legIndex) && isStationOnLeg(station, group.legs[stop.legIndex]) &&
-        Number.isFinite(stop.targetSocPct) && stop.targetSocPct >= 0 && stop.targetSocPct <= 100
-        ? [{ ...stop, legIndex: stop.legIndex + group.offset }] : [];
+      if (!station || !Number.isInteger(stop.legIndex) || stop.legIndex < 0 ||
+          !Number.isFinite(stop.targetSocPct) || stop.targetSocPct < 0 || stop.targetSocPct > 100) return [];
+      let index = stop.legIndex;
+      // Keep saved stops from before the Köln–Aachen leg was prepended.
+      if (Array.isArray(saved) && group.legs[0]?.citySegmentAtStart === 'koeln_start' && group.legs[0].reverse &&
+          !isStationOnLeg(station, group.legs[index]) && isStationOnLeg(station, group.legs[index + 1])) {
+        index++;
+      }
+      return isStationOnLeg(station, group.legs[index]) ? [{ ...stop, legIndex: index + group.offset }] : [];
     });
   });
 }

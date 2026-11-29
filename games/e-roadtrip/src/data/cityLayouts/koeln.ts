@@ -1,4 +1,4 @@
-/** North-up Köln layout, reserved for the still unplayable Level 5 start (Köln → München).
+/** North-up Köln layout shared by the Level 2 departure and the reserved Level 5 ring.
  *  Level 1 no longer uses a Köln city drive: the Aachen–Köln stage continues on the Autobahn at Kreuz Köln-West. */
 import { cityPoint as p, landmark, mappedRoad, points, type CityPoint, type CityRect, type MappedCityLayout } from './types';
 
@@ -13,6 +13,7 @@ const guertel = p(770, 756);
 const ebertplatz = p(1122, 460);
 const rudolfplatz = p(872, 756);
 const barbarossaplatz = p(894, 1068);
+const ringSouth = p(1002, 1200);
 const chlodwigplatz = p(1142, 1262);
 const neumarkt = p(1010, 903);
 const deutz = p(1536, 903);
@@ -21,16 +22,23 @@ const severin = p(1167, 1096);
 const severinOst = p(1600, 1096);
 const rodenkirchen = p(1204, 1450);
 const poll = p(1604, 1450);
+const aachenEntryCaption = { x: 166, y: 924, label: 'A4 · aus Aachen', motorway: true };
 
 export const KOELN_JUNCTIONS = { kreuzWest, kreuzNord, kreuzSued, heumar, kreuzOst, rudolfplatz, ebertplatz,
   barbarossaplatz, chlodwigplatz, rodenkirchen, deutz };
 export const KOELN_ENTRY = { ...einfahrt, rot: Math.atan2(kreuzWest.y - einfahrt.y, kreuzWest.x - einfahrt.x) + Math.PI / 2 };
-export const KOELN_EXITS = {
+export const KOELN_HOME = {
+  ...p(975, 1167), rot: Math.atan2(ringSouth.y - barbarossaplatz.y, ringSouth.x - barbarossaplatz.x) + Math.PI / 2
+};
+const ringExits = {
   a1: { ...p(977, 97), label: 'A1 Dortmund / Leverkusen' },
   a4: { ...p(2245, 1140), label: 'A4 Olpe / Köln-Heumar' },
   a3: { ...p(2082, 1628), label: 'A3 Frankfurt' },
   a57: { ...p(524, 139), label: 'A57 Neuss' },
   zentrum: { ...p(774, 684), label: 'Zentrum' }
+};
+export const KOELN_EXITS = {
+  ...ringExits, a4Aachen: { ...einfahrt, label: 'A4 Aachen' }
 };
 
 const motorway = (...line: CityPoint[]) => ({
@@ -42,7 +50,7 @@ const a4 = motorway(einfahrt, kreuzWest, p(549, 1160), p(733, 1341), p(919, 1516
 const a4Ost = motorway(poll, p(1740, 1371), heumar, p(2080, 1190), KOELN_EXITS.a4);
 const rodenkirchenerBruecke = { ...motorway(rodenkirchen, poll), bridge: 'cable' as const };
 const ringe = { ...mappedRoad('ring', 82, ebertplatz, p(987, 479), p(886, 609), rudolfplatz,
-  p(847, 929), barbarossaplatz, p(1002, 1200), chlodwigplatz), navigationCost: 2 };
+  p(847, 929), barbarossaplatz, ringSouth, chlodwigplatz), navigationCost: 2 };
 const altstadt = { ...mappedRoad('street', 66, ebertplatz, p(1030, 599), p(1040, 772), neumarkt,
   p(1105, 1000), severin, chlodwigplatz), cobbled: true };
 const deutzerBruecke = { ...mappedRoad('street', 74, p(1196, 903), deutz), bridge: 'road' as const, navigationCost: 2 };
@@ -107,9 +115,9 @@ export const KOELN: MappedCityLayout = {
     messe: { ...landmark(1530, 529, 'Kölnmesse · Deutz', 'halls'), caption: p(1530, 604) },
     stadion: { ...landmark(554, 847, 'RheinEnergieStadion', 'stadium'), caption: p(551, 904) }
   },
-  signs: KOELN_EXITS, roundaboutIslands: [],
+  signs: ringExits, roundaboutIslands: [],
   captions: [
-    { x: 166, y: 924, label: 'A4 · aus Aachen', motorway: true },
+    aachenEntryCaption,
     { x: 385, y: 895, label: 'Kreuz Köln-West', motorway: true },
     { x: 485, y: 1050, label: '↑ A1 Dortmund · A4 Olpe ↘', motorway: true },
     { x: 658, y: 453, label: 'A1 Dortmund / Leverkusen ↗', motorway: true },
@@ -150,4 +158,10 @@ export const KOELN: MappedCityLayout = {
     { tex: 'npc_police', speed: 110, path: [zooWest, zooOst, deutzNord, p(1770, 668), kreuzOst], police: true },
     { tex: 'cyclist_0', speed: 53, path: [p(1770, 668), deutzNord, p(1668, 805), deutz], cyclist: true }
   ]
+};
+
+export const KOELN_DEPARTURE: MappedCityLayout = {
+  ...KOELN,
+  signs: KOELN_EXITS,
+  captions: [...KOELN.captions.filter(caption => caption !== aachenEntryCaption), { x: 907, y: 1191, label: 'Zuhause · Südstadt' }]
 };

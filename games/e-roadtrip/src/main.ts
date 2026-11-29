@@ -501,17 +501,19 @@ class ERoadtripController {
     this.stageWrapEl.classList.add('driving-active');
     this.plannerEl.classList.add('hidden');
     window.requestAnimationFrame(() => this.refreshStageSize());
+    const startPreset = getActiveRouteLegs(this.level, clonedPlan)[0]?.citySegmentAtStart;
     if (this.level.id === WINTER_LEVEL_ID) {
       this.bridge.runState.activeWeather = 'snow';
       this.bridge.paused = true;
       this.eventModal.showDynamicEvent(
         WINTER_START_EVENT,
         choice => this.applyEventChoice(WINTER_START_EVENT.title, choice),
-        () => this.enterCitySegment(getActiveRouteLegs(this.level, clonedPlan)[0].citySegmentAtStart ?? 'muenchen_start')
+        () => this.enterCitySegment(startPreset ?? 'muenchen_start')
       );
       return;
     }
-    this.enterCitySegment('aachen_start');
+    if (startPreset) this.enterCitySegment(startPreset);
+    else this.enterAutobahn();
   }
 
   /** Phaser's refresh() reuses the cached parent size and then silently re-reads it, so its own poll never sees the change. */
@@ -553,7 +555,7 @@ class ERoadtripController {
     const run = this.bridge.runState;
     if (run) {
       if (preset === 'montpellier_finish') applyMontpellierWeather(run);
-      if (preset === 'aachen_start' && this.level.id === 'level_2_family_summer') {
+      if (preset === 'koeln_start' && this.level.id === 'level_2_family_summer') {
         run.isNight = computeCityLightingProfile(
           this.level.departureTimeHour, run.elapsedMinutes, preset, run.activeWeather
         ).isNight;
@@ -717,13 +719,16 @@ class ERoadtripController {
       return;
     }
 
-    if (preset === 'aachen_start') {
-      const drive = aachenCityDrive(preset, this.level.order, run.plan.selectedRouteId);
-      run.elapsedMinutes += CITY_TRANSITION_MINUTES.aachen_start ?? 0;
+    if (preset === 'aachen_start' || preset === 'koeln_start') {
+      const routeId = run.plan.selectedRouteId;
+      const drive = preset === 'aachen_start'
+        ? aachenCityDrive(preset, this.level.order, routeId) : regionalCityDrive(preset, routeId);
+      const motorway = 'motorway' in drive ? drive.motorway : drive.signLabel;
+      run.elapsedMinutes += CITY_TRANSITION_MINUTES[preset] ?? 0;
       run.incidentLog.push({
         timeStr: formatClock(this.level, run.elapsedMinutes),
         title: drive.title,
-        detail: cleanArrival ? drive.completionLabel : `${drive.motorway} nach einem Zwischenfall erreicht.`,
+        detail: cleanArrival ? drive.completionLabel : `${motorway} nach einem Zwischenfall erreicht.`,
         impact: cleanArrival ? 'positive' : 'negative'
       });
       this.enterAutobahn();

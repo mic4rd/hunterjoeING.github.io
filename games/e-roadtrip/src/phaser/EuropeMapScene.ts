@@ -21,6 +21,7 @@ import {
   getActiveRouteOption,
   getMapChargerLegIndex,
   getReturnRouteOption,
+  levelHasReturnRoutes,
   routeOutboundLegs,
   stopKey
 } from '../sim/RoutePlanner';
@@ -764,13 +765,14 @@ export class EuropeMapScene extends Phaser.Scene {
     }
 
     // 1. Draw corridors that are neither the chosen Hinweg nor the chosen Rückweg
-    const returnRoute = getReturnRouteOption(this.bridge.level, this.bridge.plan);
-    const outboundEdgeIds = new Set(routeOutboundLegs(activeRoute).map(l => l.edgeId));
-    this.bridge.level.routeOptions.forEach(opt => {
+    const { level } = this.bridge;
+    const returnRoute = getReturnRouteOption(level, this.bridge.plan);
+    const hasReturn = levelHasReturnRoutes(level);
+    const outboundEdgeIds = new Set(routeOutboundLegs(level, activeRoute).map(l => l.edgeId));
+    level.routeOptions.forEach(opt => {
       if (opt.id === activeRoute.id || opt.id === returnRoute.id) return;
       g.lineStyle(3.5, opt.colorHex, 0.45);
-      opt.legs.forEach(leg => {
-        if (leg.reverse) return;
+      routeOutboundLegs(level, opt).forEach(leg => {
         const edge = getEdgeById(leg.edgeId);
         for (let i = 0; i < edge.waypoints.length - 1; i++) {
           this.drawDashedLine(
@@ -821,7 +823,7 @@ export class EuropeMapScene extends Phaser.Scene {
     activeLegs.forEach((leg, legIdx) => {
       const edge = getEdgeById(leg.edgeId);
       const isSelectedStage = legIdx === selectedLegIdx || (activeLegs[selectedLegIdx]?.edgeId === leg.edgeId && leg.reverse === activeLegs[selectedLegIdx]?.reverse);
-      const isReturnLeg = !!leg.reverse;
+      const isReturnLeg = hasReturn && !!leg.reverse;
       const corridorColor = isReturnLeg ? returnRoute.colorHex : activeRoute.colorHex;
       const sharesOutbound = isReturnLeg && outboundEdgeIds.has(leg.edgeId);
 

@@ -1,13 +1,13 @@
 import { HANNOVER, HANNOVER_ENTRIES, HANNOVER_MESSE_GOAL, HANNOVER_MESSE_LOT, HANNOVER_WRONG_EXITS } from '../data/cityLayouts/hannover';
 import { HIRTSHALS, HIRTSHALS_CHECK_IN, HIRTSHALS_ENTRY } from '../data/cityLayouts/hirtshals';
-import { KOELN, KOELN_ENTRY, KOELN_EXITS } from '../data/cityLayouts/koeln';
+import { KOELN, KOELN_DEPARTURE, KOELN_ENTRY, KOELN_EXITS, KOELN_HOME } from '../data/cityLayouts/koeln';
 import {
   MONTPELLIER, MONTPELLIER_APPROACHES, MONTPELLIER_HOTEL_BAY, MONTPELLIER_HOTEL_GOAL, MONTPELLIER_WRONG_EXITS
 } from '../data/cityLayouts/montpellier';
 import type { CityPoint, CityRect, CitySign, MappedCityLayout } from '../data/cityLayouts/types';
 import type { ChargingBay } from './ChargingBay';
 
-type RegionalPreset = 'hannover_messe' | 'koeln_ring' | 'ferry_denmark' | 'montpellier_finish';
+type RegionalPreset = 'hannover_messe' | 'koeln_start' | 'koeln_ring' | 'ferry_denmark' | 'montpellier_finish';
 
 interface RegionalDrive {
   layout: MappedCityLayout;
@@ -28,7 +28,8 @@ interface RegionalDrive {
 }
 
 export function isRegionalCity(preset: string): preset is RegionalPreset {
-  return preset === 'hannover_messe' || preset === 'koeln_ring' || preset === 'ferry_denmark' || preset === 'montpellier_finish';
+  return preset === 'hannover_messe' || preset === 'koeln_start' || preset === 'koeln_ring' ||
+    preset === 'ferry_denmark' || preset === 'montpellier_finish';
 }
 
 function exitZone({ x, y }: CityPoint, w = 94, h = 88): CityRect {
@@ -47,8 +48,7 @@ export function koelnMotorway(routeId: string) {
 }
 
 export function montpellierApproach(routeId: string) {
-  return routeId === 'l2_route_mid_reims' || routeId === 'l2_route_b_clermont'
-    ? MONTPELLIER_APPROACHES.west : MONTPELLIER_APPROACHES.east;
+  return routeId === 'l2_route_mid_reims' ? MONTPELLIER_APPROACHES.west : MONTPELLIER_APPROACHES.east;
 }
 
 export function regionalCityDrive(preset: RegionalPreset, routeId: string): RegionalDrive {
@@ -76,6 +76,18 @@ export function regionalCityDrive(preset: RegionalPreset, routeId: string): Regi
       title: `Hannover · ${ramp} → E-Parkplatz`, wrongExits: wrongExits(HANNOVER_WRONG_EXITS)
     };
   }
+  if (preset === 'koeln_start') {
+    const viaFrankfurt = routeId === 'l2_route_b_alsace';
+    const exit = viaFrankfurt ? KOELN_EXITS.a3 : KOELN_EXITS.a4Aachen;
+    const road = viaFrankfurt ? 'A3' : 'A4';
+    return {
+      layout: KOELN_DEPARTURE, spawn: KOELN_HOME, goal: exit, target: exitZone(exit), passThrough: true,
+      exitPoint: exit, signLabel: exit.label, zoneLabel: road, zoneColor: 0x86efac,
+      navLabel: `Zur ${exit.label}`, completionLabel: `${exit.label} erreicht`,
+      title: `Köln · Zuhause → ${exit.label}`, wrongExits: wrongExits(KOELN_EXITS, exit),
+      wrongExitHint: 'Falsche Ausfahrt · bitte wenden'
+    };
+  }
   // Kept for Level 5 (Köln start). Not used as a live city segment in Levels 1–3.
   if (preset === 'koeln_ring') {
     const { exit, road, direction, title } = koelnMotorway(routeId);
@@ -83,7 +95,7 @@ export function regionalCityDrive(preset: RegionalPreset, routeId: string): Regi
       layout: KOELN, spawn: KOELN_ENTRY, goal: exit, target: exitZone(exit), passThrough: true,
       exitPoint: exit, signLabel: exit.label, zoneLabel: road, zoneColor: 0x86efac,
       navLabel: `Zur ${road} · ${direction}`, completionLabel: `Weiter auf die ${road} · ${direction}`,
-      title, wrongExits: wrongExits(KOELN_EXITS, exit)
+      title, wrongExits: wrongExits(KOELN.signs, exit)
     };
   }
   const exit = HIRTSHALS_CHECK_IN;

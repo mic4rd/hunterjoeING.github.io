@@ -6,9 +6,11 @@ const level1 = {
   score: 812,
   meta: { levelId: 'level_1_aachen_hannover', minutes: 797, costEur: 65.5 }
 };
+const LEVEL_2_TARGET = 2057;
+const LEVEL_2_MAX_MINUTES = Math.max(40800, LEVEL_2_TARGET * 20);
 const level2 = {
   score: '790',
-  meta: { levelId: 'level_2_family_summer', minutes: 1882, costEur: 0 }
+  meta: { levelId: 'level_2_family_summer', minutes: LEVEL_2_TARGET, costEur: 0 }
 };
 
 export default function register(test, game) {
@@ -19,10 +21,10 @@ export default function register(test, game) {
       score: 0, meta: { ...level2.meta, minutes: 1500 }
     }), null);
     assert.equal(validateEroadtripScore('eroadtrip_l2', {
-      score: 1, meta: { ...level2.meta, minutes: 941 }
+      score: 1, meta: { ...level2.meta, minutes: LEVEL_2_TARGET / 2 }
     }), null);
     assert.match(validateEroadtripScore('eroadtrip_l2', {
-      score: 0, meta: { ...level2.meta, minutes: 940 }
+      score: 0, meta: { ...level2.meta, minutes: LEVEL_2_TARGET / 2 - 1 }
     }), /minutes/);
     assert.equal(validateEroadtripScore('eroadtrip', {
       ...level1, meta: { ...level1.meta, board: 'eroadtrip_l1' }
@@ -34,23 +36,26 @@ export default function register(test, game) {
       score: 100, meta: { minutes: 398.5, costEur: 0 }
     }), null);
     assert.equal(validateEroadtripScore('eroadtrip_l2', {
-      score: 1000, meta: { minutes: 40800, costEur: 0 }
+      score: 1000, meta: { minutes: LEVEL_2_MAX_MINUTES, costEur: 0 }
     }), null);
   });
 
   test('worker and game share the Level 2 target at 112% of the slowest charged MG4 reference plan', () => {
     const { boardId, id, targetArrivalMinutes } = game.getLevelById('level_2_family_summer');
     const level = game.getLevelById(id);
-    const totals = level.routeOptions.map(({ id }) =>
-      game.evaluateTripPlan(level, game.createReferencePlan(level, 'mg4_standard', id)).totalMinutes);
+    const totals = level.routeOptions.map(({ id }) => {
+      const forecast = game.evaluateTripPlan(level, game.createReferencePlan(level, 'mg4_standard', id));
+      assert.ok(forecast.valid && forecast.totalChargeMinutes > 0, id);
+      return forecast.totalMinutes;
+    });
+    assert.deepEqual(totals, [1714, 1777, 1837]);
     assert.equal(targetArrivalMinutes, Math.round(Math.max(...totals) * 1.12));
-    assert.equal(targetArrivalMinutes, 1882);
-    assert.ok(20 * targetArrivalMinutes <= 40800);
+    assert.equal(targetArrivalMinutes, LEVEL_2_TARGET);
     const meta = { levelId: id, board: boardId, costEur: 0 };
     assert.equal(validateEroadtripScore(boardId, { score: 0, meta: { ...meta, minutes: targetArrivalMinutes / 2 } }), null);
     assert.match(validateEroadtripScore(boardId, { score: 0, meta: { ...meta, minutes: targetArrivalMinutes / 2 - 0.01 } }), /minutes/);
-    assert.equal(validateEroadtripScore(boardId, { score: 1000, meta: { ...meta, minutes: 40800 } }), null);
-    assert.match(validateEroadtripScore(boardId, { score: 1000, meta: { ...meta, minutes: 40800.01 } }), /minutes/);
+    assert.equal(validateEroadtripScore(boardId, { score: 1000, meta: { ...meta, minutes: LEVEL_2_MAX_MINUTES } }), null);
+    assert.match(validateEroadtripScore(boardId, { score: 1000, meta: { ...meta, minutes: LEVEL_2_MAX_MINUTES + 0.01 } }), /minutes/);
   });
 
   test('worker validates Level 3 on its own and overall boards at the exact time and score bounds', () => {
@@ -77,7 +82,7 @@ export default function register(test, game) {
     }
   });
 
-  test('Playable route benchmarks stay within score bounds and Aachen routes stay reachable with charging', t => {
+  test('Playable route benchmarks stay within score bounds and summer routes stay reachable with charging', t => {
     const { mkRun, route1, route2 } = createFixtures(game);
     const {
       CITY_TRANSITION_MINUTES, getLevelById, createDefaultPlan, createReferencePlan, evaluateTripPlan, evaluateRun, buildSubmission
@@ -105,32 +110,30 @@ export default function register(test, game) {
         [[2, 'chg_wilnsdorf_tesla'], [4, 'chg_hildesheim_enbw'], [5, 'chg_wilnsdorf_tesla']]
       ]],
       [route2, 'xpeng_g6_lr', [
-        [[1, 'chg_metz_sud_ionity'], [2, 'chg_beaune_ionity']],
-        [[1, 'chg_troyes_vianeo'], [2, 'chg_moulins_vianeo'], [3, 'chg_entraygues_dorfladen']],
-        [[1, 'chg_mons_ionity'], [2, 'chg_orleans_tesla'], [3, 'chg_entraygues_dorfladen']]
+        [[0, 'chg_eschweiler_tesla'], [2, 'chg_metz_sud_ionity'], [3, 'chg_beaune_ionity']],
+        [[0, 'chg_eschweiler_tesla'], [2, 'chg_troyes_vianeo'], [3, 'chg_moulins_vianeo'], [4, 'chg_entraygues_dorfladen']],
+        [[0, 'chg_limburg_ionity'], [1, 'chg_bruchsal_ionity'], [2, 'chg_mulhouse_electra'],
+          [2, 'chg_besancon_tesla'], [2, 'chg_bresse_tesla'], [3, 'chg_valence_ionity']]
       ]]
     ];
     for (const [level, vehicle, stopsByRoute] of scenarios) {
       for (const [index, route] of level.routeOptions.entries()) {
         const plan = createDefaultPlan(level, vehicle, route.id);
-        if (route.id === 'l2_route_b_clermont') {
-          for (const leg of plan.legPlans) leg.targetSpeedKmh = Math.min(120, leg.targetSpeedKmh);
-        }
         plan.plannedStops = stopsByRoute[index].map(([legIndex, chargerId]) => ({
           chargerId, legIndex, targetSocPct: level === route1 ? 90 : 94
         }));
         const forecast = evaluateTripPlan(level, plan);
         assert.ok(forecast.valid, route.id);
         assert.ok(forecast.finalArrivalSocPct > 0, route.id);
-        const withoutAachen = {
+        const withoutCityStart = {
           ...level,
           routeOptions: level.routeOptions.map(option => ({
             ...option,
-            legs: option.legs.map(leg => leg.citySegmentAtStart === 'aachen_start'
-              ? { ...leg, citySegmentAtStart: undefined } : leg)
+            legs: option.legs.map(leg => ({ ...leg, citySegmentAtStart: undefined }))
           }))
         };
-        assert.equal(forecast.totalMinutes, evaluateTripPlan(withoutAachen, plan).totalMinutes + CITY_TRANSITION_MINUTES.aachen_start);
+        const start = CITY_TRANSITION_MINUTES[route.legs[0].citySegmentAtStart];
+        assert.equal(forecast.totalMinutes, evaluateTripPlan(withoutCityStart, plan).totalMinutes + start);
         const run = {
           ...mkRun(level, vehicle), plan, elapsedMinutes: forecast.totalMinutes, distanceDrivenKm: forecast.totalDistanceKm,
           chargingCostEur: forecast.estimatedChargingCostEur, tollsEur: forecast.tollsEur, socPct: forecast.finalArrivalSocPct

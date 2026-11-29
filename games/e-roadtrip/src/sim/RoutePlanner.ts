@@ -33,7 +33,7 @@ import {
 export const MESSE_VISIT_MINUTES = 240;
 export const MESSE_CHARGE_MINUTES = 210;
 export const CITY_TRANSITION_MINUTES: Partial<Record<CityDrivePreset, number>> = {
-  aachen_start: 9, koeln_ring: 6, montpellier_finish: 7, ...WINTER_CITY_MINUTES // koeln_ring reserved for Level 5
+  aachen_start: 9, koeln_start: 9, koeln_ring: 6, montpellier_finish: 7, ...WINTER_CITY_MINUTES // koeln_ring reserved for Level 5
 };
 export const NO_REACHABLE_CHARGER = 'Kein zusätzlicher Ladepunkt auf der Route mit dem aktuellen Akku erreichbar.';
 export const SKIP_PROMPT_KM = 15;
@@ -336,17 +336,19 @@ export function getActiveRouteOption(level: LevelConfig, plan?: Pick<TripPlan, '
 }
 
 export function levelHasReturnRoutes(level: LevelConfig): boolean {
-  return level.routeOptions.some(opt => opt.legs.some(leg => !!leg.reverse));
+  return level.startCityId === level.destinationCityId &&
+    level.routeOptions.some(opt => opt.legs.some(leg => !!leg.reverse));
 }
 
-/** Forward legs of a corridor. One-way routes keep their full leg list. */
-export function routeOutboundLegs(opt: RouteOption): LevelRouteLegSpec[] {
+/** One-way itineraries can traverse edges in either direction. */
+export function routeOutboundLegs(level: LevelConfig, opt: RouteOption): LevelRouteLegSpec[] {
+  if (!levelHasReturnRoutes(level)) return opt.legs;
   const forward = opt.legs.filter(leg => !leg.reverse);
   return forward.length > 0 ? forward : opt.legs.slice();
 }
 
-export function routeReturnLegs(opt: RouteOption): LevelRouteLegSpec[] {
-  return opt.legs.filter(leg => !!leg.reverse);
+export function routeReturnLegs(level: LevelConfig, opt: RouteOption): LevelRouteLegSpec[] {
+  return levelHasReturnRoutes(level) ? opt.legs.filter(leg => !!leg.reverse) : [];
 }
 
 export function getReturnRouteOption(level: LevelConfig, plan?: Pick<TripPlan, 'selectedRouteId' | 'returnRouteId'>): RouteOption {
@@ -368,7 +370,7 @@ export function getActiveRouteLegs(
     return outbound ? outbound.legs : level.routeLegs;
   }
   const inbound = getReturnRouteOption(level, plan);
-  return [...routeOutboundLegs(outbound), ...routeReturnLegs(inbound)];
+  return [...routeOutboundLegs(level, outbound), ...routeReturnLegs(level, inbound)];
 }
 
 function rebuildLegPlans(level: LevelConfig, plan: TripPlan): TripPlan {

@@ -81,7 +81,7 @@ export default function register(test, game) {
     assert.equal(lastDefault.destinationAtEnd, true);
     assert.equal(lastDefault.citySegmentAtEnd, 'montpellier_finish');
     for (const route of [routeA, mid, routeB]) {
-      const east = route === routeA;
+      const east = route !== mid;
       const approach = east ? MONTPELLIER_APPROACHES.east : MONTPELLIER_APPROACHES.west;
       const run = mkRun(level);
       run.plan = createDefaultPlan(level, 'mg4_standard', route.id);
@@ -120,7 +120,7 @@ export default function register(test, game) {
       const place = paintDrivingPlace(painter, { preset: 'montpellier_finish', routeId: route.id, mobile: true, light: true });
       const { navigate, wrongExits } = place.cityGuide;
       const obstacles = [...place.buildings, ...place.water];
-      const via = route === routeA ? [montpellierEst, airportJunction, carnon] :
+      const via = route !== mid ? [montpellierEst, airportJunction, carnon] :
         [saintJean, montpellierOuest, montpellierSud, lattes, palavasEast];
       const length = Math.round(navigate(drive.spawn).distance);
       t.diagnostic(`${route.id} guided drive: ${length} px`);
@@ -299,11 +299,10 @@ export default function register(test, game) {
     assert.deepEqual(beachArrivalFrame(BEACH_ARRIVAL_DURATION_MS * 2), end);
   });
 
-  test('All three default Level 2 forecasts reach Palavas in the early afternoon within the worker score window', t => {
-    const baseline = [1522, 1546, 1612];
+  test('All three empty Level 2 itineraries schedule Palavas in the afternoon within the worker score window', t => {
+    const baseline = [1562, 1586, 1660];
     const minutes = CITY_TRANSITION_MINUTES.montpellier_finish;
     assert.equal(minutes, 7);
-    assert.equal(level.targetArrivalMinutes, 1882);
     assert.equal(HOTEL_AC.stayMinutes, 960);
     assert.equal(REST_AREA_STAY_MINUTES, 840);
     const earlier = {
@@ -324,34 +323,37 @@ export default function register(test, game) {
       assert.equal(forecast.totalMinutes, baseline[index] + minutes);
       const clock = elapsed => (level.departureTimeHour * 60 + elapsed) % (24 * 60);
       const hotelLeg = legs.findIndex(leg => leg.overnightAtEnd);
-      assert.equal(hotelLeg, 2);
+      assert.equal(hotelLeg, route === routeB ? 2 : 3);
       assert.ok(legs.every(leg => leg.weatherOverride === 'clear' && !leg.isNightLeg));
       const hotelArrival = forecast.legForecasts.slice(0, hotelLeg + 1)
         .reduce((elapsed, leg) => elapsed + leg.driveMinutes + leg.chargeMinutes, 0);
       assert.ok(clock(hotelArrival) >= 18 * 60 && clock(hotelArrival) <= 21 * 60);
-      assert.ok(clock(forecast.totalMinutes) >= 13 * 60 && clock(forecast.totalMinutes) <= 15 * 60);
+      assert.ok(clock(forecast.totalMinutes) >= 14 * 60 && clock(forecast.totalMinutes) <= 16 * 60);
       const restArrival = forecast.totalMinutes - HOTEL_AC.stayMinutes + REST_AREA_STAY_MINUTES;
-      assert.ok(clock(restArrival) >= 11 * 60 && clock(restArrival) <= 13 * 60);
+      assert.ok(clock(restArrival) >= 12 * 60 && clock(restArrival) <= 14 * 60);
       const meta = { board: level.boardId, levelId: level.id, minutes: forecast.totalMinutes, costEur: forecast.estimatedTotalCostEur };
       for (const board of [level.boardId, 'eroadtrip']) {
         assert.equal(validateEroadtripScore(board, { score: 0, meta }), null, route.id);
         assert.equal(validateEroadtripScore(board, { score: 0, meta: { ...meta, minutes: restArrival } }), null, route.id);
       }
-      assert.ok(meta.minutes >= 941 && meta.minutes <= 40800);
+      assert.ok(meta.minutes >= level.targetArrivalMinutes / 2 && meta.minutes <= level.targetArrivalMinutes * 20);
       t.diagnostic(`${route.id}: hotel ${formatClock(level, hotelArrival)}–${formatClock(level, hotelArrival + HOTEL_AC.stayMinutes)}, arrive ${formatClock(level, forecast.totalMinutes)} (${forecast.totalMinutes} min); rest area ${formatClock(level, hotelArrival)}–${formatClock(level, hotelArrival + REST_AREA_STAY_MINUTES)}, arrive ${formatClock(level, restArrival)} (${restArrival} min)`);
     }
   });
 
-  test('Reachable charge plans with varied speed, vehicles, stops and incident delays still arrive in the afternoon', t => {
+  test('Reachable charge plans with varied speeds, vehicles and delays arrive on the following afternoon or evening', t => {
     const scenarios = [
-      [routeA, 'vw_id7_tourer', 10, 80, 0, ['nancy_tesla', 'macon_electra', 'valence_ionity']],
+      [routeA, 'vw_id7_tourer', 10, 80, 0, ['eschweiler_tesla', 'lux_ionity', 'nancy_tesla', 'macon_electra', 'valence_ionity']],
       [routeA, 'vw_id7_tourer', -10, 80, 6, ['lux_ionity', 'arlon_tesla', 'nancy_tesla', 'macon_electra']],
-      [routeA, 'mg4_standard', 0, 90, 0, ['lux_ionity', 'nancy_tesla', 'beaune_ionity', 'valence_ionity']],
-      [routeA, 'mg4_standard', -10, 95, 11, ['lux_ionity', 'arlon_tesla', 'nancy_tesla', 'beaune_ionity', 'valence_ionity']],
+      [routeA, 'mg4_standard', 0, 97, 0, ['eschweiler_tesla', 'lux_ionity', 'nancy_tesla', 'beaune_ionity', 'valence_ionity']],
+      [routeA, 'mg4_standard', -10, 95, 11, ['eschweiler_tesla', 'lux_ionity', 'arlon_tesla', 'nancy_tesla', 'beaune_ionity', 'valence_ionity']],
       [mid, 'tesla_model_3_highland', 0, 80, 14, ['charleville_atlante', 'troyes_vianeo', 'moulins_vianeo', 'millau_electra']],
-      [mid, 'tesla_model_3_highland', 0, 80, 0, ['charleville_atlante', 'troyes_vianeo', 'nevers_atlante', 'moulins_vianeo', 'millau_electra', 'beziers_atlante']],
-      [routeB, 'tesla_model_3_highland', 0, 80, 14, ['senlis_electra', 'orleans_tesla', 'clermont_ionity', 'millau_electra']],
-      [routeB, 'vw_id3_pro', 0, 90, 11, ['valenciennes_tesla', 'orleans_tesla', 'clermont_ionity', 'millau_electra']]
+      [mid, 'tesla_model_3_highland', 0, 80, 0, ['eschweiler_tesla', 'charleville_atlante', 'troyes_vianeo', 'nevers_atlante',
+        'moulins_vianeo', 'millau_electra', 'beziers_atlante']],
+      [routeB, 'tesla_model_3_highland', 0, 80, 14, ['limburg_ionity', 'bruchsal_ionity', 'mulhouse_electra',
+        'besancon_tesla', 'bresse_tesla', 'valence_ionity']],
+      [routeB, 'vw_id3_pro', 0, 90, 11, ['montabaur_tesla', 'bruchsal_ionity', 'mulhouse_electra',
+        'besancon_tesla', 'bresse_tesla', 'valence_ionity']]
     ];
     for (const [route, vehicle, speedDelta, targetSocPct, delay, stationIds] of scenarios) {
       const plan = createDefaultPlan(level, vehicle, route.id);
@@ -361,9 +363,9 @@ export default function register(test, game) {
         return { chargerId: station.id, legIndex: route.legs.findIndex(leg => leg.edgeId === station.edgeId), targetSocPct };
       });
       const forecast = evaluateTripPlan(level, plan);
-      const arrival = (level.departureTimeHour * 60 + forecast.totalMinutes + delay) % (24 * 60);
+      const arrivalNextDay = level.departureTimeHour * 60 + forecast.totalMinutes + delay - 24 * 60;
       assert.ok(forecast.valid && forecast.minSocEncountered >= 3, `${route.id} ${vehicle}`);
-      assert.ok(arrival >= 12 * 60 && arrival <= 17.5 * 60, formatClock(level, forecast.totalMinutes + delay));
+      assert.ok(arrivalNextDay >= 14 * 60 && arrivalNextDay <= 19 * 60, formatClock(level, forecast.totalMinutes + delay));
       const car = game.getVehicleById(vehicle);
       const forecastHtml = game.renderPlanningForecast(level, forecast, car);
       assert.ok(forecastHtml.includes(`Abfahrt 12:00 · Ankunft ca. ${formatClock(level, forecast.totalMinutes)}`));
@@ -392,7 +394,7 @@ export default function register(test, game) {
         }
       }
     }
-    const noonStart = computeCityLightingProfile(level.departureTimeHour, 0, 'aachen_start', 'clear');
+    const noonStart = computeCityLightingProfile(level.departureTimeHour, 0, 'koeln_start', 'clear');
     assert.equal(noonStart.isNight, false);
     assert.equal(noonStart.headlightsOn, false);
     assert.equal(noonStart.streetlampsOn, false);
@@ -440,10 +442,11 @@ export default function register(test, game) {
     assert.equal(scene.playerHeadlight, undefined);
     assert.equal(scene.roadWet, false);
     scene.updateCoastalLight(1.5);
-    controller.enterCitySegment('aachen_start');
+    run.isNight = true;
+    controller.enterCitySegment('koeln_start');
     assert.equal(run.isNight, false);
     assert.doesNotMatch(root.innerHTML, /data-field="clock"|data-field="pred"/);
-    assert.match(root.querySelector('[data-field="route"]').textContent, /Aachen/);
+    assert.match(root.querySelector('[data-field="route"]').textContent, /Köln · Zuhause → A4 Aachen/);
   });
 
   test('Level 2 previews use the midday itinerary, with both arrival variants clear at 14:00', t => {

@@ -438,11 +438,11 @@ export default function register(test, game) {
 
   test('Every authored city entrance places the player on the travel side of its road', () => {
     const cases = [
-      ['aachen_start', 'l1_route_a_hannover', 1], ['aachen_start', 'l2_route_b_clermont', 2],
+      ['aachen_start', 'l1_route_a_hannover', 1], ['koeln_start', 'l2_route_b_alsace', 2],
       ['aachen_finish', 'l1_route_c_sauerland', 1],
       ['hannover_messe', 'l1_route_a_hannover'], ['hannover_messe', 'l1_route_c_sauerland'],
       ['koeln_ring', 'l1_route_c_sauerland'], ['ferry_denmark'],
-      ['montpellier_finish', 'l2_route_a_lyon'], ['montpellier_finish', 'l2_route_b_clermont'],
+      ['montpellier_finish', 'l2_route_a_lyon'], ['montpellier_finish', 'l2_route_mid_reims'],
       ['muenchen_start', 'l3_route_a_brenner'], ['muenchen_start', 'l3_route_b_fernpass_reschen'],
       ['innsbruck_finish', 'l3_route_a_brenner'], ['innsbruck_finish', 'l3_route_b_fernpass_reschen']
     ];
@@ -833,25 +833,25 @@ export default function register(test, game) {
     }
   });
 
-  test('Aachen ignores wrong exits and triggers confetti only after parking at home', () => {
+  test('Köln ignores wrong exits and Aachen triggers confetti only after parking at home', () => {
     const level1 = getLevelById('level_1_aachen_hannover');
     const level2 = getLevelById('level_2_family_summer');
-    const start = createCity('aachen_start', undefined, true, level2.defaultRouteId, false, 2).city;
-    prepareCityUpdate(start, 'aachen_start', level2);
+    const { city: start } = createCity('koeln_start', undefined, true, level2.defaultRouteId, false, 2);
+    prepareCityUpdate(start, 'koeln_start', level2);
     const completed = [];
     start.bridge.onCitySegmentComplete = (...args) => completed.push(args);
-    const wrong = start.place.cityGuide.wrongExits.find(exit => exit.label.includes('Kreuz Aachen'));
+    const wrong = start.place.cityGuide.wrongExits.find(exit => exit.label === 'A3 Frankfurt');
     start.player.setPosition(wrong.x, wrong.y);
     start.update(0, 50);
-    assert.equal(start.reverseHintText.text, 'Falsche Auffahrt · bitte wenden');
+    assert.equal(start.reverseHintText.text, 'Falsche Ausfahrt · bitte wenden');
     assert.equal(start.reverseHintText.visible, true);
-    assert.match(start.guidance, /Zur A44 · Aachen-Brand/);
+    assert.match(start.guidance, /Zur A4 Aachen/);
     assert.equal(start.cleanRun, true);
     assert.deepEqual(completed, []);
     start.player.setPosition(start.targetZone.centerX, start.targetZone.centerY);
     start.update(50, 50);
-    assert.match(start.guidance, /^A44 erreicht/);
-    assert.deepEqual(completed, [['aachen_start', true]]);
+    assert.match(start.guidance, /^A4 Aachen erreicht/);
+    assert.deepEqual(completed, [['koeln_start', true]]);
 
     const finish = createCity('aachen_finish', undefined, true, level1.defaultRouteId, true).city;
     prepareCityUpdate(finish, 'aachen_finish', level1);
@@ -868,9 +868,11 @@ export default function register(test, game) {
 
   test('Regional city steering reaches the signed targets and preserves their arrival rules', () => {
     const [a, b, c] = route1.routeOptions;
+    const level2 = getLevelById('level_2_family_summer');
     const preview = getLevelById('level_7_nordkapp_ultimate');
     for (const [preset, level, route] of [
       ...[a, b, c].map(route => ['hannover_messe', route1, route]),
+      ...level2.routeOptions.map(route => ['koeln_start', level2, route]),
       ...[a, c].map(route => ['koeln_ring', route1, route]),
       ['ferry_denmark', preview, preview.routeOptions[0]]
     ]) {
@@ -896,7 +898,8 @@ export default function register(test, game) {
         for (const { x, y } of cityGuide.wrongExits) {
           player.setPosition(x, y);
           city.update(0, 50);
-          assert.equal(city.reverseHintText.text, 'Falsche Auffahrt · bitte wenden');
+          assert.equal(city.reverseHintText.text, preset === 'koeln_start'
+            ? 'Falsche Ausfahrt · bitte wenden' : 'Falsche Auffahrt · bitte wenden');
           assert.equal(city.reverseHintText.visible, true);
         }
         player.setPosition(position.x, position.y);

@@ -276,6 +276,7 @@ export type RegenMode = 'coast' | 'normal' | 'strong';
 
 export type CityDrivePreset =
   | 'aachen_start'
+  | 'koeln_start'
   | 'charger_park'
   | 'hannover_messe'
   | 'aachen_finish'

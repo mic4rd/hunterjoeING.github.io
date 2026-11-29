@@ -48,6 +48,31 @@ export default function register(test, game) {
     }
   });
 
+  test('Saved Level 2 stops follow the prepended Köln–Aachen stage and can be saved again', () => {
+    const save = fresh();
+    const plan = createPlayerPlan(route2, car.id, save);
+    for (const [route, chargerId] of [[route2.routeOptions[0], 'chg_lux_ionity'], [route2.routeOptions[1], 'chg_charleville_atlante']]) {
+      const key = `${route2.id}:out:${route.id}`;
+      const oldStop = { chargerId, legIndex: 0, targetSocPct: 72 };
+      save.planningStops = { [key]: [oldStop] };
+      switchRouteInPlan(route2, plan, route.id);
+      loadPlayerRoute(route2, plan, save);
+      const shiftedStop = { ...oldStop, legIndex: 1 };
+      assert.deepEqual(plan.plannedStops, [shiftedStop]);
+      assert.equal(oldStop.legIndex, 0);
+
+      const newStop = { chargerId: 'chg_eschweiler_tesla', legIndex: 0, targetSocPct: 85 };
+      plan.plannedStops.unshift(newStop);
+      rememberPlanningStops(route2, plan, save);
+      loadPlayerRoute(route2, plan, save);
+      assert.deepEqual(plan.plannedStops, [newStop, shiftedStop]);
+
+      save.planningStops[key] = [];
+      loadPlayerRoute(route2, plan, save);
+      assert.deepEqual(plan.plannedStops, []);
+    }
+  });
+
   test('MG4 suggestions also meet the Level 1 target for mixed outward and return corridors', () => {
     for (const outbound of route1.routeOptions) {
       for (const inbound of route1.routeOptions) {
