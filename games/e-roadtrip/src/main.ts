@@ -42,7 +42,7 @@ import {
   evaluateTripPlan,
   findReachableAdditionalStop,
   getActiveRouteLegs,
-  getApproachingRoadStop,
+  getRoadStopDecision,
   getMesseChargerForVisit,
   isPendingStop,
   isStationOnLeg,
@@ -1401,7 +1401,7 @@ class ERoadtripController {
   private changeRoadStopSkip(key: string, action: 'skip' | 'undo'): void {
     const run = this.bridge.runState;
     if (!run || run.completed || this.bridge.paused) return;
-    const approach = getApproachingRoadStop(this.level, run);
+    const approach = getRoadStopDecision(this.level, run, predictLiveTripSoc(this.level, run));
     if (!approach || approach.key !== key || approach.skipped !== (action === 'undo')) return;
 
     const name = approach.station.name;

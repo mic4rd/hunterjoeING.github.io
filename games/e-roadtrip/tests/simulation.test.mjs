@@ -8,12 +8,14 @@ export default function register(test, game) {
     stopKey, isPendingStop, predictLiveTripSoc, plannedRoadStopsOnLeg, getMesseChargerForVisit,
     estimateMesseCharge, evaluateRun, findReachableAdditionalStop, getBestPriceForStation,
     computeSubscriptionTripCost, buildRemainingRoute, levelHasReturnRoutes, LEVELS,
-    evaluateStopSkip, getApproachingRoadStop, isSkippableRoadStop, SKIP_PROMPT_KM, SKIP_RESERVE_SOC_PCT
+    evaluateStopSkip, getRoadStopDecision, isSkippableRoadStop, SKIP_PROMPT_KM, SKIP_RESERVE_SOC_PCT,
+    CITY_TRANSITION_MINUTES, congestedCruiseKmh
   } = game;
   const l1 = getLevelById('level_1_aachen_hannover');
   const l2 = getLevelById('level_2_family_summer');
   const mg = getVehicleById('mg4_standard');
   const tesla = getChargerById('chg_eschweiler_tesla');
+  const roadStopDecision = (level, run) => getRoadStopDecision(level, run, predictLiveTripSoc(level, run));
   const baseRun = (plan2) => ({
     plan: plan2,
     currentLegIndex: 0,
@@ -125,7 +127,7 @@ export default function register(test, game) {
     assert.deepEqual(run.skippedStopKeys, []);
   });
 
-  test('Approaches are limited to the next road exit within 15 km on the active leg', () => {
+  test('Road stop decisions have no approach cutoff and exclude fixed halts and reached exits', () => {
     const { mkRun } = createFixtures(game);
     const run = mkRun(l1);
     run.currentLegIndex = 3;
@@ -137,26 +139,78 @@ export default function register(test, game) {
     const exitKm = road.edgeProgress * getEdgeById(road.edgeId).distanceKm;
     assert.equal(SKIP_PROMPT_KM, 15);
     run.legProgressKm = exitKm - 15.01;
-    assert.equal(getApproachingRoadStop(l1, run), undefined);
+    assert.equal(roadStopDecision(l1, run).stop, stop);
+    assert.ok(roadStopDecision(l1, run).distanceKm > 15);
     run.legProgressKm = exitKm - 15;
-    assert.equal(getApproachingRoadStop(l1, run).stop, stop);
-    assert.equal(getApproachingRoadStop(l1, run).distanceKm, 15);
+    assert.equal(roadStopDecision(l1, run).stop, stop);
+    assert.equal(roadStopDecision(l1, run).distanceKm, 15);
     assert.equal(evaluateStopSkip(l1, run, stop).nextTargetName, 'Hannover Messe');
-    assert.equal(isSkippableRoadStop(l1, run, run.plan.plannedStops[0]), false);
+    run.legProgressKm = exitKm;
+    assert.equal(roadStopDecision(l1, run), undefined);
+    assert.equal(isSkippableRoadStop(l1, run, stop), true, 'the winter queue may still evaluate a skip at the exit');
     run.legProgressKm = fair.edgeProgress * getEdgeById(fair.edgeId).distanceKm - 1;
     assert.equal(evaluateStopSkip(l1, run, stop).reason, 'not-skippable');
     assert.equal(evaluateStopSkip(l1, run, fairStop).reason, 'not-skippable');
-    assert.equal(getApproachingRoadStop(l1, run), undefined);
+    assert.equal(roadStopDecision(l1, run), undefined);
 
     const hotelRun = mkRun(l2);
     const legs = getActiveRouteLegs(l2, hotelRun.plan);
     hotelRun.currentLegIndex = legs.findIndex(leg => leg.overnightAtEnd);
     hotelRun.legProgressKm = getEdgeById(legs[hotelRun.currentLegIndex].edgeId).distanceKm - 1;
     assert.match(buildRemainingRoute(l2, hotelRun).destination, /^Schlafpause · /);
-    assert.equal(getApproachingRoadStop(l2, hotelRun), undefined);
+    assert.equal(roadStopDecision(l2, hotelRun), undefined);
     assert.equal(evaluateStopSkip(l2, hotelRun, {
       legIndex: hotelRun.currentLegIndex, chargerId: 'evt_hotel_overnight', targetSocPct: 95
     }).reason, 'not-skippable');
+  });
+
+  test('The next charger ETA spans stages, ends at its exit, and changes with the stop decision', () => {
+    const { mkRun, near } = createFixtures(game);
+    const run = mkRun(l1);
+    const legs = getActiveRouteLegs(l1, run.plan);
+    const first = getEdgeById(legs[1].edgeId);
+    const second = getEdgeById(legs[2].edgeId);
+    const charger = getChargerById('chg_kamen_tesla');
+    const stop = { legIndex: 2, chargerId: charger.id, targetSocPct: 100 };
+    run.plan.plannedStops = [stop];
+    run.plan.legPlans[2].targetSpeedKmh = 95;
+    run.currentLegIndex = 1;
+    run.legProgressKm = first.distanceKm - 20;
+    run.speedCapKmh = 75;
+    const prediction = predictLiveTripSoc(l1, run);
+    assert.equal(prediction.nextStopName, charger.name);
+    const remainingKm = charger.edgeProgress * second.distanceKm;
+    const expected = 20 / 75 * 60 + remainingKm / congestedCruiseKmh(95, second.baseTrafficRisk) * 60;
+    near(prediction.driveMinutesToNext, expected);
+    near(prediction.driveMinutesToNext, buildRemainingRoute(l1, run).etaMinutes);
+    assert.equal(roadStopDecision(l1, run).stop, stop);
+    near(roadStopDecision(l1, run).distanceKm, 20 + remainingKm);
+    stop.targetSocPct = 35;
+    near(predictLiveTripSoc(l1, run).driveMinutesToNext, expected);
+
+    const key = stopKey(2, charger.id);
+    run.skippedStopKeys.push(key);
+    run.undoableRoadStopKey = key;
+    assert.equal(roadStopDecision(l1, run).skipped, true);
+    const skipped = predictLiveTripSoc(l1, run);
+    assert.equal(skipped.nextStopKind, 'turnaround');
+    assert.ok(skipped.driveMinutesToNext > expected);
+    near(skipped.driveMinutesToNext, buildRemainingRoute(l1, run).etaMinutes);
+  });
+
+  test('The Level 2 destination ETA includes its city drive and excludes past hotel or charge time', () => {
+    const { mkRun, near } = createFixtures(game);
+    const run = mkRun(l2);
+    const legs = getActiveRouteLegs(l2, run.plan);
+    run.currentLegIndex = legs.length - 1;
+    const edge = getEdgeById(legs.at(-1).edgeId);
+    run.legProgressKm = edge.distanceKm - 25;
+    run.speedCapKmh = 60;
+    run.elapsedMinutes = 22 * 60;
+    const prediction = predictLiveTripSoc(l2, run);
+    assert.equal(prediction.nextStopKind, 'destination');
+    assert.equal(prediction.nextStopName, 'Ziel Montpellier');
+    near(prediction.driveMinutesToNext, 25 + CITY_TRANSITION_MINUTES.montpellier_finish);
   });
 
   test('Navigation shows the remaining roads to the Messe and follows the return direction afterward', () => {

@@ -5,10 +5,11 @@ import { createFixtures } from './fixtures.mjs';
 export default function register(test, game) {
   const {
     ERoadtripController, DrivingHUD, EventModal, PlanningUI, evaluatePropertyDamage, getVehicleById, createDefaultPlan,
-    getActiveRouteLegs, getChargerById, getEdgeById, getLevelById, stopKey, getApproachingRoadStop, buildRemainingRoute,
+    getActiveRouteLegs, getChargerById, getEdgeById, getLevelById, stopKey, getRoadStopDecision, buildRemainingRoute, predictLiveTripSoc,
     DEFAULT_SHOW_ALL_CHARGERS, WINTER_LEVEL_ID, buyVehicle, evaluateTripPlan, migrateCampaignSave
   } = game;
   const { route1: level, route2: l2, mkRun, mkScene } = createFixtures(game);
+  const roadStopDecision = run => getRoadStopDecision(level, run, predictLiveTripSoc(level, run));
 
   test('City damage shows a buttonless toast, leaves driving active and clears itself', t => {
     const run = mkRun(level);
@@ -230,7 +231,7 @@ export default function register(test, game) {
       run.socPct = 80;
       controller.changeRoadStopSkip(key, 'skip');
       assert.deepEqual(run.skippedStopKeys, [key]);
-      assert.equal(getApproachingRoadStop(level, run).skipped, true);
+      assert.equal(roadStopDecision(run).skipped, true);
       assert.equal(buildRemainingRoute(level, run).destination, next.name);
       assert.ok(buildRemainingRoute(level, run).segments.every(segment => segment.to !== station.name));
       assert.match(feedback.at(-1), /^Ladestopp ausgelassen:/);
@@ -238,7 +239,7 @@ export default function register(test, game) {
       assert.equal(run.incidentLog.at(-1).impact, 'neutral');
 
       if (undoBeforeExit) {
-        run.legProgressKm = exitKm;
+        run.legProgressKm = exitKm - 0.01;
         controller.changeRoadStopSkip(key, 'undo');
         assert.deepEqual(run.skippedStopKeys, []);
         assert.equal(buildRemainingRoute(level, run).destination, station.name);
@@ -251,7 +252,7 @@ export default function register(test, game) {
         assert.deepEqual(fired, []);
         controller.changeRoadStopSkip(key, 'undo');
         assert.deepEqual(run.skippedStopKeys, [key]);
-        assert.equal(getApproachingRoadStop(level, run).key, stopKey(0, next.id));
+        assert.equal(roadStopDecision(run).key, stopKey(0, next.id));
         assert.match(run.incidentLog.at(-1).title, /^Ladestopp ausgelassen:/);
       }
       assert.deepEqual([run.replanCount, run.goodReplanCount], [1, 1]);
@@ -281,7 +282,7 @@ export default function register(test, game) {
     controller.handleCitySegmentComplete('charger_park', true);
     assert.ok(resumed);
     assert.deepEqual(run.skippedStopKeys, [key]);
-    assert.equal(getApproachingRoadStop(level, run).skipped, false);
+    assert.equal(roadStopDecision(run).skipped, false);
     assert.match(buildRemainingRoute(level, run).destination, /Aachener Land/);
     controller.changeRoadStopSkip(key, 'undo');
     assert.deepEqual(run.skippedStopKeys, [key]);

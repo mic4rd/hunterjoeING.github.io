@@ -201,7 +201,8 @@ export default function register(test, game) {
     assert.equal(prediction.shortfall.targetName, 'Hannover Messe');
     assert.ok(prediction.predictedArrivalNextSocPct < 0);
     const reading = cockpit.querySelector('[data-field="cockpit-a11y"]').textContent;
-    assert.match(reading, /Akku 80 %\. Hannover Messe reicht nicht · −\d+ %/);
+    assert.match(reading, /Akku 80 %\..*Nächster Halt: Hannover Messe, Ankunft −\d+ %, \d{2}:\d{2} Uhr/);
+    assert.doesNotMatch(reading, /reicht/i);
     assert.doesNotMatch(root.innerHTML, /data-field="pred"|data-field="shortfall"/);
   });
 

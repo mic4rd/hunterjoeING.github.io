@@ -32,7 +32,7 @@ export default function register(test, game) {
     assert.ok(!card.hidden);
     assert.match(title.textContent, /^Ladestopp .* in 2 km$/);
     assert.match(card.querySelector('[data-field="skip-forecast"]').textContent, /^Ohne Laden: Ankunft IONITY Aachener Land/);
-    assert.match(warning.textContent, /^Reicht nicht – nur noch ≈ /);
+    assert.match(warning.textContent, /^Reicht nicht – nur noch ≈ .* bei IONITY Aachener Land/);
     assert.ok(skip.disabled && !warning.hidden);
     skip.click();
     assert.deepEqual(calls, []);
@@ -60,7 +60,8 @@ export default function register(test, game) {
     hud.update(route1, run, 1);
     keep.click();
     hud.update(route1, run, 1);
-    assert.ok(card.hidden);
+    assert.ok(!card.hidden && !skip.hidden);
+    assert.equal(keep.getAttribute('aria-pressed'), 'true');
     assert.equal(calls.length, 2);
     assert.deepEqual(run.skippedStopKeys, []);
   });
@@ -279,7 +280,7 @@ export default function register(test, game) {
     run.highwaySignKmh = 0;
     const { scene } = mkScene(route1, run);
     const updates = [];
-    scene.bridge.onAutobahnHudTick = state => updates.push(m.getApproachingRoadStop(route1, state));
+    scene.bridge.onAutobahnHudTick = state => updates.push(m.getRoadStopDecision(route1, state, m.predictLiveTripSoc(route1, state)));
     scene.update(16, 16);
     assert.equal(updates.length, 1);
     assert.equal(updates[0].station.id, station.id);

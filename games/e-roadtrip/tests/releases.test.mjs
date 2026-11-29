@@ -146,7 +146,8 @@ export default function register(test) {
     assert.equal(release.date, '2026-11-29');
     assert.equal(release.author, 'Michi');
     assert.equal(release.model, 'Sol 6.2');
-    assert.ok(release.highlights.length >= 3 && release.highlights.length <= 5);
+    assert.equal(release.highlights.length, 5);
+    assert.match(release.highlights[2], /⚡.*🏁.*Anfahren.*Auslassen.*Ankunft.*Uhrzeit.*unten links/u);
     assert.match(badgeHtml('eroadtrip'), /arcade-update-dot.*Neues Update v0\.7/s);
     now = new Date(2026, 11, 13, 12).getTime();
     assert.match(badgeHtml('eroadtrip'), /arcade-update-dot/);

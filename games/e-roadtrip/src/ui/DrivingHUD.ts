@@ -197,9 +197,9 @@ export class DrivingHUD {
       return;
     }
 
-    const display = highwayDisplay(run, pred, timeScale);
+    const display = highwayDisplay(level, run, pred, timeScale);
     this.cb.onHighwayDisplay?.(display);
-    this.stopSkipCard?.update(level, run);
+    this.stopSkipCard?.update(level, run, pred);
 
     this.setText('replan-feedback', this.replanFeedback);
     if (!this.highwayControls) return;

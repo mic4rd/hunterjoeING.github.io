@@ -116,14 +116,39 @@ body:not(:has(.highway-active)) #btn-menu-theme {
   line-height: 17px;
 }
 
+@media (max-width: 480px) {
+  .cockpit-stop-name {
+    font-family: var(--font-ui);
+    font-size: 12px;
+  }
+}
+
 .cockpit-reach {
   color: #8ef0b2;
   font-size: 11px;
   line-height: 12px;
+  white-space: nowrap;
 }
 
 .cockpit-reach.unreachable {
   color: #ffa49f;
+}
+
+.cockpit-clock,
+.cockpit-arrival-clock {
+  color: #b6d9e3;
+  font: 11px/13px monospace;
+}
+
+.cockpit-clock {
+  position: absolute;
+  left: var(--cockpit-clock-left);
+  bottom: var(--cockpit-clock-bottom);
+}
+
+.dhud-stop-actions .dhud-keep-stop[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--accent-primary);
 }
 
 .cockpit-speed-reading {

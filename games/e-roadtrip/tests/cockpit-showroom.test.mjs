@@ -7,37 +7,43 @@ export default function register(test, game) {
     AutobahnCockpit, AutobahnScene, COCKPIT_HEIGHT_PX, COCKPIT_NEED_THRESHOLD, COCKPIT_PADDING_PX,
     DrivingHUD, SHOWROOM_CAMERA, SHOWROOM_WIDTH, SHOWROOM_HEIGHT, ShowroomRaster, VEHICLES,
     applyPause, applyUnplannedToiletStop, cockpitReadoutLayout, cockpitViewport, createShowroomCar, drivingOverlayOpen, highwayDisplay, predictLiveTripSoc,
-    showroomDeck, showroomProfile, showroomProjection, wheelContacts
+    ERoadtripController, formatClock, getChargerById, getEdgeById, showroomDeck, showroomProfile, showroomProjection, stopKey, wheelContacts
   } = game;
   const { route1, mkRun, near } = createFixtures(game);
-  const input = { socPct: 94.6, stress: 59.9, bladderNeed: 12, hungerNeed: 45 };
-  const pred = { nextStopName: 'Tesla Supercharger Kamen V4', exactArrivalNextSocPct: 39.2 };
+  const input = { socPct: 94.6, stress: 59.9, bladderNeed: 12, hungerNeed: 45, elapsedMinutes: 17.1 };
+  const pred = { nextStopName: 'Tesla Supercharger Kamen V4', nextStopKind: 'charger', exactArrivalNextSocPct: 39.2, driveMinutesToNext: 35.6 };
 
-  test('cockpit displays the current battery, exact next-stop reachability and selected time scale', () => {
-    const normal = highwayDisplay(input, pred, 1);
+  test('cockpit displays the stop icon, signed arrival SoC, both game clocks and selected time scale', () => {
+    const normal = highwayDisplay(route1, input, pred, 1);
     assert.deepEqual(normal, {
-      socPct: 94.6, socText: '95 %', nextStop: pred.nextStopName,
-      reachesNext: true, nextStatus: 'reicht · 39 %', timeScale: '1×', needs: ''
+      socPct: 94.6, socText: '95 %', nextStop: 'Kamen V4', nextStopIcon: '⚡',
+      reachesNext: true, nextStatus: 'Ankunft 39 %', currentClock: '07:17', arrivalClock: '07:53', timeScale: '1×', needs: ''
     });
+    const goal = { ...pred, nextStopKind: 'destination', nextStopName: 'Ziel Montpellier' };
+    assert.equal(highwayDisplay(route1, input, goal, 1).nextStop, 'Montpellier');
+    assert.equal(highwayDisplay(route1, input, goal, 1).nextStopIcon, '🏁');
+    assert.equal(goal.nextStopName, 'Ziel Montpellier');
+    const turn = { ...pred, nextStopKind: 'turnaround', nextStopName: 'Hannover Messe' };
+    assert.equal(highwayDisplay(route1, input, turn, 1).nextStopIcon, '🏁');
     for (const [arrival, expected] of [[0, '0 %'], [-0.4, '0 %'], [-30, '−30 %']]) {
-      const low = highwayDisplay({ ...input, socPct: -3 }, { ...pred, exactArrivalNextSocPct: arrival }, 15);
+      const low = highwayDisplay(route1, { ...input, socPct: -3 }, { ...pred, exactArrivalNextSocPct: arrival }, 15);
       assert.equal(low.reachesNext, false);
-      assert.equal(low.nextStatus, 'reicht nicht · ' + expected);
+      assert.equal(low.nextStatus, 'Ankunft ' + expected);
       assert.equal(low.socText, '0 %');
       assert.equal(low.timeScale, '15×');
     }
-    const close = highwayDisplay(input, { ...pred, exactArrivalNextSocPct: 0.1 }, 5);
+    const close = highwayDisplay(route1, input, { ...pred, exactArrivalNextSocPct: 0.1 }, 5);
     assert.equal(close.reachesNext, true);
-    assert.equal(close.nextStatus, 'reicht · 0 %');
+    assert.equal(close.nextStatus, 'Ankunft 0 %');
     assert.equal(close.timeScale, '5×');
   });
 
   test('the cockpit only names needs at or above the raw 60 percent threshold', () => {
     assert.equal(COCKPIT_NEED_THRESHOLD, 60);
-    assert.equal(highwayDisplay(input, pred, 5).needs, '');
-    assert.equal(highwayDisplay({ ...input, stress: 60, bladderNeed: 79.6, hungerNeed: 59.9 }, pred, 5).needs,
+    assert.equal(highwayDisplay(route1, input, pred, 5).needs, '');
+    assert.equal(highwayDisplay(route1, { ...input, stress: 60, bladderNeed: 79.6, hungerNeed: 59.9 }, pred, 5).needs,
       'Stress 60% · WC 80%');
-    assert.equal(highwayDisplay({ ...input, stress: 82, bladderNeed: 75, hungerNeed: 60 }, pred, 5).needs,
+    assert.equal(highwayDisplay(route1, { ...input, stress: 82, bladderNeed: 75, hungerNeed: 60 }, pred, 5).needs,
       'Stress 82% · WC 75% · Hunger 60%');
   });
 
@@ -48,6 +54,8 @@ export default function register(test, game) {
     const run = mkRun(route1);
     const updates = [];
     const actions = [];
+    const bridge = { runState: run, timeScale, paused: false };
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), { level: route1, bridge });
     let blocked = false;
     const previousActiveElement = document.activeElement;
     const layout = cockpitReadoutLayout(390, 585);
@@ -57,6 +65,7 @@ export default function register(test, game) {
     run.plan.legPlans[0].targetSpeedKmh = target;
     const hud = new DrivingHUD(root, new DomStub(), {
       onHighwayDisplay: display => updates.push(display),
+      onStopSkipDecision: (key, action) => controller.changeRoadStopSkip(key, action),
       onSpeedChange: next => {
         run.plan.legPlans.find(plan => plan.legIndex === run.currentLegIndex).targetSpeedKmh = next;
         update();
@@ -68,7 +77,8 @@ export default function register(test, game) {
       onTailgate: () => actions.push('flash'),
       isHighwayInputBlocked: () => blocked
     }, cockpit);
-    const update = () => hud.update(route1, run, timeScale);
+    controller.drivingHUD = hud;
+    const update = (level = route1) => hud.update(level, run, timeScale);
     const node = id => cockpit.querySelector('#' + id);
     const button = (id, panel) => {
       const btn = node(id);
@@ -84,11 +94,18 @@ export default function register(test, game) {
 
   test('highway HUD keeps the forecast and the stop card and moves driving controls into the cockpit', t => {
     const { hud, root, cockpit, run, updates, update, node } = setupCockpit(t);
-    assert.deepEqual(updates, [highwayDisplay(run, predictLiveTripSoc(route1, run), 1)]);
+    const prediction = predictLiveTripSoc(route1, run);
+    assert.deepEqual(updates, [highwayDisplay(route1, run, prediction, 1)]);
     assert.match(root.innerHTML, /dhud-stop-card/);
     assert.match(root.innerHTML, /dhud-replan-feedback/);
     assert.doesNotMatch(root.innerHTML + cockpit.innerHTML, /Fahrsteuerung|<details|type="range"|dhud-presets/);
     const a11y = cockpit.querySelector('[data-field="cockpit-a11y"]');
+    assert.equal(cockpit.querySelector('[data-field="next-icon"]').textContent, '🏁');
+    assert.equal(cockpit.querySelector('[data-field="current-clock"]').textContent, '07:00');
+    const arrivalClock = formatClock(route1, prediction.driveMinutesToNext);
+    assert.equal(cockpit.querySelector('[data-field="arrival-clock"]').textContent, arrivalClock);
+    assert.match(node('cockpit-stop').getAttribute('aria-label'), new RegExp(`^Nächster Halt: Hannover Messe, Ankunft .+ %, ${arrivalClock} Uhr$`));
+    assert.match(a11y.textContent, /Aktuelle Uhrzeit 07:00 Uhr/);
     assert.match(a11y.textContent, /Ist-Tempo 130 km\/h.*Unbeschränkt.*Zeitraffer 1×/);
     run.currentSpeedKmh = 77.6;
     run.highwaySignKmh = 80;
@@ -105,6 +122,72 @@ export default function register(test, game) {
     assert.equal(cockpit.hidden, true);
     assert.match(root.innerHTML, /dhud-city-hint/);
     assert.equal(root.querySelector('[data-field="route"]').textContent, 'Zur A544 · 400 m');
+  });
+
+  test('a planned charger offers both actions beyond 15 km, keeps them after Anfahren, and supports undo until the exit', t => {
+    const { root, cockpit, run, update } = setupCockpit(t);
+    const charger = getChargerById('chg_aachener_land_ionity');
+    const exitKm = charger.edgeProgress * getEdgeById(charger.edgeId).distanceKm;
+    run.plan.plannedStops = [{ legIndex: 0, chargerId: charger.id, targetSocPct: 80 }];
+    run.socPct = 100;
+    run.plan.vehicleId = 'tesla_model_3_highland';
+    run.legProgressKm = exitKm - 20;
+    const card = root.querySelector('.dhud-stop-card');
+    const keep = card.querySelector('[data-stop-action="keep"]');
+    const skip = card.querySelector('[data-stop-action="skip"]');
+    const undo = card.querySelector('[data-stop-action="undo"]');
+    const icon = cockpit.querySelector('[data-field="next-icon"]');
+    update();
+    assert.equal(card.hidden, false);
+    assert.match(card.querySelector('[data-field="skip-title"]').textContent, /in 20 km/);
+    assert.equal(icon.textContent, '⚡');
+    assert.deepEqual([keep.hidden, skip.hidden, skip.disabled, undo.hidden], [false, false, false, true]);
+
+    keep.click();
+    update();
+    assert.equal(card.hidden, false);
+    assert.equal(keep.getAttribute('aria-pressed'), 'true');
+    assert.equal(skip.hidden, false);
+    skip.click();
+    assert.deepEqual(run.skippedStopKeys, [stopKey(0, charger.id)]);
+    assert.equal(icon.textContent, '🏁');
+    assert.deepEqual([card.hidden, keep.hidden, skip.hidden, undo.hidden], [false, true, true, false]);
+    undo.click();
+    assert.deepEqual(run.skippedStopKeys, []);
+    assert.equal(icon.textContent, '⚡');
+    assert.deepEqual([keep.hidden, skip.hidden, undo.hidden], [false, false, true]);
+
+    skip.click();
+    run.legProgressKm = exitKm;
+    undo.click();
+    assert.deepEqual(run.skippedStopKeys, [stopKey(0, charger.id)], 'a stale undo button cannot restore a reached exit');
+    update();
+    assert.equal(card.hidden, true);
+    run.legProgressKm += 1;
+    update();
+    assert.equal(card.hidden, true);
+  });
+
+  test('cockpit strips the destination prefix from the readout and its accessible label', t => {
+    const { cockpit, root, run, update, node } = setupCockpit(t);
+    const { route2 } = createFixtures(game);
+    const level2Run = mkRun(route2);
+    level2Run.currentLegIndex = level2Run.plan.legPlans.length - 1;
+    const prediction = predictLiveTripSoc(route2, level2Run);
+    assert.equal(prediction.nextStopName, 'Ziel Montpellier');
+    Object.assign(run, level2Run);
+    update(route2);
+    assert.equal(cockpit.querySelector('[data-field="next-stop"]').textContent, 'Montpellier');
+    assert.match(node('cockpit-stop').getAttribute('aria-label'), /^Nächster Halt: Montpellier, Ankunft /);
+    assert.doesNotMatch(cockpit.querySelector('[data-field="cockpit-a11y"]').textContent, /Ziel Montpellier|reicht/i);
+    const card = root.querySelector('.dhud-stop-card');
+    assert.equal(card.hidden, true);
+
+    run.socPct = 5;
+    run.plan.plannedStops = [{ legIndex: run.currentLegIndex, chargerId: 'chg_orange_tesla', targetSocPct: 80 }];
+    update(route2);
+    assert.equal(card.hidden, false);
+    assert.match(card.querySelector('#dhud-skip-warning').textContent, /^Reicht nicht – nur noch ≈ .+ % bei Montpellier$/);
   });
 
   test('cockpit time scale cycles 1→5→15→1 and is blocked by pause, overlays and inactive mode', t => {
@@ -273,7 +356,7 @@ export default function register(test, game) {
       frame: { setVisible: value => visibility.push(value) }, draw() {}
     });
     const scene = Object.assign(new AutobahnScene(), {
-      bridge: { paused: true, runState: {}, highwayDisplay: highwayDisplay(input, pred, 1), isLightTheme: () => false },
+      bridge: { paused: true, runState: {}, highwayDisplay: highwayDisplay(route1, input, pred, 1), isLightTheme: () => false },
       playerCar: {}, cockpit
     });
     for (const open of ['#er-modal-overlay:not(.hidden)', '#er-results-overlay:not(.hidden)', 'dialog[open]', '#arcade-modal-root', '#arcade-auth-modal-root']) {

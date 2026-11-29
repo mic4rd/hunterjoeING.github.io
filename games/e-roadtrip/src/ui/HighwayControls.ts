@@ -83,11 +83,13 @@ export class HighwayControls {
   constructor(private readonly root: HTMLElement, private readonly actions: HighwayActions) {
     root.innerHTML = `
       <div class="highway-a11y" data-field="cockpit-a11y"></div>
+      <time class="cockpit-clock" data-field="current-clock" aria-hidden="true"></time>
       <div class="cockpit-readouts">
         <button type="button" id="cockpit-stop" aria-controls="cockpit-stop-panel cockpit-nav-panel" aria-expanded="false">
           <span class="cockpit-caption">Nächster Halt</span>
-          <strong class="cockpit-stop-name" data-field="next-stop"></strong>
+          <strong class="cockpit-stop-name"><span data-field="next-icon" aria-hidden="true"></span> <span data-field="next-stop"></span></strong>
           <span class="cockpit-reach" data-field="next-status"></span>
+          <time class="cockpit-arrival-clock" data-field="arrival-clock"></time>
         </button>
         <button type="button" id="cockpit-speed" aria-controls="cockpit-speed-panel" aria-expanded="false" aria-describedby="cockpit-tempo-cap">
           <span class="cockpit-caption">Tempo <small>km/h</small></span>
@@ -160,6 +162,7 @@ export class HighwayControls {
     const values = {
       'panel-left': layout.screen.x, 'panel-width': layout.screen.width, 'dash-height': layout.dashHeight,
       'readouts-bottom': layout.dashHeight - layout.top - layout.hitHeight, 'readouts-height': layout.hitHeight,
+      'clock-left': layout.left, 'clock-bottom': layout.dashHeight - layout.bottom,
       'stop-x': layout.stopX, 'gap': layout.gap,
       'stop-width': layout.stopWidth, 'speed-width': layout.speedWidth, 'scale-width': layout.scaleWidth
     };
@@ -181,9 +184,11 @@ export class HighwayControls {
     this.timeScale = timeScale;
 
     const sign = speedSignLabel(speed.sign);
-    const nextStop = display.nextStop.replace(/^Tesla Supercharger\s+/, '');
-    this.setText('next-stop', nextStop);
+    this.setText('next-icon', display.nextStopIcon);
+    this.setText('next-stop', display.nextStop);
     this.setText('next-status', display.nextStatus);
+    this.setText('arrival-clock', display.arrivalClock);
+    this.setText('current-clock', display.currentClock);
     this.field('next-status').classList.toggle('unreachable', !display.reachesNext);
     this.setText('speed', String(speed.current));
     this.setText('tempo-cap', speed.cap);
@@ -191,9 +196,10 @@ export class HighwayControls {
     this.setText('time-scale', display.timeScale);
     this.setText('target-speed', `Ziel ${speed.target} km/h`);
     this.field('target-speed').classList.toggle('over-limit', speed.sign > 0 && speed.target > speed.sign);
-    this.setText('cockpit-a11y', `Akku ${display.socText}. ${display.nextStop} ${display.nextStatus}. Ist-Tempo ${speed.current} km/h. ${sign}. Zeitraffer ${display.timeScale}.${display.needs ? ' ' + display.needs : ''}`);
+    const nextStopLabel = `Nächster Halt: ${display.nextStop}, ${display.nextStatus}, ${display.arrivalClock} Uhr`;
+    this.setText('cockpit-a11y', `Akku ${display.socText}. Aktuelle Uhrzeit ${display.currentClock} Uhr. ${nextStopLabel}. Ist-Tempo ${speed.current} km/h. ${sign}. Zeitraffer ${display.timeScale}.${display.needs ? ' ' + display.needs : ''}`);
 
-    this.setLabel('cockpit-stop', `Nächster Halt: ${display.nextStop}, ${display.nextStatus}`);
+    this.setLabel('cockpit-stop', nextStopLabel);
     this.setLabel('cockpit-speed', `Ist-Tempo ${speed.current} km/h. ${sign}. Zieltempo einstellen`);
     this.setLabel('cockpit-scale', `Zeitraffer ${display.timeScale}. Zeitraffer wechseln`);
     this.button('btn-tailgate').hidden = !tailgateReady;

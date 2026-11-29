@@ -368,7 +368,9 @@ export interface TripPlan {
 export interface LiveSocPrediction {
   nextStopName: string;
   nextStopKind: 'charger' | 'turnaround' | 'destination';
+  nextStopKey?: string;
   distanceToNextKm: number;
+  driveMinutesToNext: number;
   predictedArrivalNextSocPct: number;
   exactArrivalNextSocPct: number;
   predictedFinalSocPct: number;

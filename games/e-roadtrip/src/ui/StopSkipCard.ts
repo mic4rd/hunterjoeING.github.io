@@ -1,12 +1,12 @@
-import type { LevelConfig, RunState } from '../types';
-import { evaluateStopSkip, getApproachingRoadStop, SKIP_RESERVE_SOC_PCT } from '../sim/RoutePlanner';
+import type { LevelConfig, LiveSocPrediction, RunState } from '../types';
+import { evaluateStopSkip, getRoadStopDecision, SKIP_RESERVE_SOC_PCT } from '../sim/RoutePlanner';
 import { displaySoc } from './TripDisplay';
 
 export const stopSkipCardHtml = `
   <section class="dhud-stop-card" hidden aria-label="Geplanter Ladestopp">
     <strong data-field="skip-title"></strong>
     <div class="dhud-stop-actions">
-      <button type="button" class="dhud-btn dhud-keep-stop" data-stop-action="keep" hidden>Anfahren</button>
+      <button type="button" class="dhud-btn dhud-keep-stop" data-stop-action="keep" aria-pressed="false" hidden>Anfahren</button>
       <button type="button" class="dhud-btn" data-stop-action="skip" aria-describedby="dhud-skip-warning" hidden>Auslassen</button>
       <button type="button" class="dhud-btn" data-stop-action="undo" hidden>Rückgängig</button>
     </div>
@@ -22,7 +22,6 @@ export class StopSkipCard {
   private readonly skip: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
   private key?: string;
-  private keptKey?: string;
 
   constructor(private readonly root: HTMLElement, onDecision: (key: string, action: 'skip' | 'undo') => void) {
     this.title = root.querySelector<HTMLElement>('[data-field="skip-title"]')!;
@@ -32,21 +31,29 @@ export class StopSkipCard {
     this.skip = root.querySelector<HTMLButtonElement>('[data-stop-action="skip"]')!;
     this.undo = root.querySelector<HTMLButtonElement>('[data-stop-action="undo"]')!;
     this.keep.addEventListener('click', () => {
-      this.keptKey = this.key;
-      root.hidden = true;
+      if (this.key && !this.keep.hidden) this.keep.setAttribute('aria-pressed', 'true');
     });
     this.skip.addEventListener('click', () => {
-      if (this.key && !this.skip.disabled) onDecision(this.key, 'skip');
+      if (!this.key || this.skip.hidden || this.skip.disabled) return;
+      const moveFocus = document.activeElement === this.skip;
+      onDecision(this.key, 'skip');
+      if (moveFocus && !this.undo.hidden) this.undo.focus({ preventScroll: true });
     });
     this.undo.addEventListener('click', () => {
-      if (this.key) onDecision(this.key, 'undo');
+      if (!this.key || this.undo.hidden) return;
+      const moveFocus = document.activeElement === this.undo;
+      onDecision(this.key, 'undo');
+      if (moveFocus && !this.keep.hidden) this.keep.focus({ preventScroll: true });
     });
   }
 
-  public update(level: LevelConfig, run: RunState): void {
-    const approach = getApproachingRoadStop(level, run);
+  public update(level: LevelConfig, run: RunState, prediction: Pick<LiveSocPrediction, 'nextStopKey'>): void {
+    const approach = getRoadStopDecision(level, run, prediction);
+    if ((this.key !== approach?.key || approach?.skipped) && this.keep.getAttribute('aria-pressed') === 'true') {
+      this.keep.setAttribute('aria-pressed', 'false');
+    }
     this.key = approach?.key;
-    if (!approach || approach.key === this.keptKey) {
+    if (!approach) {
       this.root.hidden = true;
       return;
     }
@@ -67,8 +74,9 @@ export class StopSkipCard {
     const arrival = !evaluation.allowed && Math.round(soc) >= SKIP_RESERVE_SOC_PCT
       ? `${(Math.floor(soc * 100) / 100).toLocaleString('de-DE')} %`
       : displaySoc(soc);
-    this.setText(this.forecast, `Ohne Laden: Ankunft ${evaluation.nextTargetName} ≈ ${arrival}`);
-    this.setText(this.warning, `Reicht nicht – nur noch ≈ ${arrival} am nächsten Ziel`);
+    const target = evaluation.nextTargetName.replace(/^Ziel\s+/, '');
+    this.setText(this.forecast, `Ohne Laden: Ankunft ${target} ≈ ${arrival}`);
+    this.setText(this.warning, `Reicht nicht – nur noch ≈ ${arrival} bei ${target}`);
   }
 
   private setText(element: HTMLElement, value: string): void {

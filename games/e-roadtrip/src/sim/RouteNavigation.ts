@@ -6,8 +6,7 @@ import { MONTPELLIER_HOTEL_LABEL } from '../data/cityLayouts/montpellier';
 import { montpellierApproach } from './RegionalCity';
 import { winterCityRoute } from './WinterCity';
 import {
-  CITY_TRANSITION_MINUTES, congestedCruiseKmh, defaultLegSpeedKmh, getActiveRouteLegs,
-  isPendingStop, plannedRoadStopsOnLeg, snapSpeedKmh
+  CITY_TRANSITION_MINUTES, getActiveRouteLegs, isPendingStop, liveRouteCruiseKmh, plannedRoadStopsOnLeg
 } from './RoutePlanner';
 
 interface NavigationSegment {
@@ -64,13 +63,7 @@ export function buildRemainingRoute(level: LevelConfig, run: RunState): Remainin
     }
     route.remainingKm += remainingKm;
 
-    const weather = current ? run.activeWeather : leg.weatherOverride ?? edge.defaultWeather;
-    const setSpeed = run.plan.legPlans.find(plan => plan.legIndex === index)?.targetSpeedKmh ??
-      defaultLegSpeedKmh(edge, vehicle.maxSpeedKmh, weather);
-    const cruise = congestedCruiseKmh(snapSpeedKmh(setSpeed, vehicle.maxSpeedKmh), edge.baseTrafficRisk);
-    const cap = current ? run.speedCapKmh ?? run.countryLimitKmh : undefined;
-    const etaSpeed = cap && cap > 0 ? Math.min(cap, cruise) : cruise;
-    route.etaMinutes += remainingKm / etaSpeed * 60;
+    route.etaMinutes += remainingKm / liveRouteCruiseKmh(run, leg, edge, index, vehicle) * 60;
     if (!charger && leg.citySegmentAtEnd) {
       route.etaMinutes += CITY_TRANSITION_MINUTES[leg.citySegmentAtEnd] ?? 0;
     }

@@ -17,15 +17,16 @@ export function cockpitReadoutLayout(width: number, height: number) {
   const x = Math.round((width - panelWidth) / 2);
   const screen = { x: x + 6, y: 10, width: panelWidth - 12, height: dashHeight - 20 };
   const narrow = width < 340;
+  const compact = width < 480;
   const sidePadding = narrow ? 6 : COCKPIT_PADDING_PX;
   const left = screen.x + sidePadding;
   const right = screen.x + screen.width - sidePadding;
   const top = screen.y + COCKPIT_PADDING_PX;
   const bottom = screen.y + screen.height - COCKPIT_PADDING_PX;
-  const gap = narrow ? 4 : 8;
+  const gap = narrow ? 4 : compact ? 5 : 8;
   const span = right - left - 3 * gap;
   const batteryWidth = Math.max(37, Math.round(span * .16));
-  const speedWidth = Math.max(70, Math.round(span * .27));
+  const speedWidth = Math.max(narrow ? 70 : 74, Math.round(span * (compact ? .24 : .27)));
   const scaleWidth = Math.max(62, Math.round(span * .19));
   const stopWidth = Math.max(0, span - batteryWidth - speedWidth - scaleWidth);
   const stopX = left + batteryWidth + gap;
@@ -119,8 +120,8 @@ export class AutobahnCockpit {
     this.battery.setScale(Math.min(1, batteryWidth / Math.max(1, this.battery.width)), 1);
     this.needs.setText(state.needs).setVisible(!!state.needs);
     if (state.needs) {
-      this.needs.setPosition(left, bottom + 5 - this.needs.height);
-      this.needs.setScale(Math.min(1, (right - left) / Math.max(1, this.needs.width)), 1);
+      this.needs.setPosition(stopX, bottom - this.needs.height);
+      this.needs.setScale(Math.min(1, (right - stopX) / Math.max(1, this.needs.width)), 1);
     }
   }
 }
