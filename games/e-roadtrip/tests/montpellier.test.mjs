@@ -399,8 +399,8 @@ export default function register(test, game) {
     assert.equal(noonStart.ambientAlpha, 0);
     assert.deepEqual(computeCityLightingProfile(24, 0, 'aachen_start', 'clear'),
       computeCityLightingProfile(0, 0, 'aachen_start', 'clear'));
-    assert.equal(formatClock({ departureTimeHour: 0 }, 0), '00:00');
-    assert.equal(formatClock({ departureTimeHour: 23 + 35 / 60 }, 25), '00:00');
+    assert.equal(formatClock({ departureTimeHour: 0 }, 0), '0:00');
+    assert.equal(formatClock({ departureTimeHour: 23 + 35 / 60 }, 25), '0:00');
     assert.equal(formatClock(level, 0), '12:00');
     assert.ok(computeCityLightingProfile(12, 0, 'aachen_finish', 'clear').isNight);
     const hannover = computeCityLightingProfile(18, 0, 'hannover_messe', 'rain');

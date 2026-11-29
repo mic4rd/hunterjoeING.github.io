@@ -89,7 +89,7 @@ export class HighwayControls {
           <span class="cockpit-caption">Nächster Halt</span>
           <strong class="cockpit-stop-name"><span data-field="next-icon" aria-hidden="true"></span> <span data-field="next-stop"></span></strong>
           <span class="cockpit-reach" data-field="next-status"></span>
-          <time class="cockpit-arrival-clock" data-field="arrival-clock"></time>
+          <span class="cockpit-arrival"><span data-field="arrival-distance"></span><time data-field="arrival-clock"></time></span>
         </button>
         <button type="button" id="cockpit-speed" aria-controls="cockpit-speed-panel" aria-expanded="false" aria-describedby="cockpit-tempo-cap">
           <span class="cockpit-caption">Tempo <small>km/h</small></span>
@@ -187,6 +187,7 @@ export class HighwayControls {
     this.setText('next-icon', display.nextStopIcon);
     this.setText('next-stop', display.nextStop);
     this.setText('next-status', display.nextStatus);
+    this.setText('arrival-distance', `${display.distanceToNextKm}km • `);
     this.setText('arrival-clock', display.arrivalClock);
     this.setText('current-clock', display.currentClock);
     this.field('next-status').classList.toggle('unreachable', !display.reachesNext);
@@ -196,7 +197,7 @@ export class HighwayControls {
     this.setText('time-scale', display.timeScale);
     this.setText('target-speed', `Ziel ${speed.target} km/h`);
     this.field('target-speed').classList.toggle('over-limit', speed.sign > 0 && speed.target > speed.sign);
-    const nextStopLabel = `Nächster Halt: ${display.nextStop}, ${display.nextStatus}, ${display.arrivalClock} Uhr`;
+    const nextStopLabel = `Nächster Halt: ${display.nextStop}, ${display.nextStatus}, ${display.distanceToNextKm} Kilometer, ${display.arrivalClock} Uhr`;
     this.setText('cockpit-a11y', `Akku ${display.socText}. Aktuelle Uhrzeit ${display.currentClock} Uhr. ${nextStopLabel}. Ist-Tempo ${speed.current} km/h. ${sign}. Zeitraffer ${display.timeScale}.${display.needs ? ' ' + display.needs : ''}`);
 
     this.setLabel('cockpit-stop', nextStopLabel);

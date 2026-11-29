@@ -250,7 +250,7 @@ export const GAME_EVENTS: Record<string, GameEventDef> = {
     category: 'border',
     icon: '🇳🇱',
     description:
-      'Willkommen in den Niederlanden! Tagsüber (06–19 Uhr) gilt strikt Tempo 100 km/h auf Autobahnen mit hohen Strafen.',
+      'Willkommen in den Niederlanden! Tagsüber (6–19 Uhr) gilt strikt Tempo 100 km/h auf Autobahnen mit hohen Strafen.',
     choices: [
       {
         id: 'nl_100',

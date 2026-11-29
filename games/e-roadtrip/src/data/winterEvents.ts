@@ -13,7 +13,7 @@ const choice = (id: string, label: string, hint: string, resultText: string, eff
 
 export const WINTER_START_EVENT: GameEventDef = {
   id: 'evt_winter_start',
-  title: 'Kaltstart in München · 06:30 Uhr · −8 °C',
+  title: 'Kaltstart in München · 6:30 Uhr · −8 °C',
   icon: '❄️',
   category: 'family',
   description: 'Die Winterreifen sind montiert. Vor der Abfahrt kannst du Akku und Innenraum vorwärmen. Kalt braucht der Akku anfangs mehr Energie.',

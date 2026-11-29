@@ -11,13 +11,17 @@ export default function register(test, game) {
   } = game;
   const { route1, mkRun, near } = createFixtures(game);
   const input = { socPct: 94.6, stress: 59.9, bladderNeed: 12, hungerNeed: 45, elapsedMinutes: 17.1 };
-  const pred = { nextStopName: 'Tesla Supercharger Kamen V4', nextStopKind: 'charger', exactArrivalNextSocPct: 39.2, driveMinutesToNext: 35.6 };
+  const pred = {
+    nextStopName: 'Tesla Supercharger Kamen V4', nextStopKind: 'charger',
+    exactArrivalNextSocPct: 83.6, distanceToNextKm: 26.7, driveMinutesToNext: 67.6
+  };
 
-  test('cockpit displays the stop icon, signed arrival SoC, both game clocks and selected time scale', () => {
+  test('cockpit formats signed arrival SoC, rounded distance and both game clocks', () => {
     const normal = highwayDisplay(route1, input, pred, 1);
     assert.deepEqual(normal, {
       socPct: 94.6, socText: '95 %', nextStop: 'Kamen V4', nextStopIcon: '⚡',
-      reachesNext: true, nextStatus: 'Ankunft 39 %', currentClock: '07:17', arrivalClock: '07:53', timeScale: '1×', needs: ''
+      reachesNext: true, nextStatus: 'Ankunft mit 84%', distanceToNextKm: 27,
+      currentClock: '7:17', arrivalClock: '8:25', timeScale: '1×', needs: ''
     });
     const goal = { ...pred, nextStopKind: 'destination', nextStopName: 'Ziel Montpellier' };
     assert.equal(highwayDisplay(route1, input, goal, 1).nextStop, 'Montpellier');
@@ -25,17 +29,19 @@ export default function register(test, game) {
     assert.equal(goal.nextStopName, 'Ziel Montpellier');
     const turn = { ...pred, nextStopKind: 'turnaround', nextStopName: 'Hannover Messe' };
     assert.equal(highwayDisplay(route1, input, turn, 1).nextStopIcon, '🏁');
-    for (const [arrival, expected] of [[0, '0 %'], [-0.4, '0 %'], [-30, '−30 %']]) {
+    for (const [arrival, expected] of [[0, '0%'], [-0.4, '0%'], [-3.2, '−3%']]) {
       const low = highwayDisplay(route1, { ...input, socPct: -3 }, { ...pred, exactArrivalNextSocPct: arrival }, 15);
       assert.equal(low.reachesNext, false);
-      assert.equal(low.nextStatus, 'Ankunft ' + expected);
+      assert.equal(low.nextStatus, 'Ankunft mit ' + expected);
       assert.equal(low.socText, '0 %');
       assert.equal(low.timeScale, '15×');
     }
     const close = highwayDisplay(route1, input, { ...pred, exactArrivalNextSocPct: 0.1 }, 5);
     assert.equal(close.reachesNext, true);
-    assert.equal(close.nextStatus, 'Ankunft 0 %');
+    assert.equal(close.nextStatus, 'Ankunft mit 0%');
     assert.equal(close.timeScale, '5×');
+    assert.equal(highwayDisplay(route1, input, { ...pred, distanceToNextKm: 26.4 }, 1).distanceToNextKm, 26);
+    assert.equal(highwayDisplay(route1, input, { ...pred, distanceToNextKm: -1.6 }, 1).distanceToNextKm, 0);
   });
 
   test('the cockpit only names needs at or above the raw 60 percent threshold', () => {
@@ -92,6 +98,23 @@ export default function register(test, game) {
     return { hud, root, cockpit, run, updates, update, button, node, actions, listeners, block: () => { blocked = true; } };
   }
 
+  test('the next-charger readout renders Ankunft mit 84% above 27km • 8:25', t => {
+    const { cockpit, run, update } = setupCockpit(t);
+    run.plan.vehicleId = 'tesla_model_3_highland';
+    run.plan.plannedStops = [{ legIndex: 2, chargerId: 'chg_kamen_tesla', targetSocPct: 80 }];
+    run.currentLegIndex = 1;
+    run.legProgressKm = 86.8;
+    run.socPct = 91;
+    run.elapsedMinutes = 69;
+    update();
+
+    const field = name => cockpit.querySelector(`[data-field="${name}"]`).textContent;
+    assert.equal(field('next-stop'), 'Kamen V4');
+    assert.equal(field('next-status'), 'Ankunft mit 84%');
+    assert.equal(field('arrival-distance') + field('arrival-clock'), '27km • 8:25');
+    assert.equal(field('current-clock'), '8:09');
+  });
+
   test('highway HUD keeps the forecast and the stop card and moves driving controls into the cockpit', t => {
     const { hud, root, cockpit, run, updates, update, node } = setupCockpit(t);
     const prediction = predictLiveTripSoc(route1, run);
@@ -101,11 +124,15 @@ export default function register(test, game) {
     assert.doesNotMatch(root.innerHTML + cockpit.innerHTML, /Fahrsteuerung|<details|type="range"|dhud-presets/);
     const a11y = cockpit.querySelector('[data-field="cockpit-a11y"]');
     assert.equal(cockpit.querySelector('[data-field="next-icon"]').textContent, '🏁');
-    assert.equal(cockpit.querySelector('[data-field="current-clock"]').textContent, '07:00');
+    assert.equal(cockpit.querySelector('[data-field="current-clock"]').textContent, '7:00');
     const arrivalClock = formatClock(route1, prediction.driveMinutesToNext);
-    assert.equal(cockpit.querySelector('[data-field="arrival-clock"]').textContent, arrivalClock);
-    assert.match(node('cockpit-stop').getAttribute('aria-label'), new RegExp(`^Nächster Halt: Hannover Messe, Ankunft .+ %, ${arrivalClock} Uhr$`));
-    assert.match(a11y.textContent, /Aktuelle Uhrzeit 07:00 Uhr/);
+    const distance = Math.round(prediction.distanceToNextKm);
+    assert.equal(cockpit.querySelector('[data-field="arrival-distance"]').textContent
+      + cockpit.querySelector('[data-field="arrival-clock"]').textContent, `${distance}km • ${arrivalClock}`);
+    const stopLabel = node('cockpit-stop').getAttribute('aria-label');
+    assert.match(stopLabel, new RegExp(`^Nächster Halt: Hannover Messe, Ankunft mit −?\\d+%, ${distance} Kilometer, ${arrivalClock} Uhr$`));
+    assert.ok(a11y.textContent.includes(stopLabel));
+    assert.match(a11y.textContent, /Aktuelle Uhrzeit 7:00 Uhr/);
     assert.match(a11y.textContent, /Ist-Tempo 130 km\/h.*Unbeschränkt.*Zeitraffer 1×/);
     run.currentSpeedKmh = 77.6;
     run.highwaySignKmh = 80;
@@ -137,10 +164,12 @@ export default function register(test, game) {
     const skip = card.querySelector('[data-stop-action="skip"]');
     const undo = card.querySelector('[data-stop-action="undo"]');
     const icon = cockpit.querySelector('[data-field="next-icon"]');
+    const distance = cockpit.querySelector('[data-field="arrival-distance"]');
     update();
     assert.equal(card.hidden, false);
     assert.match(card.querySelector('[data-field="skip-title"]').textContent, /in 20 km/);
     assert.equal(icon.textContent, '⚡');
+    assert.equal(distance.textContent, '20km • ');
     assert.deepEqual([keep.hidden, skip.hidden, skip.disabled, undo.hidden], [false, false, false, true]);
 
     keep.click();
@@ -151,10 +180,14 @@ export default function register(test, game) {
     skip.click();
     assert.deepEqual(run.skippedStopKeys, [stopKey(0, charger.id)]);
     assert.equal(icon.textContent, '🏁');
+    const skipped = predictLiveTripSoc(route1, run);
+    assert.equal(distance.textContent, `${Math.round(skipped.distanceToNextKm)}km • `);
+    assert.equal(cockpit.querySelector('[data-field="arrival-clock"]').textContent, formatClock(route1, skipped.driveMinutesToNext));
     assert.deepEqual([card.hidden, keep.hidden, skip.hidden, undo.hidden], [false, true, true, false]);
     undo.click();
     assert.deepEqual(run.skippedStopKeys, []);
     assert.equal(icon.textContent, '⚡');
+    assert.equal(distance.textContent, '20km • ');
     assert.deepEqual([keep.hidden, skip.hidden, undo.hidden], [false, false, true]);
 
     skip.click();
@@ -178,7 +211,8 @@ export default function register(test, game) {
     Object.assign(run, level2Run);
     update(route2);
     assert.equal(cockpit.querySelector('[data-field="next-stop"]').textContent, 'Montpellier');
-    assert.match(node('cockpit-stop').getAttribute('aria-label'), /^Nächster Halt: Montpellier, Ankunft /);
+    assert.match(node('cockpit-stop').getAttribute('aria-label'), /^Nächster Halt: Montpellier, Ankunft mit /);
+    assert.equal(cockpit.querySelector('[data-field="arrival-distance"]').textContent, `${Math.round(prediction.distanceToNextKm)}km • `);
     assert.doesNotMatch(cockpit.querySelector('[data-field="cockpit-a11y"]').textContent, /Ziel Montpellier|reicht/i);
     const card = root.querySelector('.dhud-stop-card');
     assert.equal(card.hidden, true);

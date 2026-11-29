@@ -185,7 +185,7 @@ export default function register(test, game) {
       'Schaffst du so nicht – vor Hannover ist der Akku leer.');
   });
 
-  test('The city keeps guidance and the highway reports a signed forecast beside the live battery', () => {
+  test('The city keeps guidance and the highway marks an unreachable arrival in the cockpit', t => {
     const run = mkRun(route1);
     const root = new DomStub();
     const cockpit = new DomStub();
@@ -196,12 +196,16 @@ export default function register(test, game) {
     assert.equal(root.querySelector('[data-field="route"]').textContent, 'Zur A544 · 420 m');
     assert.doesNotMatch(root.innerHTML, /data-field="pred"|data-field="shortfall"/);
     hud.setMode('autobahn');
+    const status = cockpit.querySelector('[data-field="next-status"]');
+    const toggle = t.mock.method(status.classList, 'toggle');
     hud.update(route1, run, 1);
     const prediction = predictLiveTripSoc(route1, run);
     assert.equal(prediction.shortfall.targetName, 'Hannover Messe');
     assert.ok(prediction.predictedArrivalNextSocPct < 0);
     const reading = cockpit.querySelector('[data-field="cockpit-a11y"]').textContent;
-    assert.match(reading, /Akku 80 %\..*Nächster Halt: Hannover Messe, Ankunft −\d+ %, \d{2}:\d{2} Uhr/);
+    assert.match(reading, /Akku 80 %\..*Nächster Halt: Hannover Messe, Ankunft mit −\d+%, \d+ Kilometer, (?:1\d|2[0-3]|\d):[0-5]\d Uhr/);
+    assert.match(status.textContent, /^Ankunft mit −\d+%$/);
+    assert.deepEqual(toggle.mock.calls.map(call => call.arguments), [['unreachable', true]]);
     assert.doesNotMatch(reading, /reicht/i);
     assert.doesNotMatch(root.innerHTML, /data-field="pred"|data-field="shortfall"/);
   });

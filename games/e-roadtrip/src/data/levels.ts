@@ -152,7 +152,7 @@ export const LEVELS: LevelConfig[] = [
       'Planer und Autobahn zeigen den voraussichtlichen Akku am nächsten Halt und am Ziel.'
     ],
     briefingText:
-      'Um 07:00 Uhr startest du am Aachener Dom zur Hannover Messe. Wähle eine der drei alternativen Routen und plane Ladestopps, Abos und Reisetempo so, dass Zeit, Kosten, Effizienz und Nerven perfekt balanciert sind!',
+      'Um 7:00 Uhr startest du am Aachener Dom zur Hannover Messe. Wähle eine der drei alternativen Routen und plane Ladestopps, Abos und Reisetempo so, dass Zeit, Kosten, Effizienz und Nerven perfekt balanciert sind!',
     eventPoolIds: ['evt_stau_kamen', 'evt_accident_help', 'evt_rain_front', 'evt_wc_coffee', 'evt_speed_trap', 'evt_charger_defect'],
     wifeDialogueIds: ['dlg_diesel_remark', 'dlg_tight_buffer']
   },
@@ -330,7 +330,7 @@ export const LEVELS: LevelConfig[] = [
       'Vor Kufstein: Für die Inntal-Autobahn brauchst du eine Vignette. Stau, Schneepflüge und Lawinensperren können Zeit kosten.'
     ],
     briefingText:
-      'Um 06:30 Uhr startet ihr bei −8 °C am Marienplatz. Fahrt über den Brenner, über Fernpass und Reschen oder über den Jaufenpass. Oben warten Schnee und Kehren, unten die Wintersonne am Gardasee. Euer Ziel ist die Scaligerburg in Sirmione.',
+      'Um 6:30 Uhr startet ihr bei −8 °C am Marienplatz. Fahrt über den Brenner, über Fernpass und Reschen oder über den Jaufenpass. Oben warten Schnee und Kehren, unten die Wintersonne am Gardasee. Euer Ziel ist die Scaligerburg in Sirmione.',
     eventPoolIds: ['evt_child_cold', 'evt_inntal_ski_jam', 'evt_vignette_check', 'evt_snowplough_convoy', 'evt_avalanche_closure', TUNNEL_CLOSURE_EVENT_ID],
     wifeDialogueIds: ['dlg_diesel_remark']
   },

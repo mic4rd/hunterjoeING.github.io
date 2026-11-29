@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 export default function register(test, game) {
+  test('game clock leaves the hour unpadded and shows two minute digits', () => {
+    assert.equal(game.formatClock({ departureTimeHour: 8 }, 5), '8:05');
+  });
+
   test('consumption labels always use one decimal place', () => {
     const { formatConsumption, getLevelById, createDefaultPlan, evaluateTripPlan } = game;
     assert.equal(formatConsumption(25.744799999999998), '25.7 kWh/100km');

@@ -11,6 +11,7 @@ export interface HighwayDisplay {
   nextStopIcon: '⚡' | '🏁';
   reachesNext: boolean;
   nextStatus: string;
+  distanceToNextKm: number;
   currentClock: string;
   arrivalClock: string;
   timeScale: string;
@@ -20,7 +21,7 @@ export interface HighwayDisplay {
 export function highwayDisplay(
   level: LevelConfig,
   run: Pick<RunState, 'socPct' | 'stress' | 'bladderNeed' | 'hungerNeed' | 'elapsedMinutes'>,
-  prediction: Pick<LiveSocPrediction, 'nextStopName' | 'nextStopKind' | 'exactArrivalNextSocPct' | 'driveMinutesToNext'>,
+  prediction: Pick<LiveSocPrediction, 'nextStopName' | 'nextStopKind' | 'exactArrivalNextSocPct' | 'distanceToNextKm' | 'driveMinutesToNext'>,
   timeScale: number
 ): HighwayDisplay {
   const socPct = Math.max(0, Math.min(100, run.socPct));
@@ -36,7 +37,8 @@ export function highwayDisplay(
     nextStop: prediction.nextStopName.replace(/^(?:Tesla Supercharger|Ziel)\s+/, ''),
     nextStopIcon: prediction.nextStopKind === 'charger' ? '⚡' : '🏁',
     reachesNext: arrival > 0,
-    nextStatus: `Ankunft ${displaySoc(arrival)}`,
+    nextStatus: `Ankunft mit ${displaySoc(arrival).replace(' %', '%')}`,
+    distanceToNextKm: Math.max(0, Math.round(prediction.distanceToNextKm)),
     currentClock: formatClock(level, run.elapsedMinutes),
     arrivalClock: formatClock(level, run.elapsedMinutes + prediction.driveMinutesToNext),
     timeScale: `${timeScale}×`,

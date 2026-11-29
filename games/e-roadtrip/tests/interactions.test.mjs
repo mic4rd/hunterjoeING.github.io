@@ -170,7 +170,7 @@ export default function register(test, game) {
     assert.match(modal.innerHTML, /Akku <b>80 %<\/b>/);
     assert.match(modal.innerHTML, /Stress <b>20 %<\/b>/);
     assert.match(modal.innerHTML, /Ausgaben <b>12\.50 €<\/b>/);
-    assert.match(modal.innerHTML, /<time>\d{2}:\d{2}<\/time>/);
+    assert.match(modal.innerHTML, /<time>7:00<\/time>/);
   });
 
   test('Headlight flash targets the actual lead car and radar uses the work-zone sign', (t) => {

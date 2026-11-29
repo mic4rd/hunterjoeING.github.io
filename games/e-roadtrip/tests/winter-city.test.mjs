@@ -127,7 +127,7 @@ export default function register(test, game) {
     }
   });
 
-  test('München at 06:30 uses dawn lighting, headlights and snow after either departure choice', () => {
+  test('München at 6:30 uses dawn lighting, headlights and snow after either departure choice', () => {
     for (const elapsed of [0, 8]) {
       const lighting = computeCityLightingProfile(level.departureTimeHour, elapsed, 'muenchen_start', 'snow');
       assert.equal(lighting.isDuskOrDawn, true);

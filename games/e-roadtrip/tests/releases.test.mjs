@@ -147,7 +147,7 @@ export default function register(test) {
     assert.equal(release.author, 'Michi');
     assert.equal(release.model, 'Sol 6.2');
     assert.equal(release.highlights.length, 5);
-    assert.match(release.highlights[2], /⚡.*🏁.*Anfahren.*Auslassen.*Ankunft.*Uhrzeit.*unten links/u);
+    assert.match(release.highlights[2], /⚡.*🏁.*Anfahren.*Auslassen.*Ankunft mit.*Akkustand.*Restkilometer.*Ankunftsuhrzeit.*27km • 8:25.*unten links.*ohne führende Null/u);
     assert.match(badgeHtml('eroadtrip'), /arcade-update-dot.*Neues Update v0\.7/s);
     now = new Date(2026, 11, 13, 12).getTime();
     assert.match(badgeHtml('eroadtrip'), /arcade-update-dot/);

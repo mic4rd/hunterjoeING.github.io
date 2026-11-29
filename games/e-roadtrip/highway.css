@@ -135,9 +135,13 @@ body:not(:has(.highway-active)) #btn-menu-theme {
 }
 
 .cockpit-clock,
-.cockpit-arrival-clock {
+.cockpit-arrival {
   color: #b6d9e3;
   font: 11px/13px monospace;
+}
+
+.cockpit-arrival {
+  white-space: nowrap;
 }
 
 .cockpit-clock {

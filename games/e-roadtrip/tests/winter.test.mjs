@@ -58,7 +58,7 @@ export default function register(test, game) {
         },
         eventModal: { showDynamicEvent(event, choose, resume) {
           assert.equal(event, WINTER_START_EVENT);
-          assert.match(event.title, /München.*06:30.*−8 °C/);
+          assert.match(event.title, /München · 6:30 Uhr · −8 °C/);
           assert.match(event.description, /Winterreifen sind montiert.*Kalt braucht der Akku/);
           assert.equal(controller.bridge.paused, true);
           assert.equal(controller.bridge.runState.elapsedMinutes, 0);
