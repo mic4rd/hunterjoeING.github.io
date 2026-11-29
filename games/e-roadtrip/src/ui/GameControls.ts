@@ -12,6 +12,8 @@ interface GameControlCallbacks {
   setPaused: (value: boolean) => boolean;
   reset: () => void;
   boardId: () => string;
+  openDealer: () => void;
+  canOpenDealer: () => boolean;
   touchEnabled: () => boolean;
   toggleTouch: () => boolean;
   map: (action: MapAction) => void;
@@ -21,6 +23,7 @@ export class GameControls {
   private readonly menu = document.querySelector<HTMLDialogElement>('#er-game-menu')!;
   private readonly reset = document.querySelector<HTMLDialogElement>('#er-reset-dialog')!;
   private readonly pauseButtons = document.querySelectorAll<HTMLButtonElement>('[data-er-pause]');
+  private readonly dealerButton = document.getElementById('btn-menu-dealer') as HTMLButtonElement | null;
   private readonly soundButton = document.getElementById('btn-mute');
   private driving = false;
   private paused = false;
@@ -30,6 +33,7 @@ export class GameControls {
       SoundFX.click();
       click();
     });
+    bind('btn-menu-dealer', () => this.fromMenu(actions.openDealer));
     bind('btn-er-menu', () => this.openMenu());
     bind('btn-close-er-menu', () => this.menu.close());
     bind('btn-reset-campaign', () => this.fromMenu(() => this.reset.showModal()));
@@ -71,6 +75,7 @@ export class GameControls {
 
   public openMenu(): void {
     this.updateSoundLabel();
+    if (this.dealerButton) this.dealerButton.disabled = !this.actions.canOpenDealer();
     if (!this.paused) this.togglePause(false);
     this.menu.showModal();
   }

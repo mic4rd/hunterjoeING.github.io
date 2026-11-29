@@ -1,0 +1,211 @@
+.er-workspace.dealer-active {
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 425px);
+  align-items: stretch;
+}
+
+.dealer-active .er-map-filter-bar,
+.dealer-active .er-map-floating-controls {
+  display: none;
+}
+
+.er-workspace.dealer-active .er-stage-panel {
+  position: relative;
+  top: auto;
+  height: max(490px, calc(100svh - 84px));
+  border-color: var(--border-subtle);
+  background: #1c3440;
+}
+
+.dealer-active #phaser-stage,
+.dealer-active #phaser-stage canvas {
+  touch-action: pan-y;
+  image-rendering: pixelated;
+}
+
+.dealer-nav {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto minmax(68px, auto) auto;
+  align-items: center;
+  gap: 6px;
+  transform: translateX(-50%);
+  padding: 5px;
+  border: 1px solid #60757a;
+  border-radius: 13px;
+  background: #142730;
+  color: #edf7f5;
+  box-shadow: 0 5px 18px #0d1c2699;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dealer-nav button {
+  min-width: 48px;
+  min-height: 44px;
+  border: 1px solid #596e75;
+  border-radius: 8px;
+  background: #314a55;
+  color: #f2fbf7;
+  cursor: pointer;
+  font-size: 20px;
+}
+.dealer-nav button:hover { background: #46606c; }
+
+.dealer-panel {
+  min-width: 0;
+  max-height: max(490px, calc(100svh - 84px));
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: var(--shadow-soft);
+}
+
+.dealer-panel h2, .dealer-panel h3, .dealer-panel h4,
+.dealer-panel p, .dealer-panel dl, .dealer-panel dd, .dealer-panel ul {
+  margin: 0;
+}
+
+.dealer-title {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 10px;
+}
+.dealer-title h2:focus { outline: none; }
+.dealer-title h2 { font-size: clamp(23px, 2.4vw, 30px); }
+.dealer-title p, .dealer-details, .dealer-trade p {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dealer-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dealer-heading h3 { font-size: 19px; }
+.dealer-heading strong, .dealer-budget strong { white-space: nowrap; }
+
+.dealer-restriction {
+  align-self: start;
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--accent-gold-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dealer-specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.dealer-specs div {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+.dealer-specs dt {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.dealer-specs dd {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dealer-curve { margin: 0; }
+.dealer-curve figcaption {
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.dealer-budget, .dealer-trade dl > div, .dealer-history li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.dealer-budget {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 14px;
+}
+.dealer-balance strong { font-size: 17px; }
+.dealer-trade {
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+.dealer-trade dd { white-space: nowrap; }
+.dealer-trade dl {
+  margin-top: 5px;
+  font-size: 12px;
+}
+.dealer-trade dl > div:last-child {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 4px;
+  padding-top: 4px;
+  font-weight: 700;
+}
+
+.dealer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dealer-actions button, .dealer-history summary { min-height: 44px; }
+
+.dealer-history {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dealer-history summary {
+  align-content: center;
+  cursor: pointer;
+}
+.dealer-history ul {
+  max-height: 150px;
+  overflow: auto;
+  list-style: none;
+  padding: 0;
+}
+.dealer-history li { padding: 4px 0; }
+
+@media (max-width: 920px) {
+  .er-workspace.dealer-active { grid-template-columns: minmax(0, 1fr); }
+  .er-workspace.dealer-active .er-stage-panel {
+    height: clamp(250px, 36svh, 440px);
+    min-height: 0;
+  }
+  .dealer-nav { bottom: 8px; }
+  .dealer-panel {
+    max-height: none;
+    overflow: visible;
+    padding: 14px;
+  }
+  .dealer-panel .dealer-title { order: 1; }
+  .dealer-panel .dealer-heading { order: 2; }
+  .dealer-panel .dealer-restriction { order: 3; }
+  .dealer-panel .dealer-specs { order: 4; }
+  .dealer-panel .dealer-cash { order: 5; }
+  .dealer-panel .dealer-credit { order: 6; }
+  .dealer-panel .dealer-balance { order: 7; }
+  .dealer-panel .dealer-actions { order: 8; }
+  .dealer-panel .dealer-trade { order: 9; }
+  .dealer-panel .dealer-curve { order: 10; }
+  .dealer-panel .dealer-details { order: 11; }
+  .dealer-panel .dealer-history { order: 12; }
+}

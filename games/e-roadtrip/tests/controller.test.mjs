@@ -6,7 +6,7 @@ export default function register(test, game) {
   const {
     ERoadtripController, DrivingHUD, EventModal, PlanningUI, evaluatePropertyDamage, getVehicleById, createDefaultPlan,
     getActiveRouteLegs, getChargerById, getEdgeById, getLevelById, stopKey, getApproachingRoadStop, buildRemainingRoute,
-    DEFAULT_SHOW_ALL_CHARGERS, WINTER_LEVEL_ID
+    DEFAULT_SHOW_ALL_CHARGERS, WINTER_LEVEL_ID, buyVehicle, evaluateTripPlan, migrateCampaignSave
   } = game;
   const { route1: level, route2: l2, mkRun, mkScene } = createFixtures(game);
 
@@ -72,32 +72,42 @@ export default function register(test, game) {
     }
   });
 
-  test('Switching cars preserves the paid pass only after booking and shows the free Model S tariff', () => {
-    const plan = createDefaultPlan(level, 'mg4_standard');
+  test('Dealer exchanges preserve the paid pass only after booking and show the free Model S tariff', () => {
     const ui = Object.create(PlanningUI.prototype);
     const root = new DomStub();
     const modelS = getVehicleById('tesla_model_s_2015');
     const mg4 = getVehicleById('mg4_standard');
-    const [modelSCard, mg4Card] = [modelS, mg4].map(({ id: carId }) =>
-      Object.assign(new DomStub(), { dataset: { carId } })
-    );
+    const save = buyVehicle(migrateCampaignSave({ cashEur: 40000 }), level, mg4.id);
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+      level, save, plan: createDefaultPlan(level, mg4.id), bridge: {},
+      eventModal: { close() {} }, resultsUI: { hide() {} }, game: { scene: { start() {} } },
+      stageWrapEl: new DomStub(), plannerEl: new DomStub(),
+      setDrivingMode() {}, stopAllGameplayScenes() {}, renderPlanning() {}, persistCampaign() {}
+    });
+    const exchange = vehicle => {
+      controller.dealerLevel = level;
+      controller.dealerReturnPlan = controller.plan;
+      controller.purchaseFromDealer(vehicle.id);
+      return controller.plan;
+    };
     const paidPass = Object.assign(new DomStub(), { dataset: { subId: 'tesla_suc' }, checked: true });
     root.querySelector = () => null;
-    const selectors = { '.vehicle-card': [modelSCard, mg4Card], '.sub-toggle': [paidPass] };
-    root.querySelectorAll = selector => selectors[selector] ?? [];
+    root.querySelectorAll = selector => selector === '.sub-toggle' ? [paidPass] : [];
     Object.assign(ui, { root, cb: { onPlanChanged() {} } });
-    ui.bindEvents(level, plan, { unlockedLevelOrder: 1 }, 0);
-    modelSCard.click();
+
+    let plan = exchange(modelS);
     assert.equal(plan.vehicleId, modelS.id);
     assert.deepEqual(plan.subscriptionIds, []);
     assert.match(ui.renderSubsTab(level, plan, modelS), /Eigenes Netz: <b>0\.00 €\/kWh/);
-    mg4Card.click();
+    plan = exchange(mg4);
     assert.equal(plan.vehicleId, mg4.id);
     assert.deepEqual(plan.subscriptionIds, []);
+    ui.bindEvents(level, plan, controller.save, evaluateTripPlan(level, plan), 0);
     paidPass.dispatch('change');
     assert.deepEqual(plan.subscriptionIds, ['tesla_suc']);
-    modelSCard.click();
-    mg4Card.click();
+    assert.equal(exchange(modelS).vehicleId, modelS.id);
+    plan = exchange(mg4);
+    assert.equal(plan.vehicleId, mg4.id);
     assert.deepEqual(plan.subscriptionIds, ['tesla_suc']);
   });
 

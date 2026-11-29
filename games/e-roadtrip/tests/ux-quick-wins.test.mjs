@@ -7,8 +7,8 @@ export default function register(test, game) {
     CHARGERS, DrivingHUD, ERoadtripController, EventModal, GameControls, NETWORK_LABELS, PlanningUI,
     QUIET_SOC_PENALTY_POINTS, createPlayerPlan, evaluateTripPlan, finalSocPenalty, forecastRating,
     estimateChargeSession, getChargerById, getLevelById, getVehicleById, isStationOnLeg, getActiveRouteLegs,
-    loadCampaignSave, loadPlanningStops, predictLiveTripSoc, rememberPlanningStops, resetCampaignSave,
-    saveCampaignState, shortfallText, suggestedLegs, switchReturnRouteInPlan, switchRouteInPlan, tripStartDisplay
+    loadCampaignSave, loadPlanningStops, loadPlayerRoute, predictLiveTripSoc, rememberPlanningStops, resetCampaignSave,
+    saveCampaignState, shortfallText, suggestedLegs, switchReturnRouteInPlan, switchRouteInPlan
   } = game;
   const { route1, route2, mkRun } = createFixtures(game);
   const winter = getLevelById('level_3_alps_winter');
@@ -25,19 +25,44 @@ export default function register(test, game) {
     return { root, forecast };
   }
 
-  test('Player route selection loads reachable MG4 suggestions on Levels 1–3', () => {
+  test('All MG4 route suggestions on Levels 1–3 meet range and time targets', () => {
     for (const level of [route1, route2, winter]) {
       const save = fresh();
       const plan = createPlayerPlan(level, car.id, save);
       for (const route of level.routeOptions) {
         switchRouteInPlan(level, plan, route.id);
         switchReturnRouteInPlan(level, plan, route.id);
-        loadPlanningStops(level, plan, save);
+        loadPlayerRoute(level, plan, save);
         const suggestions = route.suggestedPlannedStops ?? route.defaultPlannedStops;
         assert.deepEqual(plan.plannedStops, suggestions, route.id);
         assert.notEqual(plan.plannedStops[0], suggestions[0]);
         assert.equal(suggestedLegs(level, plan, save).size, new Set(plan.plannedStops.map(stop => stop.legIndex)).size);
-        assert.ok(evaluateTripPlan(level, plan).valid, route.id);
+        const forecast = evaluateTripPlan(level, plan);
+        assert.ok(forecast.valid, route.id);
+        assert.ok(forecast.totalMinutes <= level.targetArrivalMinutes,
+          `${route.id}: ${forecast.totalMinutes} > ${level.targetArrivalMinutes}`);
+        if (route.id === 'l2_route_mid_reims') {
+          assert.equal(plan.legPlans.at(-1).targetSpeedKmh, 115);
+          assert.ok(!plan.plannedStops.some(stop => stop.chargerId === 'chg_entraygues_dorfladen'));
+        }
+      }
+    }
+  });
+
+  test('MG4 suggestions also meet the Level 1 target for mixed outward and return corridors', () => {
+    for (const outbound of route1.routeOptions) {
+      for (const inbound of route1.routeOptions) {
+        if (inbound.id === outbound.id) continue;
+        const save = fresh();
+        const plan = createPlayerPlan(route1, car.id, save);
+        switchRouteInPlan(route1, plan, outbound.id);
+        switchReturnRouteInPlan(route1, plan, inbound.id);
+        loadPlayerRoute(route1, plan, save);
+        const forecast = evaluateTripPlan(route1, plan);
+        const label = `${outbound.id} / ${inbound.id}`;
+        assert.ok(forecast.valid, label);
+        assert.ok(forecast.totalMinutes <= route1.targetArrivalMinutes,
+          `${label}: ${forecast.totalMinutes} > ${route1.targetArrivalMinutes}`);
       }
     }
   });
@@ -83,32 +108,28 @@ export default function register(test, game) {
     assert.equal(createPlayerPlan(route1, car.id, resetCampaignSave()).plannedStops.length, 4);
   });
 
-  test('Planner labels purchase, range risk and an owned car, with full station names and budget', () => {
+  test('Planner starts only with the owned car and retains range warnings, station names and budget', () => {
     const save = fresh();
     const plan = createPlayerPlan(route1, car.id, save);
     const { root, forecast } = render(route1, plan, save);
     assert.ok(forecast.valid);
-    assert.match(root.innerHTML, /MG4 kaufen und losfahren · bleiben 6\.500 €/);
+    assert.doesNotMatch(root.innerHTML, /btn-start-trip|kaufen und losfahren|Rest nach Autokauf/);
     assert.match(root.innerHTML, /Budget: <strong>26\.000 €<\/strong>/);
-    assert.match(root.innerHTML, /Rest nach Autokauf/);
     assert.match(root.innerHTML, /title="Tesla Supercharger Kamen V4">Ankunft: Tesla Supercharger Kamen V4/);
     assert.match(root.innerHTML, /Ziel 19,8 % · −100 Pkt/);
     assert.match(root.innerHTML, /class="forecast-warnings"/);
     assert.match(root.innerHTML, /role="tab"[^>]*aria-selected="true"/);
     assert.doesNotMatch(root.innerHTML, /btn-zoom|Startbudget|\dk€/);
-    assert.equal(tripStartDisplay(car, { ...save, ownedVehicleId: car.id }, true).label, 'Roadtrip starten');
-    assert.equal(tripStartDisplay(car, save, false).label, 'Trotz Reichweiten-Warnung starten');
-    assert.equal(tripStartDisplay(car, { ...save, cashEur: 1 }, true).affordable, false);
 
     plan.plannedStops.at(-1).targetSocPct = 64;
-    const owned = render(route1, plan, { ...save, ownedVehicleId: car.id }).root.innerHTML;
+    const withCar = { ...save, ownedVehicleId: car.id };
+    const owned = render(route1, plan, withCar).root.innerHTML;
     assert.match(owned, /class="forecast-ok"/);
     assert.match(owned, />Roadtrip starten<\/button>/);
 
     plan.plannedStops = [];
-    const warning = render(route1, plan, save);
+    const warning = render(route1, plan, withCar);
     assert.match(warning.root.innerHTML, /Trotz Reichweiten-Warnung starten/);
-    assert.match(warning.root.innerHTML, /MG4 kaufen · bleiben 6\.500 €/);
     assert.equal(warning.forecast.shortfall.targetName, 'Hannover Messe');
     assert.match(warning.root.innerHTML, /dir fehlen ca\. \d+ kWh vor Hannover Messe/);
     assert.doesNotMatch(warning.root.innerHTML, negativePercent);
@@ -163,6 +184,8 @@ export default function register(test, game) {
       assert.ok(details.includes(type));
       assert.ok(details.includes(`Bis ${target} % dauert das ca. ${expected.durationMinutes} Min und kostet ca. ${expected.costEur.toFixed(2).replace('.', ',')} €`));
       assert.ok(details.includes('Essen und Toilette laufen parallel'));
+      assert.ok(details.includes(`Akku 43 % · Ladeziel ${target} %`));
+      assert.match(details, /Ankunft am Ziel Aachen/);
       if (target === 80) {
         assert.match(details, /AC Dorf.*7 kW, 0,49 €\/kWh/);
         assert.doesNotMatch(details, /charge-curve-box|<svg/);
@@ -215,6 +238,7 @@ export default function register(test, game) {
     for (const rule of winter.specialRulesSummary) assert.ok(!root.innerHTML.includes(rule));
     root.querySelector('#btn-winter-rules').click();
     assert.equal(opened, 1);
+    assert.doesNotMatch(root.innerHTML, /nach Level 2<\/option>/);
 
     const run = mkRun(winter);
     const modalRoot = new DomStub();
@@ -259,7 +283,8 @@ export default function register(test, game) {
     const controls = new GameControls({
       setPaused: value => { pauseChanges.push(value); return true; },
       reset: () => { resets += 1; },
-      touchEnabled: () => false
+      touchEnabled: () => false,
+      canOpenDealer: () => true
     });
     controls.setDriving(true);
     get('btn-er-menu').click();

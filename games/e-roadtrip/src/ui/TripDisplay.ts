@@ -1,6 +1,5 @@
-import type { CampaignSave, ChargerNetwork, LevelConfig, SocShortfall, VehicleSpec } from '../types';
+import type { ChargerNetwork, LevelConfig, SocShortfall } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
-import { getResaleValue } from '../sim/SaveState';
 import { finalSocPenalty } from '../sim/ScoringEngine';
 
 export const NETWORK_LABELS: Record<ChargerNetwork, string> = {
@@ -36,19 +35,6 @@ export function forecastRating(forecast: PlanForecast) {
 
 export function wholeEuros(amount: number): string {
   return `${amount.toLocaleString('de-DE')} €`;
-}
-
-export function tripStartDisplay(vehicle: VehicleSpec, save: CampaignSave, reachable: boolean) {
-  const buying = save.ownedVehicleId !== vehicle.id;
-  const affordable = !buying || save.cashEur >= vehicle.priceEur;
-  const resale = buying && save.ownedVehicleId ? getResaleValue(save.ownedVehicleId) : 0;
-  const balance = buying ? save.cashEur - vehicle.priceEur + resale : save.cashEur;
-  const purchase = `${vehicle.shortName} kaufen · bleiben ${wholeEuros(balance)}`;
-  const label = !affordable ? 'Budget reicht nicht für dieses Fahrzeug'
-    : !reachable ? 'Trotz Reichweiten-Warnung starten'
-    : buying ? `${vehicle.shortName} kaufen und losfahren · bleiben ${wholeEuros(balance)}`
-    : 'Roadtrip starten';
-  return { label, balance, buying, affordable, purchaseNote: affordable && !reachable && buying ? purchase : '' };
 }
 
 export function htmlText(value: string): string {

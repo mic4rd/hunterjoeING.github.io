@@ -365,8 +365,7 @@ export default function register(test, game) {
       assert.ok(forecast.valid && forecast.minSocEncountered >= 3, `${route.id} ${vehicle}`);
       assert.ok(arrival >= 12 * 60 && arrival <= 17.5 * 60, formatClock(level, forecast.totalMinutes + delay));
       const car = game.getVehicleById(vehicle);
-      const start = game.tripStartDisplay(car, { cashEur: 26000, ownedVehicleId: vehicle }, forecast.valid);
-      const forecastHtml = game.PlanningUI.prototype.renderForecastBanner(level, forecast, car, start);
+      const forecastHtml = game.PlanningUI.prototype.renderForecastBanner(level, forecast, car);
       assert.ok(forecastHtml.includes(`Abfahrt 12:00 · Ankunft ca. ${formatClock(level, forecast.totalMinutes)}`));
       t.diagnostic(`${route.shortLabel} ${vehicle} ${speedDelta} km/h, ${stationIds.length} stops at ${targetSocPct}% + ${delay} min: ${formatClock(level, forecast.totalMinutes + delay)}`);
     }

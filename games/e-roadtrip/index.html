@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="../../shared/arcade.css" />
   <link rel="stylesheet" href="./styles.css?v=0.7.0" />
   <link rel="stylesheet" href="./controls.css?v=0.7.0" />
+  <link rel="stylesheet" href="./dealer.css?v=0.7.0" />
 </head>
 <body>
   <header class="arcade-topbar er-topbar">
@@ -36,6 +37,11 @@
     <div class="er-workspace" id="er-workspace">
       <section class="er-stage-panel">
         <div id="phaser-stage"></div>
+        <div class="dealer-nav hidden" id="dealer-nav" role="group" aria-label="Fahrzeugauswahl">
+          <button type="button" id="dealer-prev" aria-label="Vorheriges Auto">←</button>
+          <output aria-label="Position in der Fahrzeugauswahl"></output>
+          <button type="button" id="dealer-next" aria-label="Nächstes Auto">→</button>
+        </div>
         <div id="er-map-filter-bar" class="er-map-filter-bar" aria-label="Ladeanbieter-Filter &amp; Reichweite"></div>
         <div class="er-map-floating-controls" aria-label="Karten-Steuerung">
           <button type="button" id="map-btn-zoom-in" class="map-fab" title="Hineinzoomen">+</button>
@@ -53,7 +59,8 @@
         <div id="er-touch-controls" class="er-touch-controls hidden"></div>
       </section>
 
-      <aside class="er-planner-panel" id="er-planner-panel" aria-label="Roadtrip-Planung"></aside>
+      <aside class="dealer-panel hidden" id="dealer-panel" aria-label="Autohändler"></aside>
+      <aside class="er-planner-panel hidden" id="er-planner-panel" aria-label="Roadtrip-Planung"></aside>
     </div>
   </main>
 
@@ -68,6 +75,7 @@
       <button type="button" id="btn-er-feedback" aria-haspopup="dialog">Wünsche</button>
       <button type="button" id="btn-toggle-touch" aria-pressed="false">Touch-Steuerung</button>
       <button type="button" id="btn-mute">Ton an</button>
+      <button type="button" id="btn-menu-dealer">Zum Autohändler</button>
       <button type="button" id="er-version-label" aria-haspopup="dialog" hidden></button>
       <button type="button" id="btn-reset-campaign" aria-haspopup="dialog">Neu</button>
     </div>

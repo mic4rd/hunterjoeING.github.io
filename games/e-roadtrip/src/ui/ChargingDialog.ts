@@ -1,5 +1,7 @@
-import type { BreakActivityKind, ChargerStation, LevelConfig, RunState, VehicleSpec } from '../types';
+import type { BreakActivityKind, ChargerStation, LevelConfig, RunState } from '../types';
 import { getVehicleById } from '../data/vehicles';
+import { getCityById } from '../data/europeMap';
+import { chargingCurveChart } from './ChargingCurve';
 import {
   CHARGE_SETUP_MINUTES, estimateChargeSession, getChargingPowerKw, isAcCharger, measureChargeStep
 } from '../sim/EnergyModel';
@@ -21,26 +23,6 @@ export interface ChargingCompletePayload {
 
 const money = (amount: number) => amount.toFixed(2).replace('.', ',');
 
-function chargingCurve(vehicle: VehicleSpec, station: ChargerStation): (soc: number) => string {
-  const curve = Array.from({ length: 101 }, (_, soc) => getChargingPowerKw(vehicle, station, soc));
-  const maxKw = Math.max(10, Math.ceil(Math.max(...curve) / 10) * 10);
-  const x = (soc: number) => 32 + soc / 100 * 216;
-  const y = (kw: number) => 60 - kw / maxKw * 38;
-  const points = curve.map((kw, soc) => `${x(soc).toFixed(1)},${y(kw).toFixed(1)}`).join(' ');
-  return soc => `
-    <div class="charge-curve-box">
-      <svg width="270" height="86" viewBox="0 0 270 86" role="img" aria-label="DC-Ladekurve: SoC in Prozent, Ladeleistung in Kilowatt">
-        <path d="M32 22V60H248" fill="none" stroke="currentColor" opacity=".55" />
-        <text x="32" y="13">kW</text><text x="27" y="25" text-anchor="end">${maxKw}</text>
-        <text x="32" y="73" text-anchor="middle">0</text><text x="248" y="73" text-anchor="middle">100</text>
-        <text x="140" y="80" text-anchor="middle">SoC %</text>
-        <polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="${points}" />
-        <circle cx="${x(soc)}" cy="${y(getChargingPowerKw(vehicle, station, soc))}" r="4" fill="#22c55e" stroke="white" />
-      </svg>
-    </div>
-  `;
-}
-
 export function renderChargingDialog(
   root: HTMLElement,
   station: ChargerStation,
@@ -60,7 +42,11 @@ export function renderChargingDialog(
   const currentQuote = () => estimateChargeSession(vehicle, station, run.socPct, activeTarget, run.plan.subscriptionIds);
   let quote = currentQuote();
   const tariff = quote.tariff;
-  const renderCurve = ac ? undefined : chargingCurve(vehicle, station);
+  const renderCurve = ac ? undefined : chargingCurveChart(
+    Array.from({ length: 101 }, (_, soc) => ({ soc, kw: getChargingPowerKw(vehicle, station, soc) })),
+    'DC-Ladekurve: SoC in Prozent, Ladeleistung in Kilowatt'
+  );
+  const destination = htmlText(getCityById(level.destinationCityId).name);
 
   let addedKwh = 0;
   let chargeMinutes = CHARGE_SETUP_MINUTES;
@@ -243,12 +229,12 @@ export function renderChargingDialog(
         (${NETWORK_LABELS[station.network]}), ${Math.round(kwNow)} kW, ${money(tariff.pricePerKwh)} €/kWh.
         ${targetText}</p>
       <div class="charge-soc">
-        <strong>Akku ${displaySoc(currentSoc)} · Ziel ${displaySoc(activeTarget)}</strong>
+        <strong>Akku ${displaySoc(currentSoc)} · Ladeziel ${displaySoc(activeTarget)}</strong>
         <div class="charge-soc-bar-wrap" aria-hidden="true">
           <div class="charge-soc-bar" style="width:${pctProgress}%"></div>
         </div>
       </div>
-      ${renderCurve?.(currentSoc) ?? ''}
+      ${renderCurve?.({ soc: currentSoc, kw: kwNow }) ?? ''}
       <p class="charge-tarif-note">
         ${addedKwh > 0.05 ? `Geladen ${addedKwh.toFixed(1).replace('.', ',')} kWh · ` : ''}
         Vor Ort ${Math.round(sessionMinutes())} Min · Bisher ${money(chargingCostEur + pauseCostEur)} € · ${htmlText(tariff.usedSubscriptionName)}
@@ -256,10 +242,10 @@ export function renderChargingDialog(
       <div class="charge-arrival-pred ${predClass}">
         <div>
           <span class="cap-kicker">Bei Abfahrt jetzt</span>
-          <strong>Ankunft ${htmlText(livePred.nextStopName)} (${livePred.distanceToNextKm} km): ${displaySoc(livePred.predictedArrivalNextSocPct)}</strong>
+          <strong>${livePred.nextStopKind === 'destination' ? `Ankunft am Ziel ${destination}` : `Ankunft ${htmlText(livePred.nextStopName)}`} (${livePred.distanceToNextKm} km): ${displaySoc(livePred.predictedArrivalNextSocPct)}</strong>
           ${livePred.shortfall ? `<span>${htmlText(shortfallText(livePred.shortfall, vehicle.batteryKwh))}</span>` : ''}
         </div>
-        ${livePred.nextStopKind === 'destination' ? '' : `<div class="cap-final">Ziel ${displaySoc(livePred.predictedFinalSocPct)}</div>`}
+        ${livePred.nextStopKind === 'destination' ? '' : `<div class="cap-final">Ankunft am Ziel ${destination}: ${displaySoc(livePred.predictedFinalSocPct)}</div>`}
       </div>
       <div class="er-modal-drive-status" aria-label="Aktueller Pausenbedarf">
         <span>Toilettendrang <b>${Math.round(shownNeeds.bladderNeed)} %</b></span>

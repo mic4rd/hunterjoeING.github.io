@@ -327,14 +327,14 @@ const arcadeReleases = {
       ],
     },
     {
-      app: "eroadtrip", version: "0.7.0", date: "2026-11-28", type: "feature", title: "Einfacher planen und losfahren",
+      app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler und leichterer Einstieg",
       author: "Michi", model: "Sol 6.2",
       highlights: [
-        "Vorgeschlagene Ladestopps helfen beim Einstieg. Der Planer merkt sich deine Änderungen und zeigt Reichweite, Restakku-Punkte und den Betrag nach dem Autokauf.",
-        "Die Karte bleibt beim Scrollen sichtbar. Auf dem Handy stehen Akku, Wegweiser und Pause in einer Zeile. Bestenliste und Einstellungen liegen im Spielmenü.",
-        "Der Ladedialog erklärt Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve, und Pausen laufen parallel.",
-        "Der erste harte Stoß beim Start in Aachen lässt dich weiterfahren. Eine Markierung und ein Hinweis helfen dir zurück auf die Fahrspur.",
-        "Winterhinweise erscheinen auf der Strecke, wenn du sie brauchst. Im Reiseplan kannst du alle Regeln nachlesen.",
+        "Wähle dein erstes Auto im Pixel-Showroom. Später kannst du es eintauschen und den Restwert anhand von Kilometern und abgeschlossenen Levels nachvollziehen.",
+        "Vorgeschlagene Ladestopps erleichtern den Einstieg. Der Planer merkt sich deine Änderungen und zeigt Reichweite und Restakku-Punkte.",
+        "Die Karte bleibt beim Scrollen sichtbar. Auf dem Handy stehen Akku, Wegweiser und Pause in einer Zeile. Das Spielmenü bündelt Einstellungen und Bestenliste.",
+        "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",
+        "In Aachen gibt dir der erste harte Stoß Zeit, dich neu zu orientieren. Auf den Winterrouten erscheinen Hinweise dort, wo du sie brauchst.",
       ],
     },
     {

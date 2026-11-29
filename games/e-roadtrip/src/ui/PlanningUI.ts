@@ -7,7 +7,7 @@ import {
   TripPlan,
   VehicleSpec
 } from '../types';
-import { VEHICLES, getVehicleById } from '../data/vehicles';
+import { getVehicleById } from '../data/vehicles';
 import { SUBSCRIPTIONS, roamingPriceForProvider } from '../data/subscriptions';
 import { CHARGERS, getCityById, getEdgeById } from '../data/europeMap';
 import { LEVELS } from '../data/levels';
@@ -27,10 +27,11 @@ import {
 import { speedSignHtml } from './speedSign';
 import { formatClock, formatConsumption } from './DrivingStatus';
 import { getBestPriceForStation } from '../sim/EnergyModel';
+import { vehicleAllowed } from '../sim/VehicleOwnership';
 import { isProviderSubscribed } from '../phaser/MapLayout';
 import { SoundFX } from '../phaser/SoundFX';
 import { suggestedLegs } from './PlanningStops';
-import { displaySoc, forecastRating, htmlText, NETWORK_LABELS, shortfallText, tripStartDisplay, wholeEuros } from './TripDisplay';
+import { displaySoc, forecastRating, htmlText, NETWORK_LABELS, shortfallText, wholeEuros } from './TripDisplay';
 
 /** Map filter "Alle Ladestationen" starts off so the planning map stays uncluttered. */
 export const DEFAULT_SHOW_ALL_CHARGERS = false;
@@ -47,6 +48,7 @@ export interface PlanningCallbacks {
   onStartTrip: () => void;
   onSelectLevel: (levelId: string) => void;
   onOpenWinterRules: () => void;
+  onOpenDealer: () => void;
 }
 
 const NET_HEX: Record<ChargerNetwork, string> = {
@@ -86,27 +88,6 @@ function subscriptionsForLevel(level: LevelConfig): typeof SUBSCRIPTIONS {
     if (!french && (sub.provider === 'atlante' || sub.provider === 'vianeo')) return false;
     return true;
   });
-}
-
-function renderChargingCurveSvg(v: VehicleSpec): string {
-  const w = 150;
-  const h = 44;
-  const maxKw = 330;
-  const pts = v.chargingCurve
-    .map(p => {
-      const x = (p.soc / 100) * (w - 8) + 4;
-      const y = h - 5 - (p.kw / maxKw) * (h - 10);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const peak = Math.max(...v.chargingCurve.map(c => c.kw));
-  return `
-    <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="curve-svg" aria-label="Ladekurve ${peak} kW">
-      <polyline fill="none" stroke="rgba(56,189,248,0.28)" stroke-width="1" points="4,${h - 5} ${w - 4},${h - 5}" />
-      <polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
-      <text x="${w - 4}" y="11" text-anchor="end" font-size="9" fill="currentColor" opacity="0.8">Peak ${peak} kW</text>
-    </svg>
-  `;
 }
 
 function summarizeRouteStats(opt: RouteOption): {
@@ -159,7 +140,8 @@ export class PlanningUI {
   ): void {
     const selectedVehicle = getVehicleById(plan.vehicleId);
     const winter = level.id === WINTER_LEVEL_ID;
-    const start = tripStartDisplay(selectedVehicle, save, forecast.valid);
+    const hasCar = save.ownedVehicleId === selectedVehicle.id;
+    const canDrive = hasCar && vehicleAllowed(level, selectedVehicle) && selectedVehicle.unlockLevel <= save.unlockedLevelOrder;
     const proposedLegs = suggestedLegs(level, plan, save);
     const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
     const clampedLegIdx = Math.max(0, Math.min(forecast.legForecasts.length - 1, selectedLegIndex));
@@ -174,14 +156,12 @@ export class PlanningUI {
           <select id="er-level-select" class="er-select" aria-label="Level auswählen">
             ${LEVELS.map(l => {
               const unlocked = l.order <= save.unlockedLevelOrder;
-              const lockTag = !l.playable
-                ? ' 🔒 (Kuratiert · Vorschau)'
-                : !unlocked
-                  ? ` 🔒 (nach Level ${l.order - 1})`
-                  : '';
+              const lockTag = !l.playable || !unlocked ? ' 🔒' : '';
               return `<option value="${l.id}" ${l.id === level.id ? 'selected' : ''}>${l.title}${lockTag}</option>`;
             }).join('')}
           </select>
+          ${!level.playable ? '<p class="plan-briefing">Kuratiertes Level · Vorschau</p>'
+            : level.order > save.unlockedLevelOrder ? `<p class="plan-briefing">Spielbar nach Abschluss von Level ${level.order - 1}.</p>` : ''}
           <div class="er-budget-pill" title="Aktuell verfügbares Geld">
             💶 Budget: <strong>${wholeEuros(save.cashEur)}</strong>
           </div>
@@ -193,7 +173,7 @@ export class PlanningUI {
         </div>`}
       </div>
 
-      ${this.renderForecastBanner(level, forecast, selectedVehicle, start)}
+      ${this.renderForecastBanner(level, forecast, selectedVehicle)}
       <div class="plan-stops-row">
         <span>${hasSuggestions ? 'Vorschlag · ' : ''}${plan.plannedStops.length === 1 ? '1 geplanter Ladestopp' : `${plan.plannedStops.length} geplante Ladestopps`}</span>
         ${plan.plannedStops.length ? '<button type="button" id="btn-clear-stops" class="plan-text-btn">Stopps leeren</button>' : ''}
@@ -222,7 +202,7 @@ export class PlanningUI {
       </div>
 
       <div class="plan-tab-body" id="plan-tab-panel" role="tabpanel" aria-labelledby="plan-tab-${this.activeTab}">
-        ${this.activeTab === 'car' ? this.renderVehiclesTab(plan, save) : ''}
+        ${this.activeTab === 'car' ? this.renderOwnedVehicle(hasCar ? selectedVehicle : undefined) : ''}
         ${this.activeTab === 'subs' ? this.renderSubsTab(level, plan, selectedVehicle) : ''}
         ${this.activeTab === 'route' ? this.renderRouteTab(level, plan, forecast, clampedLegIdx, proposedLegs) : ''}
       </div>
@@ -230,8 +210,9 @@ export class PlanningUI {
       <div class="plan-footer-cta">
         ${
           level.playable && level.order <= save.unlockedLevelOrder
-            ? `${start.purchaseNote ? `<p class="plan-briefing">${start.purchaseNote}</p>` : ''}
-               <button type="button" id="btn-start-trip" class="er-primary-btn ${forecast.valid ? '' : 'warn'}" ${start.affordable ? '' : 'disabled'}>${start.label}</button>`
+            ? canDrive
+              ? `<button type="button" id="btn-start-trip" class="er-primary-btn ${forecast.valid ? '' : 'warn'}">${forecast.valid ? 'Roadtrip starten' : 'Trotz Reichweiten-Warnung starten'}</button>`
+              : '<div class="er-locked-notice">Wähle beim Autohändler ein verfügbares Fahrzeug für dieses Level.</div>'
             : level.playable
               ? `<div class="er-locked-notice">Level ${level.order} wird freigeschaltet, sobald Level ${level.order - 1} abgeschlossen ist. Die Routen kannst du schon ansehen.</div>`
               : `<div class="er-locked-notice">Dieses kuratierte Szenario ist bereits datengetrieben inkl. 3 Routen-Alternativen vorbereitet. Level 1 ist sofort komplett spielbar!</div>`
@@ -296,7 +277,7 @@ export class PlanningUI {
   }
 
   private renderForecastBanner(
-    level: LevelConfig, f: PlanForecast, vehicle: VehicleSpec, start: ReturnType<typeof tripStartDisplay>
+    level: LevelConfig, f: PlanForecast, vehicle: VehicleSpec
   ): string {
     const hrs = Math.floor(f.totalMinutes / 60);
     const mins = f.totalMinutes % 60;
@@ -332,10 +313,6 @@ export class PlanningUI {
           <strong>${rating.target}</strong>
           <span>${rating.detail}</span>
           ${f.withoutMesseCharge ? `<span>Ohne Messe-AC: ${f.withoutMesseCharge.reachable ? `${displaySoc(f.withoutMesseCharge.finalSocPct)} am Ziel` : 'Reichweite reicht nicht'}</span>` : ''}
-        </div>
-        <div class="fc-metric">
-          <span>${start.buying ? 'Rest nach Autokauf' : 'Budget mit eigenem Auto'}</span>
-          <strong>${start.affordable ? wholeEuros(start.balance) : 'Budget reicht nicht'}</strong>
         </div>
       </div>
       <div class="${rating.stable ? 'forecast-ok' : 'forecast-warnings'}">
@@ -404,50 +381,14 @@ export class PlanningUI {
     `;
   }
 
-  private renderVehiclesTab(plan: TripPlan, save: CampaignSave): string {
+  private renderOwnedVehicle(vehicle?: VehicleSpec): string {
     return `
-      <div class="vehicle-grid">
-        ${VEHICLES.map(v => {
-          const isOwned = save.ownedVehicleId === v.id;
-          const isSelected = plan.vehicleId === v.id;
-          const unlocked = v.unlockLevel <= save.unlockedLevelOrder;
-          const affordable = isOwned || save.cashEur >= v.priceEur;
-          const disabled = !unlocked || !affordable;
-          const statusLabel = !unlocked
-            ? `Ab Level ${v.unlockLevel}`
-            : isOwned
-              ? 'Im Besitz'
-              : `${v.priceEur.toLocaleString('de-DE')} €`;
-          return `
-            <button type="button" class="vehicle-card ${isSelected ? 'selected' : ''} ${disabled ? 'locked' : ''}" data-car-id="${v.id}" ${!unlocked ? 'disabled' : ''}>
-              <div class="vc-top">
-                <div>
-                  <div class="vc-name">${v.name}</div>
-                  <div class="vc-sub">${v.batteryKwh} kWh ${v.chemistry} · max ${v.maxSpeedKmh} km/h · Komfort ${v.comfortRating}/10</div>
-                </div>
-                <span class="vc-price ${!affordable && unlocked ? 'over' : ''}">${statusLabel}</span>
-              </div>
-              <div class="vc-mid">
-                <div class="vc-stats">
-                  <span>⚡ ${formatConsumption(v.baseConsumption100, 'kWh/100')}</span>
-                  <span>🔌 AC ${v.acMaxKw} kW</span>
-                  <span>🪝 ${v.towingCapacityKg > 0 ? v.towingCapacityKg + ' kg' : 'Kein Haken'}</span>
-                  ${
-                    v.superchargerFree
-                      ? '<span class="tesla-tag free">Supercharger gratis!</span>'
-                      : v.isTesla
-                        ? '<span class="tesla-tag abo">Supercharger Abo inkl.</span>'
-                        : ''
-                  }
-                </div>
-                ${renderChargingCurveSvg(v)}
-              </div>
-              <div class="vc-tagline">${v.tagline}</div>
-            </button>
-          `;
-        }).join('')}
-      </div>
-    `;
+      <div class="plan-current-car">
+        ${vehicle ? `<strong>${htmlText(vehicle.name)}</strong>
+          <span>${vehicle.batteryKwh.toLocaleString('de-DE')} kWh · ${formatConsumption(vehicle.baseConsumption100)}</span>`
+          : '<span>Du hast noch kein eigenes Auto.</span>'}
+        <button type="button" class="plan-text-btn" id="btn-plan-dealer">Zum Autohändler</button>
+      </div>`;
   }
 
   private renderSubsTab(level: LevelConfig, plan: TripPlan, car: VehicleSpec): string {
@@ -742,16 +683,9 @@ export class PlanningUI {
       });
     });
 
-    this.root.querySelectorAll('.vehicle-card').forEach(card => {
-      card.addEventListener('click', () => {
-        const id = (card as HTMLElement).dataset.carId;
-        if (!id) return;
-        const v = getVehicleById(id);
-        if (v.unlockLevel > save.unlockedLevelOrder) return;
-        SoundFX.click();
-        plan.vehicleId = id;
-        this.cb.onPlanChanged();
-      });
+    this.root.querySelector('#btn-plan-dealer')?.addEventListener('click', () => {
+      SoundFX.click();
+      this.cb.onOpenDealer();
     });
 
     this.root.querySelectorAll('.sub-toggle').forEach(cbEl => {

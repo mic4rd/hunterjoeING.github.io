@@ -72,6 +72,7 @@ export default function register(test, game) {
   test('only the live hostname allows writes and every debug or off-host run uses dryRun', async () => {
     const cases = [
       [live, true], [{ ...live, search: '?lbdebug=0' }, true], [{ ...live, search: '?lbdebug=1' }, false],
+      [{ ...live, search: '?erpreview=dealer-tradein' }, false], [{ ...live, search: '?erpreview=plan' }, false],
       [{ hostname: 'mic4rd.github.io', search: '?lbdebug=0' }, false],
       [{ hostname: 'localhost', search: '' }, false], [{ hostname: '', search: '' }, false],
       [{ hostname: 'hunterjoeing.github.io.example.test', search: '' }, false]

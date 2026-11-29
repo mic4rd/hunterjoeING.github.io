@@ -56,7 +56,10 @@ import {
 } from './sim/RoutePlanner';
 import { evaluateRun, hasRelaxedBeachFinale } from './sim/ScoringEngine';
 import type { PropertyDamage } from './sim/PropertyDamage';
-import { getResaleValue, loadCampaignSave, resetCampaignSave, saveCampaignState } from './sim/SaveState';
+import { loadCampaignSave, migrateCampaignSave, resetCampaignSave, saveCampaignState } from './sim/SaveState';
+import { buyVehicle, creditTripPrize, recordVehicleTrip, vehicleAllowed } from './sim/VehicleOwnership';
+import { ShowroomScene } from './phaser/ShowroomScene';
+import { DealerUI } from './ui/DealerUI';
 import { BootScene } from './phaser/BootScene';
 import { EuropeMapScene } from './phaser/EuropeMapScene';
 import { AutobahnScene } from './phaser/AutobahnScene';
@@ -71,7 +74,7 @@ import { DrivingHUD } from './ui/DrivingHUD';
 import { formatClock, formatConsumption, renderDriveStatus } from './ui/DrivingStatus';
 import { ChargingCompletePayload, EventModal } from './ui/EventModal';
 import { ResultsUI } from './ui/ResultsUI';
-import { createPlayerPlan, loadPlanningStops, rememberPlanningStops } from './ui/PlanningStops';
+import { createPlayerPlan, loadPlayerRoute, rememberPlanningStops } from './ui/PlanningStops';
 import { displaySoc, htmlText, renderWinterRules, shortfallText } from './ui/TripDisplay';
 import { GameControls } from './ui/GameControls';
 
@@ -93,6 +96,8 @@ function createDefaultProviderFilter(): ProviderFilterMap {
   };
 }
 
+const FIRST_LEVEL_ID = 'level_1_aachen_hannover';
+
 class ERoadtripController {
   private save: CampaignSave;
   private level: LevelConfig;
@@ -108,10 +113,13 @@ class ERoadtripController {
   private resultsUI: ResultsUI;
   private stageWrapEl: HTMLElement;
   private controls: GameControls;
+  private dealer: DealerUI;
+  private dealerLevel?: LevelConfig;
+  private dealerReturnPlan?: TripPlan;
 
   constructor() {
     this.save = loadCampaignSave();
-    this.level = getLevelById('level_1_aachen_hannover');
+    this.level = getLevelById(FIRST_LEVEL_ID);
     const startCarId = this.save.ownedVehicleId || 'mg4_standard';
     this.plan = createPlayerPlan(this.level, startCarId, this.save);
 
@@ -139,10 +147,7 @@ class ERoadtripController {
       touch: TouchInput,
       isLightTheme: () => document.documentElement.getAttribute('data-theme') !== 'dark',
 
-      onBootReady: () => {
-        this.renderPlanning();
-        this.maybeStartPreview();
-      },
+      onBootReady: () => this.openInitialScreen(),
 
       onMapSelectCharger: (station: ChargerStation, legIndex: number) => {
         this.toggleChargerInPlan(station, legIndex);
@@ -228,6 +233,7 @@ class ERoadtripController {
         this.renderPlanning();
       },
       onStartTrip: () => this.startTrip(),
+      onOpenDealer: () => this.openDealer(),
       onOpenWinterRules: () => this.eventModal.showMapPeek(renderWinterRules(this.level), () => undefined, 'Reiseplan', 'Zurück zur Planung'),
       onSelectLevel: (levelId: string) => {
         this.returnToPlanning(levelId);
@@ -287,19 +293,16 @@ class ERoadtripController {
       onKeepCarAndReplay: (nextLevelId: string) => {
         this.returnToPlanning(nextLevelId);
       },
-      onSellAndBuyCar: (newCarId: string, nextLevelId: string) => {
-        if (this.save.ownedVehicleId) {
-          this.save.cashEur += getResaleValue(this.save.ownedVehicleId);
-        }
-        const nextCar = getVehicleById(newCarId);
-        if (this.save.cashEur >= nextCar.priceEur) {
-          this.save.cashEur -= nextCar.priceEur;
-          this.save.ownedVehicleId = newCarId;
-          saveCampaignState(this.save);
-        }
-        this.returnToPlanning(nextLevelId);
-      }
+      onOpenDealer: nextLevelId => this.openDealer(nextLevelId)
     });
+    this.dealer = new DealerUI(
+      document.getElementById('dealer-panel')!, document.getElementById('dealer-nav')!,
+      document.getElementById('phaser-stage')!, {
+        select: vehicle => (this.game.scene.getScene('ShowroomScene') as ShowroomScene).setVehicle(vehicle),
+        buy: vehicleId => this.purchaseFromDealer(vehicleId),
+        back: () => this.leaveDealer()
+      }
+    );
 
     this.controls = new GameControls({
       setPaused: paused => {
@@ -309,10 +312,9 @@ class ERoadtripController {
         this.drivingHUD.setPaused(paused);
         return true;
       },
-      reset: () => {
-        this.save = resetCampaignSave();
-        this.returnToPlanning(this.level.id);
-      },
+      reset: () => this.resetCampaign(),
+      openDealer: () => this.openDealer(),
+      canOpenDealer: () => this.canOpenDealer(),
       boardId: () => this.level.boardId ?? 'eroadtrip_l1',
       touchEnabled: () => this.drivingHUD.isTouchVisible(),
       toggleTouch: () => this.drivingHUD.toggleTouchOverlay(),
@@ -348,7 +350,7 @@ class ERoadtripController {
         mode: Phaser.Scale.RESIZE,
         autoCenter: Phaser.Scale.CENTER_BOTH
       },
-      scene: [BootScene, EuropeMapScene, AutobahnScene, CityDriveScene, MontpellierBeachArrivalScene,
+      scene: [BootScene, ShowroomScene, EuropeMapScene, AutobahnScene, CityDriveScene, MontpellierBeachArrivalScene,
         MontpellierFinaleScene, SirmioneFinaleScene]
     };
 
@@ -379,7 +381,7 @@ class ERoadtripController {
 
   private selectRoute(routeId: string): void {
     switchRouteInPlan(this.level, this.plan, routeId);
-    loadPlanningStops(this.level, this.plan, this.save);
+    loadPlayerRoute(this.level, this.plan, this.save);
     this.bridge.plan = this.plan;
     this.bridge.selectedLegIndex = 0;
     this.renderPlanning();
@@ -389,7 +391,7 @@ class ERoadtripController {
 
   private selectReturnRoute(routeId: string): void {
     switchReturnRouteInPlan(this.level, this.plan, routeId);
-    loadPlanningStops(this.level, this.plan, this.save);
+    loadPlayerRoute(this.level, this.plan, this.save);
     this.bridge.plan = this.plan;
     const legs = getActiveRouteLegs(this.level, this.plan);
     const firstReturn = legs.findIndex(leg => !!leg.reverse);
@@ -421,21 +423,15 @@ class ERoadtripController {
 
   private saveStops(legIndex?: number): void {
     rememberPlanningStops(this.level, this.plan, this.save, legIndex);
-    if (!new URLSearchParams(window.location.search).has('erpreview')) saveCampaignState(this.save);
+    this.persistCampaign();
     this.renderPlanning();
   }
 
   private startTrip(): void {
     const vehicle = getVehicleById(this.plan.vehicleId);
-    if (this.save.ownedVehicleId !== vehicle.id) {
-      if (this.save.cashEur < vehicle.priceEur) return;
-      if (this.save.ownedVehicleId) {
-        this.save.cashEur += getResaleValue(this.save.ownedVehicleId);
-      }
-      this.save.cashEur -= vehicle.priceEur;
-      this.save.ownedVehicleId = vehicle.id;
-      saveCampaignState(this.save);
-    }
+    if (this.save.ownedVehicleId !== vehicle.id || !this.level.playable ||
+        this.level.order > this.save.unlockedLevelOrder || vehicle.unlockLevel > this.save.unlockedLevelOrder ||
+        !vehicleAllowed(this.level, vehicle)) return;
 
     const subCost = computeSubscriptionTripCost(this.plan.subscriptionIds, vehicle);
     const clonedPlan: TripPlan = JSON.parse(JSON.stringify(this.plan));
@@ -504,7 +500,7 @@ class ERoadtripController {
   }
 
   private stopAllGameplayScenes(): void {
-    ['EuropeMapScene', 'AutobahnScene', 'CityDriveScene', 'MontpellierBeachArrivalScene',
+    ['ShowroomScene', 'EuropeMapScene', 'AutobahnScene', 'CityDriveScene', 'MontpellierBeachArrivalScene',
       'MontpellierFinaleScene', 'SirmioneFinaleScene'].forEach(k => {
       const sc = this.game.scene.getScene(k);
       if (
@@ -1473,11 +1469,13 @@ class ERoadtripController {
 
     this.stageWrapEl.classList.remove('finale-active');
     const result = evaluateRun(this.level, run, cleanArrival, gameOver);
+    recordVehicleTrip(this.save, run.plan.vehicleId, run.distanceDrivenKm, gameOver ? undefined : this.level.id);
     if (gameOver) {
+      this.persistCampaign();
       this.resultsUI.show(this.level, run, result, this.save);
       return;
     }
-    this.save.cashEur += result.prizeMoneyEur;
+    creditTripPrize(this.save, this.level.order, run.plan.vehicleId, result.prizeMoneyEur);
     if (this.save.unlockedLevelOrder <= this.level.order) {
       this.save.unlockedLevelOrder = this.level.order + 1;
     }
@@ -1488,12 +1486,89 @@ class ERoadtripController {
         bestMinutes: result.totalMinutes
       };
     }
-    saveCampaignState(this.save);
+    this.persistCampaign();
     const submission = submitRun(this.level, run, result, window.location, window.ArcadeScores);
     this.resultsUI.show(this.level, run, result, this.save, submission);
   }
 
-  private returnToPlanning(levelId: string): void {
+  private persistCampaign(): void {
+    if (!new URLSearchParams(window.location.search).has('erpreview')) saveCampaignState(this.save);
+  }
+
+  private openInitialScreen(): void {
+    const preview = new URLSearchParams(window.location.search).get('erpreview');
+    if (preview === 'dealer' || preview === 'dealer-tradein') {
+      this.save = preview === 'dealer' ? migrateCampaignSave() : migrateCampaignSave({
+        cashEur: 12800, ownedVehicleId: 'mg4_standard', unlockedLevelOrder: 2,
+        completedLevels: { [FIRST_LEVEL_ID]: { bestScore: 700, bestMinutes: 789 } },
+        vehicleHistory: [{
+          vehicleId: 'mg4_standard', purchasePriceEur: getVehicleById('mg4_standard').priceEur,
+          purchasedAtLevel: 1, distanceKm: 716, completedLevelIds: [FIRST_LEVEL_ID]
+        }]
+      });
+      this.openDealer(preview === 'dealer' ? FIRST_LEVEL_ID : 'level_2_family_summer',
+        preview === 'dealer-tradein' ? 'tesla_model_s_2015' : undefined);
+    } else if (preview) {
+      if (!this.save.ownedVehicleId) this.save = buyVehicle(this.save, this.level, this.plan.vehicleId) ?? this.save;
+      this.plannerEl.classList.remove('hidden');
+      this.renderPlanning();
+      this.maybeStartPreview();
+    } else if (this.save.ownedVehicleId) {
+      this.returnToPlanning(this.level.id);
+    } else {
+      this.openDealer();
+    }
+  }
+
+  private canOpenDealer(): boolean {
+    return !this.dealerLevel && (!this.bridge.runState || !!this.bridge.runState.completed);
+  }
+
+  private openDealer(levelId = this.level.id, selectedId?: string): void {
+    if (!this.canOpenDealer()) return;
+    const destination = getLevelById(levelId);
+    this.dealerReturnPlan = this.save.ownedVehicleId && !this.bridge.runState && this.level.id === destination.id ? this.plan : undefined;
+    this.dealerLevel = destination;
+    this.bridge.runState = null;
+    this.bridge.paused = false;
+    this.eventModal.close();
+    this.resultsUI.hide();
+    this.setDrivingMode('hidden');
+    this.stageWrapEl.classList.remove('driving-active', 'finale-active');
+    this.stageWrapEl.classList.add('dealer-active');
+    this.plannerEl.classList.add('hidden');
+    this.stopAllGameplayScenes();
+    const vehicle = this.dealer.show(this.save, destination, selectedId);
+    this.game.scene.start('ShowroomScene', { vehicle, isLight: this.bridge.isLightTheme });
+    window.requestAnimationFrame(() => this.refreshStageSize());
+  }
+
+  private purchaseFromDealer(vehicleId: string): void {
+    if (!this.dealerLevel) return;
+    const purchase = buyVehicle(this.save, this.dealerLevel, vehicleId);
+    if (!purchase) return;
+    this.save = purchase;
+    this.persistCampaign();
+    this.leaveDealer();
+  }
+
+  private leaveDealer(): void {
+    if (!this.dealerLevel || !this.save.ownedVehicleId) return;
+    this.returnToPlanning(this.dealerLevel.id, this.dealerReturnPlan);
+  }
+
+  private resetCampaign(): void {
+    this.save = resetCampaignSave(!new URLSearchParams(window.location.search).has('erpreview'));
+    this.bridge.runState = null;
+    this.dealerLevel = undefined;
+    this.openDealer(FIRST_LEVEL_ID);
+    this.dealerReturnPlan = undefined;
+  }
+
+  private returnToPlanning(levelId: string, previousPlan?: TripPlan): void {
+    this.dealerLevel = undefined;
+    this.dealerReturnPlan = undefined;
+    this.dealer?.hide();
     this.level = getLevelById(levelId);
     this.bridge.level = this.level;
     this.bridge.runState = null;
@@ -1502,13 +1577,17 @@ class ERoadtripController {
     resetTouchInput();
 
     const carId = this.save.ownedVehicleId || 'mg4_standard';
-    this.plan = createPlayerPlan(this.level, carId, this.save);
+    const maxSpeed = getVehicleById(carId).maxSpeedKmh;
+    this.plan = previousPlan ? {
+      ...previousPlan, vehicleId: carId,
+      legPlans: previousPlan.legPlans.map(leg => ({ ...leg, targetSpeedKmh: snapSpeedKmh(leg.targetSpeedKmh, maxSpeed) }))
+    } : createPlayerPlan(this.level, carId, this.save);
     this.bridge.plan = this.plan;
 
     this.eventModal.close();
     this.resultsUI.hide();
     this.setDrivingMode('hidden');
-    this.stageWrapEl.classList.remove('driving-active', 'finale-active');
+    this.stageWrapEl.classList.remove('driving-active', 'finale-active', 'dealer-active');
     this.plannerEl.classList.remove('hidden');
 
     this.stopAllGameplayScenes();

@@ -1,8 +1,9 @@
 import type { CampaignSave, LevelConfig, LevelRouteLegSpec, PlannedStop, RouteOption, TripPlan } from '../types';
+import { getVehicleById } from '../data/vehicles';
 import { getChargerById } from '../data/europeMap';
 import {
-  createDefaultPlan, getActiveRouteOption, getReturnRouteOption, isStationOnLeg,
-  levelHasReturnRoutes, routeOutboundLegs, routeReturnLegs
+  createDefaultPlan, getActiveRouteLegs, getActiveRouteOption, getReturnRouteOption, isStationOnLeg,
+  levelHasReturnRoutes, routeOutboundLegs, routeReturnLegs, snapSpeedKmh
 } from '../sim/RoutePlanner';
 
 function routeSuggestions(route: RouteOption, legs: LevelRouteLegSpec[]) {
@@ -45,9 +46,19 @@ export function loadPlanningStops(level: LevelConfig, plan: TripPlan, save: Camp
   });
 }
 
+export function loadPlayerRoute(level: LevelConfig, plan: TripPlan, save: CampaignSave): void {
+  loadPlanningStops(level, plan, save);
+  const maxSpeed = getVehicleById(plan.vehicleId).maxSpeedKmh;
+  getActiveRouteLegs(level, plan).forEach((leg, i) => {
+    if (leg.suggestedTargetSpeedKmh !== undefined) {
+      plan.legPlans[i].targetSpeedKmh = snapSpeedKmh(leg.suggestedTargetSpeedKmh, maxSpeed);
+    }
+  });
+}
+
 export function createPlayerPlan(level: LevelConfig, vehicleId: string, save: CampaignSave): TripPlan {
   const plan = createDefaultPlan(level, vehicleId);
-  loadPlanningStops(level, plan, save);
+  loadPlayerRoute(level, plan, save);
   return plan;
 }
 

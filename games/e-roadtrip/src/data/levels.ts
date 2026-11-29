@@ -1,4 +1,4 @@
-import { LevelConfig, ScoringWeights } from '../types';
+import { LevelConfig, PlannedStop, ScoringWeights } from '../types';
 import { HOTEL_AC, REST_AREA_STAY_MINUTES } from './events';
 import { ALPS_TO_GARDA_ROUTES } from './routes/alpsToGarda';
 import { TUNNEL_CLOSURE_EVENT_ID } from '../sim/WinterTunnel';
@@ -10,6 +10,14 @@ export const DEFAULT_SCORING_WEIGHTS: ScoringWeights = {
   efficiency: 0.15,
   decisions: 0.10
 };
+
+const SAUERLAND_STOPS: PlannedStop[] = [
+  { chargerId: 'chg_olpe_enbw', legIndex: 1, targetSocPct: 82 },
+  { chargerId: 'chg_kassel_ewego', legIndex: 2, targetSocPct: 85 },
+  { chargerId: 'chg_goettingen_ionity', legIndex: 4, targetSocPct: 80 },
+  { chargerId: 'chg_diemelstadt_ionity', legIndex: 5, targetSocPct: 78 },
+  { chargerId: 'chg_olpe_enbw', legIndex: 6, targetSocPct: 65 }
+];
 
 export const LEVELS: LevelConfig[] = [
   {
@@ -103,13 +111,8 @@ export const LEVELS: LevelConfig[] = [
           { edgeId: 'edge_koeln_olpe', reverse: true, defaultTargetSpeedKmh: 120, weatherOverride: 'clear', isNightLeg: true },
           { edgeId: 'edge_aachen_koeln', reverse: true, defaultTargetSpeedKmh: 130, weatherOverride: 'clear', isNightLeg: true, citySegmentAtEnd: 'aachen_finish' }
         ],
-        defaultPlannedStops: [
-          { chargerId: 'chg_olpe_enbw', legIndex: 1, targetSocPct: 82 },
-          { chargerId: 'chg_kassel_ewego', legIndex: 2, targetSocPct: 85 },
-          { chargerId: 'chg_goettingen_ionity', legIndex: 4, targetSocPct: 80 },
-          { chargerId: 'chg_diemelstadt_ionity', legIndex: 5, targetSocPct: 78 },
-          { chargerId: 'chg_olpe_enbw', legIndex: 6, targetSocPct: 65 }
-        ]
+        defaultPlannedStops: SAUERLAND_STOPS,
+        suggestedPlannedStops: SAUERLAND_STOPS.map(stop => stop.legIndex === 6 ? { ...stop, targetSocPct: 62 } : stop)
       }
     ],
     routeLegs: [
@@ -215,7 +218,7 @@ export const LEVELS: LevelConfig[] = [
           { edgeId: 'edge_aachen_reims', defaultTargetSpeedKmh: 130, weatherOverride: 'clear', citySegmentAtStart: 'aachen_start' },
           { edgeId: 'edge_reims_nevers', defaultTargetSpeedKmh: 130, weatherOverride: 'clear' },
           { edgeId: 'edge_nevers_clermont', defaultTargetSpeedKmh: 130, weatherOverride: 'clear', overnightAtEnd: true },
-          { edgeId: 'edge_clermont_montpellier', defaultTargetSpeedKmh: 130, weatherOverride: 'clear', citySegmentAtEnd: 'montpellier_finish', destinationAtEnd: true }
+          { edgeId: 'edge_clermont_montpellier', defaultTargetSpeedKmh: 130, suggestedTargetSpeedKmh: 115, weatherOverride: 'clear', citySegmentAtEnd: 'montpellier_finish', destinationAtEnd: true }
         ],
         defaultPlannedStops: [
           { chargerId: 'chg_troyes_vianeo', legIndex: 1, targetSocPct: 75 },
@@ -226,7 +229,6 @@ export const LEVELS: LevelConfig[] = [
           { chargerId: 'chg_troyes_vianeo', legIndex: 1, targetSocPct: 70 },
           { chargerId: 'chg_nevers_atlante', legIndex: 1, targetSocPct: 60 },
           { chargerId: 'chg_moulins_vianeo', legIndex: 2, targetSocPct: 100 },
-          { chargerId: 'chg_entraygues_dorfladen', legIndex: 3, targetSocPct: 98 },
           { chargerId: 'chg_millau_electra', legIndex: 3, targetSocPct: 75 }
         ]
       },

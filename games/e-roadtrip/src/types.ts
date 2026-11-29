@@ -29,7 +29,6 @@ export interface VehicleSpec {
   towingCapacityKg: number;
   comfortRating: number; // 1..10
   priceEur: number;
-  depreciationRate: number; // e.g. 0.10 = 10% per level/trip resale loss
   shape: VehicleShape;
   primaryColor: number;
   accentColor: number;
@@ -258,6 +257,7 @@ export interface LevelRouteLegSpec {
   edgeId: string;
   reverse?: boolean;
   defaultTargetSpeedKmh: number;
+  suggestedTargetSpeedKmh?: number;
   weatherOverride?: WeatherKind;
   isNightLeg?: boolean;
   /** Local city drive segment mode at start or end of leg */
@@ -487,6 +487,26 @@ export interface CampaignSave {
   completedLevels: Record<string, { bestScore: number; bestMinutes: number }>;
   /** Custom stops by level, direction and corridor. An empty list is a deliberate choice. */
   planningStops?: Record<string, PlannedStop[]>;
+  vehicleHistory?: VehicleOwnership[];
+  budgetHistory?: BudgetEntry[];
+}
+
+export interface VehicleOwnership {
+  vehicleId: string;
+  purchasePriceEur: number;
+  purchasedAtLevel: number | null;
+  distanceKm: number;
+  completedLevelIds: string[];
+}
+
+export type BudgetEntryKind = 'opening' | 'purchase' | 'trade-in' | 'prize';
+
+export interface BudgetEntry {
+  kind: BudgetEntryKind;
+  deltaEur: number;
+  balanceEur: number;
+  levelOrder?: number;
+  vehicleId?: string;
 }
 
 export type BreakActivityKind = 'eat' | 'toilet' | 'dog' | 'children' | 'shopping';

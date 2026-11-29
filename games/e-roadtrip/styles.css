@@ -138,16 +138,13 @@ body {
 }
 
 .plan-level-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .er-select {
-  flex: 1 1 200px;
-  min-width: 0;
-  max-width: 100%;
+  width: 100%;
   min-height: 44px;
   padding: 7px 10px;
   border-radius: 10px;
@@ -159,6 +156,7 @@ body {
 }
 
 .er-budget-pill {
+  justify-self: start;
   padding: 6px 11px;
   border-radius: 999px;
   background: var(--accent-gold-soft);
@@ -310,87 +308,18 @@ body {
   gap: 8px;
 }
 
-.vehicle-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.vehicle-card {
-  text-align: left;
+.plan-current-car {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
   padding: 10px;
-  border-radius: 12px;
-  border: 1.5px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  color: var(--text-main);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.vehicle-card.selected {
-  border-color: var(--accent-primary);
-  background: var(--accent-gold-soft);
-}
-.vehicle-card.locked {
-  opacity: 0.62;
-}
-
-.vc-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-.vc-name {
-  font-weight: 700;
-  font-size: 13.5px;
-}
-.vc-sub {
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.vc-price {
-  font-weight: 700;
-  font-size: 12px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  white-space: nowrap;
+  border-radius: 12px;
+  background: var(--bg-elevated);
 }
-.vc-price.over {
-  color: var(--accent-red);
-}
-
-.vc-mid {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-.vc-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 11.5px;
-}
-.tesla-tag {
-  color: #dc2626;
-  font-weight: 700;
-}
-.tesla-tag.abo {
-  color: #0f766e;
-}
-.curve-svg {
-  color: var(--text-main);
-  background: var(--bg-surface);
-  border-radius: 8px;
-  border: 1px solid var(--border-hairline);
-}
-.vc-tagline {
-  font-size: 11.5px;
+.plan-current-car span {
   color: var(--text-muted);
+  font-size: 12px;
 }
 
 .subs-list {
@@ -1384,24 +1313,7 @@ body .abm-backdrop {
   flex-direction: column;
   gap: 7px;
 }
-.er-upgrade-btn {
-  text-align: left;
-  padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-main);
-  cursor: pointer;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-}
-.er-upgrade-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
+.res-car-actions button { min-height: 44px; }
 
 .next-lvl-grid {
   display: grid;
@@ -1974,9 +1886,6 @@ body .abm-backdrop {
 
 
 @media (max-width: 560px) {
-  .er-select {
-    flex-basis: 100%;
-  }
   .er-map-filter-bar {
     bottom: 10px;
     justify-content: space-between;
