@@ -330,11 +330,11 @@ const arcadeReleases = {
       app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler, Reiseplaner und Bordcomputer",
       author: "Michi", model: "Sol 6.2",
       highlights: [
-        "Wähle im Pixel-Autohaus dein erstes Auto auf dem Drehteller. Später kannst du es eintauschen und den Restwert anhand der gefahrenen Kilometer und abgeschlossenen Level nachvollziehen.",
-        "Plane Route, Auto und Ladetarif sowie Stopps in drei Schritten. Die feste Startleiste und die Karte zeigen beim Puffer-Poker, was dein Zielakku für deine Punkte bedeutet.",
-        "Der Bordcomputer zeigt auf der Autobahn Akku, Reichweite bis zum nächsten Halt und Zeitraffer. Fahrsteuerung und Navi kannst du bei Bedarf aufklappen.",
+        "Wähle dein erstes Auto im Pixel-Autohaus. Beim Eintausch siehst du, wie Kilometer und abgeschlossene Level den Restwert beeinflussen.",
+        "Plane Route, Auto, Ladetarif und Stopps in drei Schritten. Beim Puffer-Poker siehst du die Punkte für deinen Zielakku.",
+        "Der Bordcomputer zeigt Akku, Reichweite zum nächsten Halt und Zeitraffer. Fahrsteuerung und Navi lassen sich aufklappen.",
         "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",
-        "In Aachen gibt dir der erste harte Stoß Zeit zur Orientierung. In der Stadt bleiben Akku, Wegweiser und Pause auf dem Handy schnell erreichbar. Winterhinweise erscheinen dort, wo du sie brauchst.",
+        "Der erste harte Stoß in Aachen gibt dir Zeit zur Orientierung. Winterhinweise erscheinen unterwegs.",
       ],
     },
     {

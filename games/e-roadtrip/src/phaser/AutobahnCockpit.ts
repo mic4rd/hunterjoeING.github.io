@@ -3,12 +3,26 @@ import type { HighwayDisplay } from '../ui/HighwayDisplay';
 
 export const COCKPIT_HEIGHT_PX = 116;
 export const COCKPIT_VALUE_PX = 14;
+export const COCKPIT_PADDING_PX = 12;
 const COCKPIT_WORLD_Y = 16000;
 
 export function cockpitViewport(width: number, height: number) {
   const dashHeight = Math.min(COCKPIT_HEIGHT_PX, Math.max(1, height - 1));
   const roadHeight = Math.max(1, height - dashHeight);
   return { roadHeight, dashHeight, panelWidth: Math.max(1, Math.min(width - 16, 594)), roadZoomY: roadHeight / Math.max(1, height) };
+}
+
+export function cockpitReadoutLayout(width: number, height: number, timeScaleWidth: number) {
+  const { panelWidth, dashHeight } = cockpitViewport(width, height);
+  const x = Math.round((width - panelWidth) / 2);
+  const screen = { x: x + 6, y: 10, width: panelWidth - 12, height: dashHeight - 20 };
+  const left = screen.x + COCKPIT_PADDING_PX;
+  const right = screen.x + screen.width - COCKPIT_PADDING_PX;
+  const top = screen.y + COCKPIT_PADDING_PX;
+  const bottom = screen.y + screen.height - COCKPIT_PADDING_PX;
+  const stopX = left + Math.round((right - left) * .24);
+  const speedX = right - Math.ceil(timeScaleWidth);
+  return { x, panelWidth, dashHeight, screen, left, right, top, bottom, stopX, speedX };
 }
 
 export class AutobahnCockpit {
@@ -71,11 +85,9 @@ export class AutobahnCockpit {
   private draw(): void {
     const state = this.state;
     if (!state || !this.width || !this.height) return;
-    const { panelWidth: w, dashHeight: h } = cockpitViewport(this.width, this.height);
-    const x = Math.round((this.width - w) / 2);
-    const batteryX = x + 13;
-    const stopX = x + Math.round(w * .251);
-    const speedX = x + w - 70;
+    this.speed.setText(state.timeScale);
+    const { x, panelWidth: w, dashHeight: h, screen, left, right, top, bottom, stopX, speedX } =
+      cockpitReadoutLayout(this.width, this.height, Math.max(this.captions[2].width, this.speed.width));
     const g = this.panels.clear();
     const paint = (color: number, a: number, b: number, width: number, height: number, alpha = 1) => {
       g.fillStyle(color, alpha).fillRect(a, b, width, height);
@@ -83,31 +95,35 @@ export class AutobahnCockpit {
 
     paint(this.light ? 0x384b59 : 0x253340, 0, 0, this.width, 5);
     paint(0x1c2833, 0, 5, this.width, h - 5);
-    paint(0x111b25, x, 4, w, h - 7);
-    paint(this.light ? 0x8297a3 : 0x46606d, x + 4, 4, w - 8, h - 8);
-    paint(0x081f28, x + 7, 10, w - 14, h - 20);
-    paint(0x13333d, x + 8, 12, w - 16, 5);
-    for (let y = 19; y < h - 10; y += 4) paint(0x71c6cf, x + 8, y, w - 16, 1, .065);
+    paint(0x111b25, x, 4, w, h - 8);
+    paint(this.light ? 0x8297a3 : 0x46606d, x + 3, 7, w - 6, h - 14);
+    paint(0x081f28, screen.x, screen.y, screen.width, screen.height);
+    paint(0x13333d, screen.x + 1, screen.y + 2, screen.width - 2, 5);
+    for (let y = screen.y + 9; y < screen.y + screen.height; y += 4) {
+      paint(0x71c6cf, screen.x + 1, y, screen.width - 2, 1, .065);
+    }
     for (const side of [x - 20, x + w + 8]) {
       for (let y = 21; y < 82; y += 6) paint(0x415462, side, y, 12, 2);
     }
-    for (const col of [stopX - 8, speedX - 8]) paint(0x355665, col, 24, 1, 49);
-    const socWidth = Math.max(12, stopX - batteryX - 17);
-    paint(0x2b4853, batteryX, 65, socWidth, 7);
-    paint(state.socPct < 15 ? 0xf99894 : 0x53d6b5, batteryX, 65, Math.round(socWidth * state.socPct / 100), 7);
-    paint(0x77d6ba, x + 9, h - 6, 16, 2);
-    paint(0x496470, x + w - 25, h - 6, 16, 2);
+    for (const col of [stopX - 8, speedX - 8]) paint(0x355665, col, top, 1, 49);
+    const socWidth = Math.max(12, stopX - left - 16);
+    paint(0x2b4853, left, top + 41, socWidth, 7);
+    paint(state.socPct < 15 ? 0xf99894 : 0x53d6b5, left, top + 41, Math.round(socWidth * state.socPct / 100), 7);
 
-    for (const [i, col] of [batteryX, stopX, speedX].entries()) this.captions[i].setPosition(col, 23);
-    this.battery.setPosition(batteryX, 36).setText(state.socText);
-    this.speed.setPosition(speedX, 36).setText(state.timeScale);
+    for (const [i, col] of [left, stopX, speedX].entries()) this.captions[i].setPosition(col, top);
+    this.battery.setPosition(left, top + 13).setText(state.socText);
+    this.speed.setPosition(speedX, top + 13);
     const shortName = state.nextStop.replace(/^Tesla Supercharger\s+/, '');
-    this.stop.setPosition(stopX, 37);
+    this.stop.setPosition(stopX, top + 14);
     this.fitName(shortName, speedX - stopX - 12);
-    this.reach.setPosition(stopX, 56)
+    this.reach.setPosition(stopX, top + 32)
       .setColor(state.reachesNext ? '#8ef0b2' : '#ffa49f').setText(state.nextStatus);
-    this.needs.setPosition(batteryX, 83).setText(state.needs).setVisible(!!state.needs);
-    if (state.needs) paint(0x40606a, batteryX, 79, w - 26, 1);
+    this.needs.setText(state.needs).setVisible(!!state.needs);
+    if (state.needs) {
+      const y = bottom - this.needs.height;
+      this.needs.setPosition(left, y);
+      paint(0x40606a, left, y - 3, right - left, 1);
+    }
   }
 
   private fitName(name: string, width: number): void {

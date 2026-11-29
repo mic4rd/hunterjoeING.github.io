@@ -4,9 +4,9 @@ import { createFixtures } from './fixtures.mjs';
 
 export default function register(test, game) {
   const {
-    AutobahnCockpit, AutobahnScene, COCKPIT_HEIGHT_PX, COCKPIT_NEED_THRESHOLD, COCKPIT_VALUE_PX,
+    AutobahnCockpit, AutobahnScene, COCKPIT_HEIGHT_PX, COCKPIT_NEED_THRESHOLD, COCKPIT_PADDING_PX, COCKPIT_VALUE_PX,
     DrivingHUD, SHOWROOM_CAMERA, SHOWROOM_WIDTH, SHOWROOM_HEIGHT, ShowroomRaster, VEHICLES,
-    cockpitViewport, createShowroomCar, drivingOverlayOpen, highwayDisplay, predictLiveTripSoc,
+    cockpitReadoutLayout, cockpitViewport, createShowroomCar, drivingOverlayOpen, highwayDisplay, predictLiveTripSoc,
     showroomProfile, showroomProjection, wheelContacts
   } = game;
   const { route1, mkRun } = createFixtures(game);
@@ -100,6 +100,22 @@ export default function register(test, game) {
       assert.ok(view.panelWidth <= width - 16);
     }
     assert.ok(COCKPIT_VALUE_PX >= 14);
+  });
+
+  test('measured time-scale labels stay inside the cockpit screen padding at both sizes', () => {
+    assert.equal(COCKPIT_PADDING_PX, 12);
+    for (const width of [368, 390, 1260, 1280]) {
+      for (const labelWidth of [60, 63.5, 72]) {
+        const { screen, left, right, top, bottom, stopX, speedX } = cockpitReadoutLayout(width, 586, labelWidth);
+        assert.equal(left - screen.x, COCKPIT_PADDING_PX);
+        assert.equal(screen.x + screen.width - right, COCKPIT_PADDING_PX);
+        assert.equal(top - screen.y, COCKPIT_PADDING_PX);
+        assert.equal(screen.y + screen.height - bottom, COCKPIT_PADDING_PX);
+        assert.ok(speedX + labelWidth <= right);
+        assert.ok(right - speedX - labelWidth < 1);
+        assert.ok(speedX - stopX - 12 >= 110);
+      }
+    }
   });
 
   test('the nine car profiles and pixel meshes are deterministic and have distinct silhouettes', () => {

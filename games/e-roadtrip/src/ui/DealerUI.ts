@@ -10,7 +10,7 @@ const budgetLabels: Record<BudgetEntryKind, string> = {
   opening: 'Startsaldo', purchase: 'Kauf', 'trade-in': 'Inzahlungnahme', prize: 'Fahrtprämie'
 };
 
-export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, level: LevelConfig): string {
+export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, level: LevelConfig, openTradeDetails = true): string {
   const { owned, trade, balanceEur, restriction } = vehicleOffer(save, level, vehicle);
   const dcKw = Math.max(...vehicle.chargingCurve.map(point => point.kw));
   const distance = Math.round(vehicle.batteryKwh / vehicle.baseConsumption100 * 100);
@@ -33,20 +33,25 @@ export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, leve
       ${vehicle.packVoltage ? `· ${vehicle.packVoltage} V` : ''}
       ${vehicle.superchargerFree ? ' · Kostenloses Supercharging' : ''}</p>
     <div class="dealer-budget dealer-cash"><span>Budget</span><strong>${wholeEuros(save.cashEur)}</strong></div>
-    ${trade && tradeCar && owned?.vehicleId !== vehicle.id ? `<div class="dealer-budget dealer-credit">
-      <span>Gutschrift für ${htmlText(tradeCar.shortName)}</span><strong>+${wholeEuros(trade.valueEur)}</strong>
-    </div>` : ''}
     ${owned && trade && tradeCar ? `
-      <div class="dealer-trade">
-        <h4>Inzahlungnahme · ${htmlText(tradeCar.shortName)}</h4>
-        <p>${owned.purchasedAtLevel ? `Gekauft in Level ${owned.purchasedAtLevel}` : 'Kauflevel unbekannt'}</p>
-        <dl>
-          <div><dt>Neupreis beim Kauf</dt><dd>${wholeEuros(trade.price)}</dd></div>
-          <div><dt>Händlerabschlag</dt><dd>−${wholeEuros(trade.dealerDeduction)}</dd></div>
-          <div><dt>Für ${trade.km.toLocaleString('de-DE')} km</dt><dd>−${wholeEuros(trade.mileageDeduction)}</dd></div>
-          <div><dt>Für ${trade.levels} abgeschlossene${trade.levels === 1 ? 's' : ''} Level</dt><dd>−${wholeEuros(trade.levelDeduction)}</dd></div>
-          <div><dt>Restwert ${trade.calculated < trade.floor ? '(Mindestwert)' : '(auf 50 € gerundet)'}</dt><dd>${wholeEuros(trade.valueEur)}</dd></div>
-        </dl>
+      <div class="dealer-trade-group">
+        ${owned.vehicleId !== vehicle.id ? `<div class="dealer-budget">
+          <span>Gutschrift für ${htmlText(tradeCar.shortName)}</span><strong>+${wholeEuros(trade.valueEur)}</strong>
+        </div>` : ''}
+        <details class="dealer-trade"${openTradeDetails ? ' open' : ''}>
+          <summary>So rechnet der Händler</summary>
+          <div class="dealer-trade-calculation">
+            <h4>Inzahlungnahme · ${htmlText(tradeCar.shortName)}</h4>
+            <p>${owned.purchasedAtLevel ? `Gekauft in Level ${owned.purchasedAtLevel}` : 'Kauflevel unbekannt'}</p>
+            <dl>
+              <div><dt>Neupreis beim Kauf</dt><dd>${wholeEuros(trade.price)}</dd></div>
+              <div><dt>Händlerabschlag</dt><dd>−${wholeEuros(trade.dealerDeduction)}</dd></div>
+              <div><dt>Für ${trade.km.toLocaleString('de-DE')} km</dt><dd>−${wholeEuros(trade.mileageDeduction)}</dd></div>
+              <div><dt>Für ${trade.levels} abgeschlossene${trade.levels === 1 ? 's' : ''} Level</dt><dd>−${wholeEuros(trade.levelDeduction)}</dd></div>
+              <div><dt>Restwert ${trade.calculated < trade.floor ? '(Mindestwert)' : '(auf 50 € gerundet)'}</dt><dd>${wholeEuros(trade.valueEur)}</dd></div>
+            </dl>
+          </div>
+        </details>
       </div>` : ''}
     ${owned?.vehicleId === vehicle.id ? '' : `<div class="dealer-budget dealer-balance">
       <span>${balanceEur < 0 ? 'Fehlbetrag' : 'Bleiben nach dem Kauf'}</span><strong>${wholeEuros(Math.abs(balanceEur))}</strong>
@@ -72,6 +77,7 @@ interface DealerCallbacks {
 }
 
 export class DealerUI {
+  private readonly compact = window.matchMedia('(max-width: 920px)');
   private selected = 0;
   private save?: CampaignSave;
   private level?: LevelConfig;
@@ -85,6 +91,10 @@ export class DealerUI {
   ) {
     nav.querySelector('#dealer-prev')?.addEventListener('click', () => this.move(-1));
     nav.querySelector('#dealer-next')?.addEventListener('click', () => this.move(1));
+    this.compact.addEventListener('change', () => {
+      const trade = this.card.querySelector<HTMLDetailsElement>('.dealer-trade');
+      if (trade) trade.open = !this.compact.matches;
+    });
     document.addEventListener('keydown', event => {
       if (!this.save || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
           document.querySelector('dialog[open], #arcade-modal-root, #arcade-auth-modal-root')) return;
@@ -146,7 +156,7 @@ export class DealerUI {
         <h2 tabindex="-1">Autohändler</h2>
         ${this.save.ownedVehicleId ? '' : '<p>Wähle dein erstes Auto.</p>'}
       </div>
-      ${dealerVehicleHtml(vehicle, this.save, this.level)}
+      ${dealerVehicleHtml(vehicle, this.save, this.level, !this.compact.matches)}
     `;
     this.card.querySelector('#dealer-buy')?.addEventListener('click', () => {
       SoundFX.click();

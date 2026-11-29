@@ -159,6 +159,28 @@ export default function register(test, game) {
     assert.equal(save.budgetHistory.length, 2);
   });
 
+  test('the trade-in calculation is beside the credit and before the purchase in both layouts', () => {
+    const save = secondLevel();
+    const desktop = dealerVehicleHtml(modelS, save, route2);
+    const mobile = dealerVehicleHtml(modelS, save, route2, false);
+    assert.match(desktop, /<details class="dealer-trade" open>/);
+    assert.match(mobile, /<details class="dealer-trade">/);
+    for (const html of [desktop, mobile]) {
+      assert.match(html, /class="dealer-trade-group"[\s\S]*Gutschrift für MG4[\s\S]*\+16\.150 €[\s\S]*<summary>So rechnet der Händler<\/summary>/);
+      const calculation = html.match(/<details class="dealer-trade"[^>]*>([\s\S]*?)<\/details>/);
+      assert.ok(calculation);
+      for (const row of [
+        /Neupreis beim Kauf<\/dt><dd>19\.500 €/,
+        /Händlerabschlag<\/dt><dd>−1\.950 €/,
+        /Für 716 km<\/dt><dd>−430 €/,
+        /Für 1 abgeschlossenes Level<\/dt><dd>−975 €/,
+        /Restwert \(auf 50 € gerundet\)<\/dt><dd>16\.150 €/
+      ]) assert.match(calculation[1], row);
+      assert.ok(calculation.index + calculation[0].length < html.indexOf('id="dealer-buy"'));
+    }
+    assert.doesNotMatch(dealerVehicleHtml(mg4, migrateCampaignSave(), route1, false), /dealer-trade|Gutschrift/);
+  });
+
   test('dealer and results show the same trade credit, dealer data and visible lock reason', () => {
     const save = secondLevel();
     const html = dealerVehicleHtml(modelS, save, route2);

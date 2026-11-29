@@ -146,10 +146,25 @@
   font-size: 14px;
 }
 .dealer-balance strong { font-size: 17px; }
+.dealer-trade-group {
+  display: grid;
+  gap: 5px;
+}
 .dealer-trade {
-  padding: 9px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
+}
+.dealer-trade summary {
+  min-height: 44px;
+  padding: 0 10px;
+  align-content: center;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dealer-trade-calculation {
+  padding: 0 10px 9px;
 }
 .dealer-trade dd { white-space: nowrap; }
 .dealer-trade dl {
@@ -197,16 +212,16 @@
     overflow: visible;
     padding: 14px;
   }
+  .dealer-panel:has(.dealer-trade) { gap: 7px; }
   .dealer-panel .dealer-title { order: 1; }
   .dealer-panel .dealer-heading { order: 2; }
   .dealer-panel .dealer-restriction { order: 3; }
   .dealer-panel .dealer-specs { order: 4; }
   .dealer-panel .dealer-cash { order: 5; }
-  .dealer-panel .dealer-credit { order: 6; }
+  .dealer-panel .dealer-trade-group { order: 6; }
   .dealer-panel .dealer-balance { order: 7; }
   .dealer-panel .dealer-actions { order: 8; }
-  .dealer-panel .dealer-trade { order: 9; }
-  .dealer-panel .dealer-curve { order: 10; }
-  .dealer-panel .dealer-details { order: 11; }
-  .dealer-panel .dealer-history { order: 12; }
+  .dealer-panel .dealer-curve { order: 9; }
+  .dealer-panel .dealer-details { order: 10; }
+  .dealer-panel .dealer-history { order: 11; }
 }
