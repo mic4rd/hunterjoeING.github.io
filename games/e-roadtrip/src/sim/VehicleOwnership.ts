@@ -1,19 +1,17 @@
 import type { BudgetEntry, CampaignSave, LevelConfig, VehicleOwnership, VehicleSpec } from '../types';
 import { VEHICLES } from '../data/vehicles';
 
-export const TRADE_IN = { dealerRate: 0.10, eurPerKm: 0.60, levelRate: 0.05, floorRate: 0.25, roundingEur: 50 };
+export const TRADE_IN = { dealerRate: 0.10, eurPerKm: 0.60, floorRate: 0.25, roundingEur: 50 };
 
 export function tradeInValue(ownership: VehicleOwnership) {
   const price = ownership.purchasePriceEur;
   const km = Math.round(ownership.distanceKm);
-  const levels = ownership.completedLevelIds.length;
   const dealerDeduction = Math.round(price * TRADE_IN.dealerRate);
   const mileageDeduction = Math.round(km * TRADE_IN.eurPerKm);
-  const levelDeduction = Math.round(price * TRADE_IN.levelRate * levels);
-  const calculated = price - dealerDeduction - mileageDeduction - levelDeduction;
+  const calculated = price - dealerDeduction - mileageDeduction;
   const rounded = Math.round(calculated / TRADE_IN.roundingEur) * TRADE_IN.roundingEur;
   const floor = Math.ceil(price * TRADE_IN.floorRate / TRADE_IN.roundingEur) * TRADE_IN.roundingEur;
-  return { price, km, levels, dealerDeduction, mileageDeduction, levelDeduction, calculated, floor, valueEur: Math.max(floor, rounded) };
+  return { price, km, dealerDeduction, mileageDeduction, calculated, floor, valueEur: Math.max(floor, rounded) };
 }
 
 export function currentOwnership(save: CampaignSave): VehicleOwnership | undefined {

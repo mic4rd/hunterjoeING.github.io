@@ -4,9 +4,9 @@ import { createFixtures } from './fixtures.mjs';
 
 export default function register(test, game) {
   const {
-    ERoadtripController, ResultsUI, buyVehicle, createPlayerPlan, creditTripPrize, currentOwnership,
-    dealerVehicleHtml, evaluateRun, getVehicleById, loadCampaignSave, migrateCampaignSave,
-    recordVehicleTrip, saveCampaignState, tradeInValue, vehicleOffer
+    CHARGE_SETUP_MINUTES, ERoadtripController, EventModal, ResultsUI, VEHICLES, buyVehicle, createPlayerPlan, creditTripPrize,
+    currentOwnership, dcChargeMinutes, dealerVehicleHtml, evaluateRun, getChargerById, getVehicleById, loadCampaignSave,
+    migrateCampaignSave, recordVehicleTrip, saveCampaignState, tradeInValue, vehicleOffer
   } = game;
   const { route1, route2, mkRun } = createFixtures(game);
   const mg4 = getVehicleById('mg4_standard');
@@ -24,15 +24,72 @@ export default function register(test, game) {
     ]
   });
 
+  test('the catalog records the drivetrain for all nine vehicles', () => {
+    assert.deepEqual(Object.fromEntries(VEHICLES.map(vehicle => [vehicle.id, vehicle.drivetrain])), {
+      mg4_standard: 'RWD', tesla_model_s_2015: 'RWD', vw_id3_pro: 'RWD', tesla_model_3_highland: 'RWD',
+      tesla_model_y_lr: 'AWD', xpeng_g6_lr: 'RWD', kia_ev6_gtline: 'RWD', vw_id7_tourer: 'RWD', porsche_taycan: 'RWD'
+    });
+  });
+
+  test('DC charge time integrates exact catalog points and interpolated SoC boundaries', () => {
+    const exactMinutes = modelS.batteryKwh * 0.10 * 60 * Math.log(38 / 20) / (38 - 20);
+    assert.ok(Math.abs(dcChargeMinutes(modelS, 70, 80) - exactMinutes) < 1e-9);
+
+    // The MG4 curve brackets both 10% and 80%, with three catalog points strictly inside the interval.
+    const interpolatedMinutes = dcChargeMinutes(mg4);
+    assert.ok(Math.abs(interpolatedMinutes - 26.979180790) < 1e-8);
+    assert.equal(dcChargeMinutes(mg4, 80, 10), 0);
+
+    const constantPower = { ...mg4, chargingCurve: [{ soc: 10, kw: 80 }, { soc: 80, kw: 80 }] };
+    assert.ok(Math.abs(dcChargeMinutes(constantPower) - mg4.batteryKwh * 0.70 / 80 * 60) < 1e-9);
+  });
+
+  test('the dealer 10–80% estimate matches the live DC dialog at an ideal station', t => {
+    const setInterval = window.setInterval;
+    const clearInterval = window.clearInterval;
+    let tick;
+    window.setInterval = callback => { tick = callback; return 1; };
+    window.clearInterval = () => { tick = undefined; };
+    const root = new DomStub();
+    const modal = new EventModal(root);
+    t.after(() => {
+      modal.close();
+      window.setInterval = setInterval;
+      window.clearInterval = clearInterval;
+    });
+    const station = { ...getChargerById('chg_aachener_land_ionity'), maxKw: 400 };
+    for (const vehicle of VEHICLES) {
+      const run = mkRun(route1, vehicle.id);
+      run.socPct = 10;
+      let charged;
+      modal.showChargingSession(station, route1, run, 80, payload => { charged = payload; });
+      const quote = root.querySelector('#charge-dynamic-top').innerHTML.match(/Bis 80 % dauert das ca\. (\d+) Min/);
+      assert.ok(quote, vehicle.id);
+      for (let i = 0; i < 70; i++) tick();
+      assert.equal(tick, undefined, vehicle.id);
+      root.querySelector('#charge-dynamic-actions').querySelector('#btn-unplug').click();
+      assert.equal(charged.newSoc, 80, vehicle.id);
+
+      const html = dealerVehicleHtml(vehicle, migrateCampaignSave(), route1);
+      const displayed = html.match(/Ladezeit DC 10–80 %<\/dt><dd[^>]*>(\d+) min/);
+      assert.ok(displayed, vehicle.id);
+      assert.ok(Math.abs(Number(displayed[1]) - Number(quote[1])) <= 1, vehicle.id);
+      assert.ok(Math.abs(Number(displayed[1]) - charged.minutesSpent) <= 1, vehicle.id);
+      assert.ok(Math.abs(dcChargeMinutes(vehicle) - (charged.minutesSpent - CHARGE_SETUP_MINUTES)) < 0.05, vehicle.id);
+    }
+  });
+
   test('trade-in deducts from the recorded purchase price and rounds the value in €50 steps with a floor', () => {
     assert.equal(tradeInValue(currentOwnership(firstPurchase())).valueEur, 17550);
     assert.deepEqual(tradeInValue(usedCar), {
-      price: 19500, km: 716, levels: 1, dealerDeduction: 1950, mileageDeduction: 430,
-      levelDeduction: 975, calculated: 16145, floor: 4900, valueEur: 16150
+      price: 19500, km: 716, dealerDeduction: 1950, mileageDeduction: 430,
+      calculated: 17120, floor: 4900, valueEur: 17100
     });
-    assert.equal(tradeInValue({ ...usedCar, distanceKm: 730.4 }).valueEur, 16150);
-    assert.equal(tradeInValue({ ...usedCar, distanceKm: 760 }).valueEur, 16100);
-    assert.equal(tradeInValue({ ...usedCar, purchasePriceEur: 20000 }).valueEur, 16550);
+    assert.deepEqual(tradeInValue({ ...usedCar, completedLevelIds: [] }), tradeInValue(usedCar));
+    assert.deepEqual(tradeInValue({ ...usedCar, completedLevelIds: [route1.id, route2.id] }), tradeInValue(usedCar));
+    assert.equal(tradeInValue({ ...usedCar, distanceKm: 730.4 }).valueEur, 17100);
+    assert.equal(tradeInValue({ ...usedCar, distanceKm: 810 }).valueEur, 17050);
+    assert.equal(tradeInValue({ ...usedCar, purchasePriceEur: 20000 }).valueEur, 17550);
     assert.equal(tradeInValue({ ...usedCar, distanceKm: 50000 }).valueEur, 4900);
   });
 
@@ -56,14 +113,14 @@ export default function register(test, game) {
     assert.ok(save.cashEur < modelS.priceEur);
     assert.equal(save.cashEur, 12800);
     assert.equal(save.ownedVehicleId, mg4.id);
-    assert.equal(exchange.cashEur, 4450);
+    assert.equal(exchange.cashEur, 5400);
     assert.equal(exchange.ownedVehicleId, modelS.id);
     assert.deepEqual(exchange.vehicleHistory, [usedCar, {
       vehicleId: modelS.id, purchasePriceEur: 24500, purchasedAtLevel: 2, distanceKm: 0, completedLevelIds: []
     }]);
     assert.deepEqual(exchange.budgetHistory.slice(-2), [
-      { kind: 'trade-in', levelOrder: 2, vehicleId: mg4.id, deltaEur: 16150, balanceEur: 28950 },
-      { kind: 'purchase', levelOrder: 2, vehicleId: modelS.id, deltaEur: -24500, balanceEur: 4450 }
+      { kind: 'trade-in', levelOrder: 2, vehicleId: mg4.id, deltaEur: 17100, balanceEur: 29900 },
+      { kind: 'purchase', levelOrder: 2, vehicleId: modelS.id, deltaEur: -24500, balanceEur: 5400 }
     ]);
   });
 
@@ -104,7 +161,7 @@ export default function register(test, game) {
     assert.deepEqual(loadCampaignSave(), migrateCampaignSave());
   });
 
-  test('ownership tracks distance on aborted and finished trips and ages once per completed level', () => {
+  test('ownership tracks distance on aborted and finished trips and records each finished level once', () => {
     const save = firstPurchase();
     recordVehicleTrip(save, mg4.id, 400.5);
     recordVehicleTrip(save, mg4.id, 672.4, route1.id);
@@ -159,6 +216,24 @@ export default function register(test, game) {
     assert.equal(save.budgetHistory.length, 2);
   });
 
+  test('the dealer shows a single technical list directly above the DC chart and the finances', () => {
+    const html = dealerVehicleHtml(modelS, secondLevel(), route2);
+    const specs = html.match(/<dl class="dealer-specs">([\s\S]*?)<\/dl>\s*<figure class="dealer-curve">[\s\S]*?<\/figure>\s*<div class="dealer-budget dealer-cash">/);
+    assert.ok(specs);
+    for (const row of [
+      /Akku<\/dt><dd>71,3 kWh · NMC/, /Basisreichweite im Spiel<\/dt><dd>371 km/,
+      /Basisverbrauch<\/dt><dd>19\.2 kWh\/100km/, /Ladeleistung<\/dt><dd>DC bis 108 kW · AC 22 kW/,
+      /Ladezeit DC 10–80 %<\/dt><dd[^>]*>55 min/, /Vmax<\/dt><dd>225 km\/h/, /Anhängelast<\/dt><dd>0 kg/,
+      /Antrieb<\/dt><dd>RWD/, /Komfort<\/dt><dd title="Mehr Komfort bremst den Stressaufbau\.">8\/10/,
+      /Supercharging<\/dt><dd>Kostenlos/
+    ]) assert.match(specs[1], row);
+    assert.doesNotMatch(html, /dealer-details/);
+    const modelY = dealerVehicleHtml(getVehicleById('tesla_model_y_lr'), secondLevel(), route2);
+    assert.match(modelY, /Antrieb<\/dt><dd>AWD/);
+    assert.match(modelY, /Anhängelast<\/dt><dd>1\.600 kg/);
+    assert.match(dealerVehicleHtml(getVehicleById('porsche_taycan'), secondLevel(), route2), /Packspannung<\/dt><dd>800 V/);
+  });
+
   test('the trade-in calculation is beside the credit and before the purchase in both layouts', () => {
     const save = secondLevel();
     const desktop = dealerVehicleHtml(modelS, save, route2);
@@ -166,16 +241,16 @@ export default function register(test, game) {
     assert.match(desktop, /<details class="dealer-trade" open>/);
     assert.match(mobile, /<details class="dealer-trade">/);
     for (const html of [desktop, mobile]) {
-      assert.match(html, /class="dealer-trade-group"[\s\S]*Gutschrift für MG4[\s\S]*\+16\.150 €[\s\S]*<summary>So rechnet der Händler<\/summary>/);
+      assert.match(html, /class="dealer-trade-group"[\s\S]*Gutschrift für MG4[\s\S]*\+17\.100 €[\s\S]*<summary>So rechnet der Händler<\/summary>/);
       const calculation = html.match(/<details class="dealer-trade"[^>]*>([\s\S]*?)<\/details>/);
       assert.ok(calculation);
       for (const row of [
         /Neupreis beim Kauf<\/dt><dd>19\.500 €/,
         /Händlerabschlag<\/dt><dd>−1\.950 €/,
         /Für 716 km<\/dt><dd>−430 €/,
-        /Für 1 abgeschlossenes Level<\/dt><dd>−975 €/,
-        /Restwert \(auf 50 € gerundet\)<\/dt><dd>16\.150 €/
+        /Restwert \(auf 50 € gerundet\)<\/dt><dd>17\.100 €/
       ]) assert.match(calculation[1], row);
+      assert.doesNotMatch(calculation[1], /<dt>Für [^<]*Level/);
       assert.ok(calculation.index + calculation[0].length < html.indexOf('id="dealer-buy"'));
     }
     assert.doesNotMatch(dealerVehicleHtml(mg4, migrateCampaignSave(), route1, false), /dealer-trade|Gutschrift/);
@@ -184,8 +259,8 @@ export default function register(test, game) {
   test('dealer and results show the same trade credit, dealer data and visible lock reason', () => {
     const save = secondLevel();
     const html = dealerVehicleHtml(modelS, save, route2);
-    for (const expected of [/Budget/, /12\.800/, /16\.150/, /4\.450/, /Händlerabschlag/,
-      /716 km/, /SoC %/, /kW/, /Eintauschen und Model S kaufen/, /Kostenloses Supercharging/]) {
+    for (const expected of [/Budget/, /12\.800/, /17\.100/, /5\.400/, /Händlerabschlag/,
+      /716 km/, /SoC %/, /kW/, /Eintauschen und Model S kaufen/]) {
       assert.match(html, expected);
     }
     assert.doesNotMatch(html, /Sitzplätze/);
@@ -196,7 +271,7 @@ export default function register(test, game) {
     const run = mkRun(route1, mg4.id);
     new ResultsUI(root, { onOpenDealer: levelId => opened.push(levelId) })
       .show({ ...route1, boardId: undefined }, run, evaluateRun(route1, run, true), save);
-    assert.match(root.innerHTML, /16\.150/);
+    assert.match(root.innerHTML, /17\.100/);
     assert.match(root.innerHTML, /Zum Autohändler/);
     root.querySelector('#btn-result-dealer').click();
     assert.deepEqual(opened, [route2.id]);

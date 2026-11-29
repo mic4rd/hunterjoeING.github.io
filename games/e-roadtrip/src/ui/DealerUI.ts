@@ -1,5 +1,6 @@
 import type { BudgetEntryKind, CampaignSave, LevelConfig, VehicleSpec } from '../types';
 import { VEHICLES, getVehicleById } from '../data/vehicles';
+import { CHARGE_SETUP_MINUTES, dcChargeMinutes } from '../sim/EnergyModel';
 import { vehicleOffer } from '../sim/VehicleOwnership';
 import { chargingCurveChart } from './ChargingCurve';
 import { formatConsumption } from './DrivingStatus';
@@ -12,7 +13,8 @@ const budgetLabels: Record<BudgetEntryKind, string> = {
 
 export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, level: LevelConfig, openTradeDetails = true): string {
   const { owned, trade, balanceEur, restriction } = vehicleOffer(save, level, vehicle);
-  const dcKw = Math.max(...vehicle.chargingCurve.map(point => point.kw));
+  const maxDcKw = Math.max(...vehicle.chargingCurve.map(point => point.kw));
+  const chargeMinutes = Math.round(dcChargeMinutes(vehicle) + CHARGE_SETUP_MINUTES);
   const distance = Math.round(vehicle.batteryKwh / vehicle.baseConsumption100 * 100);
   const tradeCar = owned && getVehicleById(owned.vehicleId);
   return `
@@ -22,16 +24,19 @@ export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, leve
       <div><dt>Akku</dt><dd>${vehicle.batteryKwh.toLocaleString('de-DE')} kWh · ${vehicle.chemistry}</dd></div>
       <div><dt>Basisreichweite im Spiel</dt><dd>${distance} km</dd></div>
       <div><dt>Basisverbrauch</dt><dd>${formatConsumption(vehicle.baseConsumption100)}</dd></div>
-      <div><dt>Ladeleistung</dt><dd>DC bis ${dcKw} kW · AC ${vehicle.acMaxKw} kW</dd></div>
+      <div><dt>Ladeleistung</dt><dd>DC bis ${maxDcKw} kW · AC ${vehicle.acMaxKw} kW</dd></div>
+      <div><dt>Ladezeit DC 10–80 %</dt><dd title="An einer idealen Schnellladesäule inklusive Anschlusszeit">${chargeMinutes} min</dd></div>
+      <div><dt>Vmax</dt><dd>${vehicle.maxSpeedKmh} km/h</dd></div>
+      <div><dt>Anhängelast</dt><dd>${vehicle.towingCapacityKg.toLocaleString('de-DE')} kg</dd></div>
+      <div><dt>Antrieb</dt><dd>${vehicle.drivetrain}</dd></div>
+      <div><dt>Komfort</dt><dd title="Mehr Komfort bremst den Stressaufbau.">${vehicle.comfortRating}/10</dd></div>
+      ${vehicle.packVoltage ? `<div><dt>Packspannung</dt><dd>${vehicle.packVoltage} V</dd></div>` : ''}
+      ${vehicle.superchargerFree ? '<div><dt>Supercharging</dt><dd>Kostenlos</dd></div>' : ''}
     </dl>
     <figure class="dealer-curve">
       <figcaption>DC-Ladekurve</figcaption>
       ${chargingCurveChart(vehicle.chargingCurve, 'DC-Ladekurve des Fahrzeugs in SoC-Prozent und Kilowatt')()}
     </figure>
-    <p class="dealer-details">Bis ${vehicle.maxSpeedKmh} km/h
-      ${vehicle.towingCapacityKg ? `· Anhängelast ${vehicle.towingCapacityKg.toLocaleString('de-DE')} kg` : ''}
-      ${vehicle.packVoltage ? `· ${vehicle.packVoltage} V` : ''}
-      ${vehicle.superchargerFree ? ' · Kostenloses Supercharging' : ''}</p>
     <div class="dealer-budget dealer-cash"><span>Budget</span><strong>${wholeEuros(save.cashEur)}</strong></div>
     ${owned && trade && tradeCar ? `
       <div class="dealer-trade-group">
@@ -47,7 +52,6 @@ export function dealerVehicleHtml(vehicle: VehicleSpec, save: CampaignSave, leve
               <div><dt>Neupreis beim Kauf</dt><dd>${wholeEuros(trade.price)}</dd></div>
               <div><dt>Händlerabschlag</dt><dd>−${wholeEuros(trade.dealerDeduction)}</dd></div>
               <div><dt>Für ${trade.km.toLocaleString('de-DE')} km</dt><dd>−${wholeEuros(trade.mileageDeduction)}</dd></div>
-              <div><dt>Für ${trade.levels} abgeschlossene${trade.levels === 1 ? 's' : ''} Level</dt><dd>−${wholeEuros(trade.levelDeduction)}</dd></div>
               <div><dt>Restwert ${trade.calculated < trade.floor ? '(Mindestwert)' : '(auf 50 € gerundet)'}</dt><dd>${wholeEuros(trade.valueEur)}</dd></div>
             </dl>
           </div>

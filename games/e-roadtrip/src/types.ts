@@ -13,6 +13,7 @@ export interface VehicleSpec {
   name: string;
   brand: string;
   year: number;
+  drivetrain: 'RWD' | 'FWD' | 'AWD' | '4WD';
   chemistry: BatteryChemistry;
   batteryKwh: number;
   /** Base consumption in kWh/100km at 100 km/h, 20°C, flat terrain */

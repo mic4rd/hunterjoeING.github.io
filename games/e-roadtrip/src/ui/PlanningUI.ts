@@ -767,7 +767,15 @@ export class PlanningUI {
         );
         if (!exists) {
           plan.plannedStops.push({ chargerId: chgId, legIndex: targetLeg, targetSocPct: 80 });
+          const details = btn.closest<HTMLDetailsElement>('.leg-chargers');
+          if (details) {
+            if (document.activeElement === btn) details.querySelector('summary')?.focus({ preventScroll: true });
+            // The next render reads the live disclosure state before replacing it.
+            details.open = false;
+          }
+          this.openChargerLegs.delete(targetLeg);
           this.cb.onStopsChanged(targetLeg);
+          selectLeg(targetLeg);
         }
       });
     });

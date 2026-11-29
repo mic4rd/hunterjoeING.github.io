@@ -56,7 +56,11 @@ export default function register(test, game) {
       }
       if (selector === '.add-stop-btn') {
         return [...root.innerHTML.matchAll(/class="er-mini-btn add-stop-btn" data-chg-id="([^"]+)" data-leg-idx="(\d+)"/g)]
-          .map(([, chgId, legIdx]) => Object.assign(root.querySelector(`add-${chgId}-${legIdx}`), { dataset: { chgId, legIdx } }));
+          .map(([, chgId, legIdx]) => Object.assign(root.querySelector(`add-${chgId}-${legIdx}`), {
+            dataset: { chgId, legIdx },
+            closest: selector => selector === '.leg-chargers'
+              ? disclosures.find(details => details.dataset.legChargers === Number(legIdx)) : null
+          }));
       }
       return originalQuery(selector);
     };
@@ -235,7 +239,7 @@ export default function register(test, game) {
     assert.doesNotMatch(entries[3].summary, /⚠️|Ladestopp empfohlen/);
   });
 
-  test('manual disclosure choices survive speed and stop changes and reset with the itinerary', () => {
+  test('manual disclosure choices survive speed and map stop changes and reset with the itinerary', () => {
     const localPlan = createPlayerPlan(route1, car.id, save);
     localPlan.plannedStops = localPlan.plannedStops.filter(stop => stop.legIndex !== 4);
     const selections = [];
@@ -286,23 +290,73 @@ export default function register(test, game) {
     assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [false, true]);
     assert.match(rendered()[5].summary, chargeWarning);
 
-    nodes()[5].open = true;
-    root.querySelector(`add-${charger}-5`).click();
-    assert.ok(localPlan.plannedStops.some(stop => stop.legIndex === 5 && stop.chargerId === charger));
-    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [true, false]);
-    assert.match(rendered()[5].body, /disabled>✓ Eingeplant/);
-    root.querySelector(`remove-${charger}-5`).click();
-    assert.deepEqual([rendered()[5].open, rendered()[5].recommended], [true, true]);
     assert.equal(rendered()[1].open, true);
-    const calmCharger = rendered()[1].body.match(/data-chg-id="([^"]+)"/)[1];
-    root.querySelector(`add-${calmCharger}-1`).click();
-    root.querySelector(`remove-${calmCharger}-1`).click();
-    assert.deepEqual([rendered()[1].open, rendered()[1].recommended], [true, false]);
     assert.deepEqual(selections, []);
 
     localPlan.returnRouteId = route1.routeOptions.find(route => route.id !== localPlan.returnRouteId).id;
     render();
     assert.ok(rendered().every(details => !details.open));
+  });
+
+  test('adding a stop from a charger list closes that list, selects and updates the stage, and keeps the list reopenable', () => {
+    const stage = 5;
+    const charger = 'chg_kamen_tesla';
+    const localSave = migrateCampaignSave({ ownedVehicleId: car.id });
+    const localPlan = createPlayerPlan(route1, car.id, localSave);
+    localPlan.plannedStops = localPlan.plannedStops.filter(stop => stop.chargerId !== 'chg_bad_oeynhausen_ewego');
+    const mapUpdates = [];
+    const map = {
+      scene: { isActive: () => true },
+      refreshDynamicState: forecast => {
+        const { selectedLegIndex, planningMapFocus } = controller.bridge;
+        mapUpdates.push([selectedLegIndex, planningMapFocus,
+          forecast.legForecasts[selectedLegIndex].stopSummaries.map(stop => stop.station.id)]);
+      },
+      fitPlanningView() {}
+    };
+    const { root, ui } = fixture({
+      onSelectLeg: index => controller.selectLeg(index),
+      onStopsChanged: index => controller.saveStops(index)
+    });
+    const controller = Object.assign(Object.create(ERoadtripController.prototype), {
+      level: route1, plan: localPlan, save: localSave, planningUI: ui, bridge: { selectedLegIndex: 0 },
+      game: { scene: { getScene: () => map } }, persistCampaign() {}
+    });
+    const rendered = index => chargerDetails(root.innerHTML)[index];
+    const toggle = (index, open) => {
+      const details = root.querySelectorAll('[data-leg-chargers]')[index];
+      details.open = open;
+      details.dispatch('toggle');
+    };
+
+    ui.setView({ step: 'stops', all: false });
+    controller.renderPlanning();
+    assert.equal(rendered(stage).open, false);
+    assert.match(rendered(stage).summary, chargeWarning);
+    toggle(stage, true);
+    assert.equal(rendered(stage).open, true);
+    assert.equal(controller.bridge.selectedLegIndex, stage);
+    toggle(1, true); // An earlier open list can still be used after another stage is selected.
+    assert.equal(controller.bridge.selectedLegIndex, 1);
+
+    root.querySelector(`add-${charger}-${stage}`).click();
+    assert.match(root.innerHTML, /class="leg-card active-stage" data-leg-card="5"/);
+    assert.deepEqual(mapUpdates.at(-1), [stage, 'stage', [charger]]);
+    assert.ok(localPlan.plannedStops.some(stop => stop.legIndex === stage && stop.chargerId === charger));
+    assert.ok(createPlayerPlan(route1, car.id, localSave)
+      .plannedStops.some(stop => stop.legIndex === stage && stop.chargerId === charger));
+    assert.deepEqual([rendered(stage).open, rendered(stage).recommended], [false, false]);
+    assert.equal(rendered(1).open, true);
+
+    toggle(stage, true);
+    assert.equal(rendered(stage).open, true);
+    assert.match(rendered(stage).body, /disabled>✓ Eingeplant/);
+    toggle(stage, false);
+    root.querySelector(`remove-${charger}-${stage}`).click();
+    assert.deepEqual(mapUpdates.at(-1), [stage, 'stage', []]);
+    assert.deepEqual([rendered(stage).open, rendered(stage).recommended], [false, true]);
+    assert.match(rendered(stage).summary, chargeWarning);
+    assert.equal(rendered(1).open, true);
   });
 
   test('the Stopps previews isolate their green, yellow and red plans from saved campaign stops', t => {

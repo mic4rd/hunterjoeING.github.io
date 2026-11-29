@@ -55,25 +55,51 @@ export function isAcCharger(station: ChargerStation): boolean {
   return !!station.isAcOnly || station.maxKw <= 43;
 }
 
+function vehicleDcPowerKw(vehicle: VehicleSpec, socPct: number): number {
+  const curve = vehicle.chargingCurve;
+  if (socPct <= curve[0].soc) return curve[0].kw;
+  for (let i = 1; i < curve.length; i++) {
+    const from = curve[i - 1];
+    const to = curve[i];
+    if (socPct <= to.soc) {
+      const fraction = (socPct - from.soc) / (to.soc - from.soc);
+      return from.kw + (to.kw - from.kw) * fraction;
+    }
+  }
+  return curve[curve.length - 1].kw;
+}
+
+/** Active DC charge time at a station that can deliver the vehicle's full curve. */
+export function dcChargeMinutes(vehicle: VehicleSpec, fromPct = 10, toPct = 80): number {
+  const start = Math.max(0, Math.min(100, fromPct));
+  const end = Math.min(100, toPct);
+  if (end <= start) return 0;
+
+  // Split at the curve points so each segment stays linear and bounded by the catalog peak.
+  const boundaries = [start, ...vehicle.chargingCurve.map(point => point.soc).filter(soc => soc > start && soc < end), end];
+  let minutes = 0;
+  let fromKw = vehicleDcPowerKw(vehicle, start);
+  for (let i = 1; i < boundaries.length; i++) {
+    const toKw = vehicleDcPowerKw(vehicle, boundaries[i]);
+    if (fromKw <= 0 || toKw <= 0) return Infinity;
+
+    const energyKwh = vehicle.batteryKwh * (boundaries[i] - boundaries[i - 1]) / 100;
+    const deltaKw = toKw - fromKw;
+    // Integrating 1 / power over a linear segment gives this mean reciprocal power.
+    const hoursPerKwh = deltaKw === 0 ? 1 / fromKw : Math.log1p(deltaKw / fromKw) / deltaKw;
+    minutes += energyKwh * hoursPerKwh * 60;
+    fromKw = toKw;
+  }
+  return minutes;
+}
+
 export function getChargingPowerKw(
   vehicle: VehicleSpec,
   station: ChargerStation,
   socPct: number
 ): number {
   if (isAcCharger(station)) return Math.min(station.maxKw, vehicle.acMaxKw);
-  const curve = vehicle.chargingCurve;
-  const s = Math.max(0, Math.min(100, socPct));
-  let carKw = curve[curve.length - 1].kw;
-  for (let i = 0; i < curve.length - 1; i++) {
-    const a = curve[i];
-    const b = curve[i + 1];
-    if (s >= a.soc && s <= b.soc) {
-      const t = (s - a.soc) / Math.max(1, b.soc - a.soc);
-      carKw = a.kw + (b.kw - a.kw) * t;
-      break;
-    }
-  }
-  let kw = Math.min(station.maxKw, carKw);
+  let kw = Math.min(station.maxKw, vehicleDcPowerKw(vehicle, socPct));
   if (station.network === 'tesla' && vehicle.packVoltage === 800) kw = Math.min(kw, 150);
   return kw;
 }
