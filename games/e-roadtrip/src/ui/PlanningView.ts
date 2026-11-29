@@ -7,7 +7,7 @@ export const PLANNING_STEPS = [
 export type PlanningStep = typeof PLANNING_STEPS[number]['id'];
 export interface PlanningView {
   step: PlanningStep;
-  all: boolean;
+  all: false;
 }
 
 const VIEW_KEY = 'eroadtrip_planner_view_v1';
@@ -19,21 +19,21 @@ export function readPlanningView(storage?: Pick<Storage, 'getItem'>): PlanningVi
     const raw = JSON.parse((storage ?? globalThis.localStorage)?.getItem(VIEW_KEY) ?? 'null');
     return {
       step: PLANNING_STEPS.find(({ id }) => raw?.step === id)?.id ?? DEFAULT_VIEW.step,
-      all: raw?.all === true
+      all: false
     };
   } catch {
     return { ...DEFAULT_VIEW };
   }
 }
 
-export function rememberPlanningView(view: PlanningView): void {
+export function rememberPlanningView(step: PlanningStep): void {
   try {
-    localStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    localStorage.setItem(VIEW_KEY, JSON.stringify({ step, all: false }));
   } catch { /* The in-memory choice still works in private browsing. */ }
 }
 
 export function planningPreviewView(preview: string): PlanningView {
   if (preview === 'plan-auto') return { step: 'car', all: false };
   if (STOPPS_PREVIEWS.includes(preview) || preview === 'level3stopps') return { step: 'stops', all: false };
-  return { step: 'route', all: preview === 'plan-alles' };
+  return { ...DEFAULT_VIEW };
 }

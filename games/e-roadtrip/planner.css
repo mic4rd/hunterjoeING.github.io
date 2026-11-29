@@ -64,8 +64,6 @@
   color: #fff;
 }
 
-#btn-plan-all { margin-left: auto; font-size: 12px; }
-
 .plan-section:not([hidden]) {
   display: flex;
   flex-direction: column;

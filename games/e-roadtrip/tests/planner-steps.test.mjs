@@ -76,7 +76,12 @@ export default function register(test, game) {
     for (const [step, expected] of [
       ['route', /route-compare-grid/], ['car', /Abo-Vorschlag/], ['stops', /Reiseprognose/]
     ]) {
-      assert.match(root.innerHTML, new RegExp(`id="plan-tab-${step}"[^>]*aria-selected="true"`));
+      assert.match(root.innerHTML, /role="tablist"/);
+      assert.equal((root.innerHTML.match(/role="tab"/g) ?? []).length, 3);
+      assert.match(root.innerHTML, new RegExp(`id="plan-tab-${step}"[^>]*role="tab" aria-selected="true" tabindex="0"`));
+      const panels = [...root.innerHTML.matchAll(/id="plan-section-(\w+)"[^>]*role="tabpanel"( hidden)?>/g)];
+      assert.equal(panels.length, 3);
+      assert.deepEqual(panels.filter(([, , hidden]) => !hidden).map(([, id]) => id), [step]);
       assert.match(root.innerHTML, expected);
       assert.match(root.innerHTML, /id="btn-start-trip"/);
       assert.match(root.innerHTML, /class="plan-start-forecast"[\s\S]*?<strong>Ziel \d+ %<\/strong>/);
@@ -95,38 +100,40 @@ export default function register(test, game) {
     assert.deepEqual(chosen, ['route', 'stage', 'route', 'route']);
   });
 
-  test('Alles zeigen renders all three sections, remembers the chosen view and respects preview isolation', t => {
-    const data = new Map();
+  test('legacy expanded preferences keep only the saved step and previews do not change storage', t => {
+    const key = 'eroadtrip_planner_view_v1';
+    const legacy = '{"step":"car","all":true}';
+    const data = new Map([[key, legacy]]);
     const oldStorage = globalThis.localStorage;
     const oldLocation = window.location;
     globalThis.localStorage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) };
     t.after(() => { globalThis.localStorage = oldStorage; window.location = oldLocation; });
 
+    window.location = { ...window.location, search: '' };
     const { root, ui } = fixture();
     ui.render(route1, plan, save, forecast);
-    root.querySelector('#plan-tab-car').click();
-    root.querySelector('#btn-plan-all').click();
-    assert.match(root.innerHTML, /Schrittweise zeigen/);
-    assert.match(root.innerHTML, /route-compare-grid[\s\S]*Abo-Vorschlag[\s\S]*Reiseprognose/);
-    assert.doesNotMatch(root.innerHTML, stageDropdown);
-    assert.deepEqual(speedLegs(root.innerHTML), forecast.legForecasts.map(leg => leg.legIndex));
-    assert.deepEqual(chargerDetails(root.innerHTML).map(details => details.index), speedLegs(root.innerHTML));
-    assert.equal((root.innerHTML.match(/class="forecast-strip"/g) ?? []).length, 1);
-    assert.equal((root.innerHTML.match(/id="btn-start-trip"/g) ?? []).length, 1);
-    assert.deepEqual(readPlanningView(), { step: 'car', all: true });
-    const reloaded = fixture();
-    reloaded.ui.render(route1, plan, save, forecast);
-    assert.match(reloaded.root.innerHTML, /id="plan-tab-car"[^>]*aria-current="step"/);
-    reloaded.root.querySelector('#btn-plan-all').click();
-    assert.doesNotMatch(reloaded.root.innerHTML, /route-compare-grid|Reiseprognose/);
+    assert.deepEqual(readPlanningView(), { step: 'car', all: false });
+    assert.match(root.innerHTML, /id="plan-tab-car"[^>]*aria-selected="true"/);
+    assert.match(root.innerHTML, /Abo-Vorschlag/);
+    assert.doesNotMatch(root.innerHTML, /route-compare-grid|Reiseprognose/);
+    assert.doesNotMatch(root.innerHTML, /btn-plan-all|Alles zeigen|Schrittweise zeigen/);
 
     window.location = { ...window.location, search: '?erpreview=plan-stopps' };
-    reloaded.ui.setView(planningPreviewView('plan-stopps'));
-    reloaded.ui.render(route1, plan, save, forecast);
-    reloaded.root.querySelector('#btn-plan-all').click();
-    assert.deepEqual(readPlanningView(), { step: 'car', all: false });
+    ui.setView(planningPreviewView('plan-stopps'));
+    ui.render(route1, plan, save, forecast);
+    assert.match(root.innerHTML, /Reiseprognose/);
+    assert.doesNotMatch(root.innerHTML, /route-compare-grid|Abo-Vorschlag/);
+    root.querySelector('#plan-tab-route').click();
+    assert.match(root.innerHTML, /route-compare-grid/);
+    assert.equal(data.get(key), legacy);
+    assert.deepEqual(planningPreviewView('plan-alles'), { step: 'route', all: false });
 
-    for (const raw of ['{', '{"step":0,"all":"true"}', 'null']) {
+    window.location = { ...window.location, search: '' };
+    root.querySelector('#plan-tab-stops').click();
+    assert.deepEqual(JSON.parse(data.get(key)), { step: 'stops', all: false });
+    assert.deepEqual(readPlanningView(), { step: 'stops', all: false });
+
+    for (const raw of ['{', '{"step":0,"all":"true"}', '{"step":"unknown","all":true}', 'null']) {
       assert.deepEqual(readPlanningView({ getItem: () => raw }), { step: 'route', all: false });
     }
   });
@@ -196,12 +203,12 @@ export default function register(test, game) {
       assert.equal(disclosure(index).open, open);
     };
 
-    ui.setView({ step: 'route', all: true });
+    ui.setView({ step: 'stops', all: false });
     controller.renderPlanning();
-    assert.equal(controller.bridge.planningMapFocus, 'route');
+    assert.equal(controller.bridge.planningMapFocus, 'stage');
     toggle(0, true);
     assertSelected(0, true);
-    assert.match(root.innerHTML, /class="route-compare-grid"/);
+    assert.doesNotMatch(root.innerHTML, /class="route-compare-grid"/);
     toggle(5, true);
     assertSelected(5, true);
     assert.equal(disclosure(0).open, true);
@@ -482,14 +489,14 @@ export default function register(test, game) {
     }
   });
 
-  test('Alles zeigen renders all five weather labels in German', () => {
+  test('the stops step renders all five weather labels in German', () => {
     const { root, ui } = fixture();
     const level = structuredClone(route1);
     const route = level.routeOptions.find(route => route.id === level.defaultRouteId);
     const labels = { clear: 'klar', rain: 'Regen', storm: 'Sturm', snow: 'Schnee', fog: 'Nebel' };
     Object.keys(labels).forEach((weather, index) => { route.legs[index].weatherOverride = weather; });
     const localPlan = createPlayerPlan(level, car.id, save);
-    ui.setView({ step: 'stops', all: true });
+    ui.setView({ step: 'stops', all: false });
     ui.render(level, localPlan, save, evaluateTripPlan(level, localPlan));
     const visibleText = root.innerHTML.replace(/<[^>]+>/g, ' ');
     assert.doesNotMatch(visibleText, /\b(?:clear|rain|storm|snow|fog)\b/i);

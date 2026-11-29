@@ -112,7 +112,7 @@ function summarizeRouteStats(opt: RouteOption, direction: 'out' | 'ret') {
 export class PlanningUI {
   private root: HTMLElement;
   private filterBarEl: HTMLElement | null;
-  private view = readPlanningView();
+  private step = readPlanningView().step;
   private cb: PlanningCallbacks;
   private chargerContext = '';
   private openChargerLegs = new Set<number>();
@@ -124,11 +124,11 @@ export class PlanningUI {
   }
 
   get mapFocus(): 'route' | 'stage' {
-    return this.view.step === 'stops' ? 'stage' : 'route';
+    return this.step === 'stops' ? 'stage' : 'route';
   }
 
-  setView(view: PlanningView): void {
-    this.view = view;
+  setView({ step }: PlanningView): void {
+    this.step = step;
   }
 
   render(
@@ -154,7 +154,7 @@ export class PlanningUI {
       this.renderMapFilterBar(level, plan, selectedVehicle, providerFilter, showChargerStations);
     }
 
-    const { step, all } = this.view;
+    const step = this.step;
     const stepContent = (id: PlanningStep) => {
       switch (id) {
         case 'route':
@@ -189,22 +189,21 @@ export class PlanningUI {
         </div>
 
         <div class="plan-step-bar" id="plan-step-bar">
-          <div class="plan-tabs" role="${all ? 'group' : 'tablist'}" aria-label="Planungsschritte">
+          <div class="plan-tabs" role="tablist" aria-label="Planungsschritte">
             ${PLANNING_STEPS.map(({ id, label }, index) =>
               `<button type="button" id="plan-tab-${id}" class="plan-tab ${step === id ? 'active' : ''}"
                 data-plan-step="${id}" aria-controls="plan-section-${id}"
-                ${all ? (step === id ? 'aria-current="step"' : '') : `role="tab" aria-selected="${step === id}" tabindex="${step === id ? 0 : -1}"`}>
+                role="tab" aria-selected="${step === id}" tabindex="${step === id ? 0 : -1}">
                 <span aria-hidden="true">${index + 1}</span> ${htmlText(label)}
               </button>`
             ).join('')}
           </div>
-          <button type="button" id="btn-plan-all" class="plan-text-btn" aria-pressed="${all}">${all ? 'Schrittweise zeigen' : 'Alles zeigen'}</button>
         </div>
 
         ${PLANNING_STEPS.map(({ id, label }, index) => {
-          const visible = all || step === id;
+          const visible = step === id;
           return `
-            <section class="plan-section" id="plan-section-${id}" aria-labelledby="plan-tab-${id}" ${all ? '' : 'role="tabpanel"'} ${visible ? '' : 'hidden'}>
+            <section class="plan-section" id="plan-section-${id}" aria-labelledby="plan-tab-${id}" role="tabpanel"${visible ? '' : ' hidden'}>
               ${visible ? `<h2 tabindex="-1">${htmlText(label)}</h2>${stepContent(id)}${this.renderStepNavigation(index)}` : ''}
             </section>`;
         }).join('')}
@@ -613,9 +612,7 @@ export class PlanningUI {
     });
 
     const selectLeg = (index: number, refocus = false) => {
-      if (!refocus && index === selectedLegIndex && this.mapFocus === 'stage') return;
-      // In the expanded planner, selecting a stage also focuses the stage view of the map.
-      if (this.view.step !== 'stops') this.view = { ...this.view, step: 'stops' };
+      if (!refocus && index === selectedLegIndex) return;
       SoundFX.click();
       this.cb.onSelectLeg(index);
     };
@@ -639,45 +636,36 @@ export class PlanningUI {
       });
     });
 
-    const changeView = (view: PlanningView, focusSection: boolean, reveal = true) => {
+    const changeStep = (step: PlanningStep, focusSection: boolean) => {
       SoundFX.click();
-      this.setView(view);
-      if (!new URLSearchParams(window.location.search).has('erpreview')) rememberPlanningView(view);
+      this.step = step;
+      if (!new URLSearchParams(window.location.search).has('erpreview')) rememberPlanningView(step);
       this.render(level, plan, save, forecast, selectedLegIndex, providerFilter, showChargerStations);
       this.cb.onViewChanged?.();
 
-      const stepPanel = this.root.querySelector<HTMLElement>(`#plan-section-${view.step}`);
-      if (view.all && reveal) stepPanel?.scrollIntoView?.({ block: 'start' });
-      else {
-        const scroll = this.root.querySelector<HTMLElement>('.plan-scroll');
-        if (scroll) scroll.scrollTop = 0;
-        if (focusSection) this.root.querySelector('#plan-step-bar')?.scrollIntoView?.({ block: 'nearest' });
-      }
-      const focusTarget = focusSection ? stepPanel?.querySelector<HTMLElement>('h2')
-        : this.root.querySelector<HTMLElement>(`#plan-tab-${view.step}`);
+      const scroll = this.root.querySelector<HTMLElement>('.plan-scroll');
+      if (scroll) scroll.scrollTop = 0;
+      if (focusSection) this.root.querySelector('#plan-step-bar')?.scrollIntoView?.({ block: 'nearest' });
+      const focusTarget = this.root.querySelector<HTMLElement>(focusSection ? `#plan-section-${step} h2` : `#plan-tab-${step}`);
       focusTarget?.focus({ preventScroll: true });
     };
 
-    this.root.querySelector('#btn-plan-all')?.addEventListener('click', () => {
-      changeView({ ...this.view, all: !this.view.all }, false, false);
-      this.root.querySelector<HTMLElement>('#btn-plan-all')?.focus({ preventScroll: true });
-    });
     PLANNING_STEPS.forEach(({ id }, index) => {
-      const step = this.root.querySelector(`#plan-tab-${id}`);
-      step?.addEventListener('click', () => changeView({ ...this.view, step: id }, false));
-      step?.addEventListener('keydown', event => {
-        if (!(event instanceof KeyboardEvent) || this.view.all) return;
+      const tab = this.root.querySelector(`#plan-tab-${id}`);
+      tab?.addEventListener('click', () => changeStep(id, false));
+      tab?.addEventListener('keydown', event => {
+        if (!(event instanceof KeyboardEvent)) return;
         const length = PLANNING_STEPS.length;
         const next = event.key === 'ArrowRight' ? (index + 1) % length
           : event.key === 'ArrowLeft' ? (index + length - 1) % length
           : event.key === 'Home' ? 0 : event.key === 'End' ? length - 1 : -1;
         if (next < 0) return;
         event.preventDefault();
-        changeView({ ...this.view, step: PLANNING_STEPS[next].id }, false);
+        changeStep(PLANNING_STEPS[next].id, false);
       });
     });
     this.root.querySelectorAll<HTMLElement>('[data-go-step]').forEach(button => {
-      button.addEventListener('click', () => changeView({ ...this.view, step: button.dataset.goStep as PlanningStep }, true));
+      button.addEventListener('click', () => changeStep(button.dataset.goStep as PlanningStep, true));
     });
 
     this.root.querySelector('#btn-plan-dealer')?.addEventListener('click', () => {
