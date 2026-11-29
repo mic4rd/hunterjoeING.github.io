@@ -327,14 +327,14 @@ const arcadeReleases = {
       ],
     },
     {
-      app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler und leichterer Einstieg",
+      app: "eroadtrip", version: "0.7.0", date: "2026-11-29", type: "feature", title: "Autohändler, neuer Planer und Puffer-Poker",
       author: "Michi", model: "Sol 6.2",
       highlights: [
         "Wähle dein erstes Auto im Pixel-Showroom. Später kannst du es eintauschen und den Restwert anhand von Kilometern und abgeschlossenen Levels nachvollziehen.",
-        "Vorgeschlagene Ladestopps erleichtern den Einstieg. Der Planer merkt sich deine Änderungen und zeigt Reichweite und Restakku-Punkte.",
-        "Die Karte bleibt beim Scrollen sichtbar. Auf dem Handy stehen Akku, Wegweiser und Pause in einer Zeile. Das Spielmenü bündelt Einstellungen und Bestenliste.",
+        "Plane Route, Auto und Ladetarif sowie Stopps in drei Schritten. Vorschläge und eine feste Startleiste helfen beim Einstieg. Mit „Alles zeigen“ siehst du sämtliche Schritte.",
+        "Beim Puffer-Poker zeigt das Band am Startknopf und in der Prognose, wie viel Restakku du am Ziel erwarten kannst und was er für deine Punkte bedeutet. Die Karte zeigt den Abzug direkt am Zielort.",
         "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",
-        "In Aachen gibt dir der erste harte Stoß Zeit, dich neu zu orientieren. Auf den Winterrouten erscheinen Hinweise dort, wo du sie brauchst.",
+        "In Aachen gibt dir der erste harte Stoß Zeit zur Orientierung. Unterwegs sind Akku, Wegweiser und Pause auf dem Handy schnell erreichbar. Winterhinweise erscheinen dort, wo du sie brauchst.",
       ],
     },
     {

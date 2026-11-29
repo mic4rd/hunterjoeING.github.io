@@ -1,6 +1,6 @@
 import type { ChargerNetwork, LevelConfig, SocShortfall } from '../types';
 import type { PlanForecast } from '../sim/RoutePlanner';
-import { finalSocPenalty } from '../sim/ScoringEngine';
+import { pufferForecast, pufferPoints } from './PufferPoker';
 
 export const NETWORK_LABELS: Record<ChargerNetwork, string> = {
   tesla: 'Tesla Supercharger', enbw: 'EnBW', ewego: 'EWE Go', electra: 'Electra+', ionity: 'IONITY',
@@ -21,15 +21,12 @@ export function shortfallText(shortfall: SocShortfall, batteryKwh: number): stri
 }
 
 export function forecastRating(forecast: PlanForecast) {
-  if (!forecast.valid) return { stable: false, target: 'Ziel 0 %', detail: 'Wertung erst bei Ankunft.' };
-  const soc = forecast.exactFinalArrivalSocPct;
-  const penalty = finalSocPenalty(soc);
-  const targetSoc = penalty === finalSocPenalty(Math.round(soc))
-    ? displaySoc(soc) : `${(Math.floor(soc * 10) / 10).toLocaleString('de-DE')} %`;
+  const arrival = pufferForecast(forecast.valid, forecast.exactFinalArrivalSocPct);
+  if (!arrival.zone) return { stable: false, target: 'Ziel 0 %' };
+  const penalty = arrival.zone.points;
   return {
     stable: penalty <= QUIET_SOC_PENALTY_POINTS && forecast.warnings.length === 0,
-    target: `Ziel ${targetSoc} · ${penalty ? `−${penalty}` : '0'} Pkt`,
-    detail: penalty ? 'Weniger Restakku am Ziel kann den Abzug senken.' : 'Ohne Restakku-Abzug.'
+    target: `Ziel ${arrival.socText} · ${penalty ? pufferPoints(penalty) : '0 Pkt'}`
   };
 }
 

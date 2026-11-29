@@ -16,10 +16,10 @@ export default function register(test, game) {
   const negativePercent = /[−-]\d+(?:[.,]\d+)?\s*%/;
   const fresh = () => ({ cashEur: 26000, ownedVehicleId: null, unlockedLevelOrder: 3, completedLevels: {} });
 
-  function render(level, plan, save = fresh(), callbacks = {}) {
+  function render(level, plan, save = fresh(), callbacks = {}, step = 'stops') {
     const root = new DomStub();
     const planner = new PlanningUI(root, callbacks, new DomStub());
-    planner.activeTab = 'route';
+    planner.setView({ step, all: false });
     const forecast = evaluateTripPlan(level, plan);
     planner.render(level, plan, save, forecast);
     return { root, forecast };
@@ -232,7 +232,7 @@ export default function register(test, game) {
     const save = fresh();
     const plan = createPlayerPlan(winter, car.id, save);
     let opened = 0;
-    const { root } = render(winter, plan, save, { onOpenWinterRules() { opened += 1; } });
+    const { root } = render(winter, plan, save, { onOpenWinterRules() { opened += 1; } }, 'route');
     assert.equal((root.innerHTML.match(/class="roc-summary"/g) ?? []).length, 3);
     for (const route of winter.routeOptions) assert.equal(root.innerHTML.split(route.description).length, 2);
     for (const rule of winter.specialRulesSummary) assert.ok(!root.innerHTML.includes(rule));

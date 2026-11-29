@@ -115,7 +115,7 @@ export default function register(test) {
 
     const page = read(directory + 'index.html');
     const urls = [...page.matchAll(/\b(?:href|src)="([^"]+)"/g)].map(match => new URL(match[1], 'https://example.test/' + directory));
-    for (const path of ['./styles.css', './controls.css', './dealer.css', './dist/e-roadtrip.js', '../../shared/releases.js', '../../shared/update-banner.js']) {
+    for (const path of ['./styles.css', './controls.css', './dealer.css', './planner.css', './dist/e-roadtrip.js', '../../shared/releases.js', '../../shared/update-banner.js']) {
       const { pathname } = new URL(path, 'https://example.test/' + directory);
       const matches = urls.filter(url => url.pathname === pathname);
       assert.equal(matches.length, 1, path);

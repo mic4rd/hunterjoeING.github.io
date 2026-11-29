@@ -33,7 +33,7 @@ function stopGroups(level: LevelConfig, plan: TripPlan) {
   ];
 }
 
-export function loadPlanningStops(level: LevelConfig, plan: TripPlan, save: CampaignSave): void {
+export function loadPlanningStops(level: LevelConfig, plan: TripPlan, save: Pick<CampaignSave, 'planningStops'>): void {
   plan.plannedStops = stopGroups(level, plan).flatMap(group => {
     const saved = save.planningStops?.[group.key];
     const stops = Array.isArray(saved) ? saved : group.suggested;
@@ -46,7 +46,7 @@ export function loadPlanningStops(level: LevelConfig, plan: TripPlan, save: Camp
   });
 }
 
-export function loadPlayerRoute(level: LevelConfig, plan: TripPlan, save: CampaignSave): void {
+export function loadPlayerRoute(level: LevelConfig, plan: TripPlan, save: Pick<CampaignSave, 'planningStops'>): void {
   loadPlanningStops(level, plan, save);
   const maxSpeed = getVehicleById(plan.vehicleId).maxSpeedKmh;
   getActiveRouteLegs(level, plan).forEach((leg, i) => {

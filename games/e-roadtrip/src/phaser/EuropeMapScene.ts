@@ -36,6 +36,7 @@ import {
 import { SoundFX } from './SoundFX';
 import { EuropeMapLabels, northCoastLine, scenicMapColor, type MapDecoration } from './EuropeMapLabels';
 import { overviewMapZoom, routeMapView } from './EuropeMapLabelLayout';
+import { createMapPufferBadge } from './MapPufferBadge';
 
 interface ChargerPinNode extends CardLayoutNode {
   station: ChargerStation;
@@ -99,7 +100,7 @@ export class EuropeMapScene extends Phaser.Scene {
   private mapLabels!: EuropeMapLabels;
   private shieldTags: MapDecoration[] = [];
   private routeDecorations: MapDecoration[] = [];
-  private cameraView: 'route' | 'europe' | 'manual' = 'route';
+  private cameraView: 'route' | 'stage' | 'europe' | 'manual' = 'route';
   private carMarker?: Phaser.GameObjects.Image;
 
   private mapBounds = MAP_BOUNDS;
@@ -182,7 +183,7 @@ export class EuropeMapScene extends Phaser.Scene {
     this.createChargerPins();
     this.createLiveCarMarker();
 
-    this.fitCameraToRoute(true);
+    this.fitPlanningView(true);
     this.setupPanAndZoom();
     this.refreshDynamicState();
 
@@ -204,8 +205,8 @@ export class EuropeMapScene extends Phaser.Scene {
 
     this.resizeHandler = () => {
       if (!this.scene.isActive() || !this.cameras?.main) return;
-      if (this.cameraView === 'route') {
-        this.fitCameraToRoute(true);
+      if (this.cameraView === 'route' || this.cameraView === 'stage') {
+        this.fitMapView(this.cameraView, true);
         return;
       }
       if (this.cameraView === 'europe') this.zoomFullEurope();
@@ -741,6 +742,11 @@ export class EuropeMapScene extends Phaser.Scene {
     this.routePillsLayer.removeAll(true);
     this.stageLabelsLayer.removeAll(true);
     this.routeDecorations = [];
+    if (!this.bridge.runState) {
+      const arrival = createMapPufferBadge(this, getCityById(this.bridge.level.destinationCityId), forecast, this.currentIsLight);
+      this.stageLabelsLayer.add(arrival.object);
+      this.routeDecorations.push(arrival);
+    }
 
     const activeRoute = getActiveRouteOption(this.bridge.level, this.bridge.plan);
     const activeLegs = getActiveRouteLegs(this.bridge.level, this.bridge.plan);
@@ -1087,11 +1093,21 @@ export class EuropeMapScene extends Phaser.Scene {
   }
 
   public fitCameraToRoute(immediate = false): void {
+    this.fitMapView('route', immediate);
+  }
+
+  public fitPlanningView(immediate = false): void {
+    this.fitMapView(!this.bridge.runState && this.bridge.planningMapFocus === 'stage' ? 'stage' : 'route', immediate);
+  }
+
+  private fitMapView(view: 'route' | 'stage', immediate: boolean): void {
     const cam = this.cameras.main;
     if (!cam) return;
-    this.cameraView = 'route';
+    this.cameraView = view;
     const activeLegs = getActiveRouteLegs(this.bridge.level, this.bridge.plan);
-    const points = activeLegs.flatMap(leg => getEdgeById(leg.edgeId).waypoints);
+    const leg = activeLegs[this.bridge.selectedLegIndex];
+    const points = view === 'stage' && leg ? getEdgeById(leg.edgeId).waypoints
+      : activeLegs.flatMap(stage => getEdgeById(stage.edgeId).waypoints);
     if (points.length === 0) return;
     const { x: cx, y: cy, zoom } = routeMapView(points, cam.width, cam.height);
 

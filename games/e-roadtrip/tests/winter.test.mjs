@@ -28,7 +28,7 @@ export default function register(test, game) {
     const plan = createDefaultPlan(level, car);
     const forecast = evaluateTripPlan(level, plan);
     planner.render(level, plan, save, forecast);
-    assert.match(root.innerHTML, /Level 3 wird freigeschaltet/);
+    assert.match(root.innerHTML, /Spielbar nach Abschluss von Level 2/);
     assert.doesNotMatch(root.innerHTML, /id="btn-start-trip"/);
 
     const run = mkRun(route2);

@@ -28,9 +28,10 @@ export interface MapDecoration extends MapPoint {
   object: Phaser.GameObjects.Container;
   width: number;
   height: number;
-  kind: 'shield' | 'route' | 'stage';
+  kind: 'shield' | 'route' | 'stage' | 'arrival';
   minZoom?: number;
   hitTarget?: Phaser.GameObjects.Rectangle;
+  pointToCity?: (x: number, y: number, zoom: number) => void;
 }
 
 export const SCENIC_LABEL_ZOOM = 1.15;
@@ -171,11 +172,14 @@ export class EuropeMapLabels {
       if (hitTarget?.input) hitTarget.input.enabled = false;
       if (zoom < (decoration.minZoom ?? 0)) continue;
       decorationById.set(id, decoration);
-      // The stage badge can shift around its anchor to keep city names readable.
+      const arrival = kind === 'arrival';
+      const objectScale = arrival ? 1 / zoom : decorationScale;
       candidates.push({
-        id, x, y, width: width * decorationScale * zoom, height: height * decorationScale * zoom,
-        priority: kind === 'stage' ? 345 : kind === 'route' ? 320 : 200,
-        anchors: kind === 'stage' ? ['centre', ...CITY_LABEL_ANCHORS] : ['centre']
+        id, x, y, width: width * objectScale * zoom, height: height * objectScale * zoom,
+        priority: arrival ? 505 : kind === 'stage' ? 345 : kind === 'route' ? 320 : 200,
+        anchors: arrival ? ['upperLeft', 'upperRight', 'lowerLeft', 'lowerRight', ...CITY_LABEL_ANCHORS]
+          : kind === 'stage' ? ['centre', ...CITY_LABEL_ANCHORS] : ['centre'],
+        distance: arrival ? 12 * zoom + 4 : undefined
       });
     }
 
@@ -186,7 +190,8 @@ export class EuropeMapLabels {
         label.dot?.setScale(scale).setVisible(true);
       } else {
         const decoration = decorationById.get(id)!;
-        decoration.object.setPosition(x, y).setScale(decorationScale).setVisible(true);
+        decoration.object.setPosition(x, y).setScale(decoration.kind === 'arrival' ? 1 / zoom : decorationScale).setVisible(true);
+        decoration.pointToCity?.(x, y, zoom);
         if (decoration.hitTarget?.input) decoration.hitTarget.input.enabled = true;
       }
       return { x, y, w: box.w / zoom, h: box.h / zoom };

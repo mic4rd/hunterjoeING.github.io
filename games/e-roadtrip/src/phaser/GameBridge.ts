@@ -30,6 +30,7 @@ export interface ERoadtripBridge {
   plan: TripPlan;
   runState: RunState | null;
   selectedLegIndex: number;
+  planningMapFocus?: 'route' | 'stage';
   providerFilter: ProviderFilterMap;
   /** When true, the selected stage shows coloured/grey provider icons and a hover detail card. */
   showChargerStations: boolean;

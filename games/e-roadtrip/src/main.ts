@@ -75,6 +75,7 @@ import { formatClock, formatConsumption, renderDriveStatus } from './ui/DrivingS
 import { ChargingCompletePayload, EventModal } from './ui/EventModal';
 import { ResultsUI } from './ui/ResultsUI';
 import { createPlayerPlan, loadPlayerRoute, rememberPlanningStops } from './ui/PlanningStops';
+import { planningPreviewView } from './ui/PlanningView';
 import { displaySoc, htmlText, renderWinterRules, shortfallText } from './ui/TripDisplay';
 import { GameControls } from './ui/GameControls';
 
@@ -150,6 +151,10 @@ class ERoadtripController {
       onBootReady: () => this.openInitialScreen(),
 
       onMapSelectCharger: (station: ChargerStation, legIndex: number) => {
+        if (this.bridge.planningMapFocus === 'stage' && this.bridge.selectedLegIndex !== legIndex) {
+          this.selectLeg(legIndex);
+          return;
+        }
         this.toggleChargerInPlan(station, legIndex);
       },
 
@@ -209,6 +214,10 @@ class ERoadtripController {
     this.planningUI = new PlanningUI(this.plannerEl, {
       onPlanChanged: () => {
         this.renderPlanning();
+      },
+      onViewChanged: () => {
+        this.bridge.planningMapFocus = this.planningUI.mapFocus;
+        this.fitPlanningMap();
       },
       onStopsChanged: legIndex => this.saveStops(legIndex),
       onSelectRoute: (routeId: string) => {
@@ -364,6 +373,7 @@ class ERoadtripController {
   }
 
   private renderPlanning(): void {
+    this.bridge.planningMapFocus = this.planningUI.mapFocus;
     const forecast = evaluateTripPlan(this.level, this.plan);
     const mapScene = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
     if (mapScene?.scene.isActive()) mapScene.refreshDynamicState(forecast);
@@ -379,14 +389,18 @@ class ERoadtripController {
     );
   }
 
+  private fitPlanningMap(): void {
+    const map = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
+    if (map?.scene.isActive()) map.fitPlanningView();
+  }
+
   private selectRoute(routeId: string): void {
     switchRouteInPlan(this.level, this.plan, routeId);
     loadPlayerRoute(this.level, this.plan, this.save);
     this.bridge.plan = this.plan;
     this.bridge.selectedLegIndex = 0;
     this.renderPlanning();
-    const mapScene = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-    mapScene?.fitCameraToRoute();
+    this.fitPlanningMap();
   }
 
   private selectReturnRoute(routeId: string): void {
@@ -397,8 +411,7 @@ class ERoadtripController {
     const firstReturn = legs.findIndex(leg => !!leg.reverse);
     this.bridge.selectedLegIndex = firstReturn >= 0 ? firstReturn : 0;
     this.renderPlanning();
-    const mapScene = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
-    mapScene?.fitCameraToRoute();
+    this.fitPlanningMap();
   }
 
   private selectLeg(legIndex: number): void {
@@ -406,6 +419,7 @@ class ERoadtripController {
     const clamped = Math.max(0, Math.min(activeLegs.length - 1, legIndex));
     this.bridge.selectedLegIndex = clamped;
     this.renderPlanning();
+    if (this.bridge.planningMapFocus === 'stage') this.fitPlanningMap();
   }
 
   private toggleChargerInPlan(station: ChargerStation, legIndex: number): void {
@@ -827,7 +841,7 @@ class ERoadtripController {
       this.bridge.plan = this.plan;
       if (kind.endsWith('plan')) this.renderPlanning();
     }
-    if (['signs', 'plan', 'menu', 'level2plan', 'level3plan'].includes(kind)) {
+    if (['signs', 'plan', 'plan-auto', 'plan-stopps', 'plan-alles', 'menu', 'level2plan', 'level3plan'].includes(kind)) {
       if (kind === 'menu') {
         const map = this.game.scene.getScene('EuropeMapScene');
         map.events.once(Phaser.Scenes.Events.CREATE, () => {
@@ -1510,6 +1524,8 @@ class ERoadtripController {
         preview === 'dealer-tradein' ? 'tesla_model_s_2015' : undefined);
     } else if (preview) {
       if (!this.save.ownedVehicleId) this.save = buyVehicle(this.save, this.level, this.plan.vehicleId) ?? this.save;
+      this.planningUI.setView(planningPreviewView(preview));
+      if (preview === 'plan-stopps') this.bridge.selectedLegIndex = this.plan.plannedStops[0]?.legIndex ?? 0;
       this.plannerEl.classList.remove('hidden');
       this.renderPlanning();
       this.maybeStartPreview();

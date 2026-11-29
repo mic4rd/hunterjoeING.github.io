@@ -8,7 +8,7 @@ import {
   VehicleSpec
 } from '../types';
 import { getVehicleById } from '../data/vehicles';
-import { SUBSCRIPTIONS, roamingPriceForProvider } from '../data/subscriptions';
+import { roamingPriceForProvider } from '../data/subscriptions';
 import { CHARGERS, getCityById, getEdgeById } from '../data/europeMap';
 import { LEVELS } from '../data/levels';
 import { WINTER_LEVEL_ID } from '../sim/WinterDriving';
@@ -21,23 +21,28 @@ import {
   levelHasReturnRoutes,
   MESSE_CHARGE_MINUTES,
   PlanForecast,
+  routeOutboundLegs,
+  routeReturnLegs,
   activeSignKmh,
   snapSpeedKmh
 } from '../sim/RoutePlanner';
 import { speedSignHtml } from './speedSign';
-import { formatClock, formatConsumption } from './DrivingStatus';
+import { formatConsumption } from './DrivingStatus';
 import { getBestPriceForStation } from '../sim/EnergyModel';
-import { vehicleAllowed } from '../sim/VehicleOwnership';
 import { isProviderSubscribed } from '../phaser/MapLayout';
 import { SoundFX } from '../phaser/SoundFX';
 import { suggestedLegs } from './PlanningStops';
-import { displaySoc, forecastRating, htmlText, NETWORK_LABELS, shortfallText, wholeEuros } from './TripDisplay';
+import { displaySoc, htmlText, NETWORK_LABELS, wholeEuros } from './TripDisplay';
+import { adviseSubscription, routeComparisonText, subscriptionsForLevel } from './PlanningAdvice';
+import { renderPlanningForecast, renderPlanStart } from './PlanningForecast';
+import { PLANNING_STEPS, readPlanningView, rememberPlanningView, type PlanningStep, type PlanningView } from './PlanningView';
 
 /** Map filter "Alle Ladestationen" starts off so the planning map stays uncluttered. */
 export const DEFAULT_SHOW_ALL_CHARGERS = false;
 
 export interface PlanningCallbacks {
   onPlanChanged: () => void;
+  onViewChanged: () => void;
   onStopsChanged: (legIndex?: number) => void;
   onSelectRoute: (routeId: string) => void;
   onSelectReturnRoute: (routeId: string) => void;
@@ -81,26 +86,11 @@ export function filterNetworksForLevel(level: LevelConfig): ChargerNetwork[] {
   return [...BASE_FILTER_NETWORKS.filter(net => present.has(net)), ...extras];
 }
 
-function subscriptionsForLevel(level: LevelConfig): typeof SUBSCRIPTIONS {
-  const french = level.id === 'level_2_family_summer';
-  return SUBSCRIPTIONS.filter(sub => {
-    if (french && (sub.provider === 'enbw' || sub.provider === 'ewego')) return false;
-    if (!french && (sub.provider === 'atlante' || sub.provider === 'vianeo')) return false;
-    return true;
-  });
-}
-
-function summarizeRouteStats(opt: RouteOption): {
-  distKm: number;
-  elevGainM: number;
-  chargerCount: number;
-  networksLabel: string;
-} {
+function summarizeRouteStats(opt: RouteOption, direction: 'out' | 'ret') {
   let distKm = 0;
   let elevGainM = 0;
   const edgeIds = new Set<string>();
-  const directional = opt.legs.filter(l => !l.reverse);
-  const legs = directional.length > 0 ? directional : opt.legs;
+  const legs = direction === 'ret' ? routeReturnLegs(opt) : routeOutboundLegs(opt);
   legs.forEach(l => {
     const e = getEdgeById(l.edgeId);
     distKm += e.distanceKm;
@@ -120,13 +110,21 @@ function summarizeRouteStats(opt: RouteOption): {
 export class PlanningUI {
   private root: HTMLElement;
   private filterBarEl: HTMLElement | null;
-  private activeTab: 'car' | 'subs' | 'route' = 'car';
+  private view = readPlanningView();
   private cb: PlanningCallbacks;
 
   constructor(root: HTMLElement, cb: PlanningCallbacks, filterBarEl?: HTMLElement | null) {
     this.root = root;
     this.cb = cb;
     this.filterBarEl = filterBarEl || document.getElementById('er-map-filter-bar');
+  }
+
+  get mapFocus(): 'route' | 'stage' {
+    return this.view.step === 'stops' ? 'stage' : 'route';
+  }
+
+  setView(view: PlanningView): void {
+    this.view = view;
   }
 
   render(
@@ -139,88 +137,90 @@ export class PlanningUI {
     showChargerStations = DEFAULT_SHOW_ALL_CHARGERS
   ): void {
     const selectedVehicle = getVehicleById(plan.vehicleId);
-    const winter = level.id === WINTER_LEVEL_ID;
     const hasCar = save.ownedVehicleId === selectedVehicle.id;
-    const canDrive = hasCar && vehicleAllowed(level, selectedVehicle) && selectedVehicle.unlockLevel <= save.unlockedLevelOrder;
-    const proposedLegs = suggestedLegs(level, plan, save);
-    const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
     const clampedLegIdx = Math.max(0, Math.min(forecast.legForecasts.length - 1, selectedLegIndex));
+    const previousScroll = this.root.querySelector<HTMLElement>('.plan-scroll')?.scrollTop ?? 0;
+    const tariffsOpen = this.root.querySelector<HTMLDetailsElement>('.plan-other-tariffs')?.open ?? false;
+    const focusId = this.root.contains?.(document.activeElement) ? document.activeElement?.id : undefined;
 
     if (this.filterBarEl && providerFilter) {
       this.renderMapFilterBar(level, plan, selectedVehicle, providerFilter, showChargerStations);
     }
 
+    const { step, all } = this.view;
+    const stepContent = (id: PlanningStep) => {
+      switch (id) {
+        case 'route':
+          return this.renderRouteComparisonBar(level, plan);
+        case 'car': {
+          const advice = adviseSubscription(level, forecast, selectedVehicle);
+          return `
+            ${this.renderOwnedVehicle(hasCar ? selectedVehicle : undefined)}
+            <h3>Reisetempo</h3>
+            ${this.renderStageSelect(forecast, clampedLegIdx, 'tempo')}
+            ${this.renderTravelSpeed(level, plan, forecast, clampedLegIdx)}
+            <h3>Ladetarif</h3>
+            <p class="plan-advice"><strong>Abo-Vorschlag</strong> ${htmlText(advice.text)}</p>
+            ${this.renderSubsTab(level, plan, selectedVehicle, advice.id, tariffsOpen)}`;
+        }
+        case 'stops':
+          return this.renderStopStep(level, plan, save, forecast, clampedLegIdx);
+      }
+    };
+
     this.root.innerHTML = `
-      <div class="plan-header-card">
+      <div class="plan-scroll">
         <div class="plan-level-row">
           <select id="er-level-select" class="er-select" aria-label="Level auswählen">
             ${LEVELS.map(l => {
-              const unlocked = l.order <= save.unlockedLevelOrder;
-              const lockTag = !l.playable || !unlocked ? ' 🔒' : '';
-              return `<option value="${l.id}" ${l.id === level.id ? 'selected' : ''}>${l.title}${lockTag}</option>`;
+              const locked = !l.playable || l.order > save.unlockedLevelOrder;
+              return `<option value="${l.id}" ${l.id === level.id ? 'selected' : ''}>${l.title}${locked ? ' 🔒' : ''}</option>`;
             }).join('')}
           </select>
-          ${!level.playable ? '<p class="plan-briefing">Kuratiertes Level · Vorschau</p>'
-            : level.order > save.unlockedLevelOrder ? `<p class="plan-briefing">Spielbar nach Abschluss von Level ${level.order - 1}.</p>` : ''}
-          <div class="er-budget-pill" title="Aktuell verfügbares Geld">
-            💶 Budget: <strong>${wholeEuros(save.cashEur)}</strong>
+          <div class="plan-level-meta">
+            ${!level.playable ? '<p class="plan-briefing">Kuratiertes Level · Vorschau</p>'
+              : level.order > save.unlockedLevelOrder ? `<p class="plan-briefing">Spielbar nach Abschluss von Level ${level.order - 1}.</p>` : ''}
+            <div class="er-budget-pill" title="Aktuell verfügbares Geld">💶 Budget: <strong>${wholeEuros(save.cashEur)}</strong></div>
           </div>
         </div>
-        ${winter ? '' : `<p class="plan-briefing">${level.briefingText}</p>`}
-        <p class="plan-briefing">Plane zuerst genug Reichweite bis zu jedem Halt ein. Mehr Restakku am Ziel kann Punkte kosten. Die Prognose zeigt den Abzug für deinen Plan.</p>
-        ${winter ? '' : `<div class="plan-rules-chips">
-          ${level.specialRulesSummary.map(r => `<span class="rule-chip">${r}</span>`).join('')}
-        </div>`}
-      </div>
 
-      ${this.renderForecastBanner(level, forecast, selectedVehicle)}
-      <div class="plan-stops-row">
-        <span>${hasSuggestions ? 'Vorschlag · ' : ''}${plan.plannedStops.length === 1 ? '1 geplanter Ladestopp' : `${plan.plannedStops.length} geplante Ladestopps`}</span>
-        ${plan.plannedStops.length ? '<button type="button" id="btn-clear-stops" class="plan-text-btn">Stopps leeren</button>' : ''}
-      </div>
-      ${this.renderRouteComparisonBar(level, plan)}
-
-      <div class="stage-quick-bar" aria-label="Aktive Etappe wählen">
-        <span class="sqb-label">📍 Etappe:</span>
-        <div class="sqb-pills">
-          ${forecast.legForecasts
-            .map(
-              lf => `
-            <button type="button" class="sqb-pill ${lf.legIndex === clampedLegIdx ? 'active' : ''}" data-select-leg="${lf.legIndex}" title="${lf.label} (${lf.distanceKm} km)">
-              E${lf.legIndex + 1}
-            </button>`
-            )
-            .join('')}
+        <div class="plan-step-bar" id="plan-step-bar">
+          <div class="plan-tabs" role="${all ? 'group' : 'tablist'}" aria-label="Planungsschritte">
+            ${PLANNING_STEPS.map(({ id, label }, index) =>
+              `<button type="button" id="plan-tab-${id}" class="plan-tab ${step === id ? 'active' : ''}"
+                data-plan-step="${id}" aria-controls="plan-section-${id}"
+                ${all ? (step === id ? 'aria-current="step"' : '') : `role="tab" aria-selected="${step === id}" tabindex="${step === id ? 0 : -1}"`}>
+                <span aria-hidden="true">${index + 1}</span> ${htmlText(label)}
+              </button>`
+            ).join('')}
+          </div>
+          <button type="button" id="btn-plan-all" class="plan-text-btn" aria-pressed="${all}">${all ? 'Schrittweise zeigen' : 'Alles zeigen'}</button>
         </div>
-        <span class="sqb-active-name">${forecast.legForecasts[clampedLegIdx]?.label || ''}</span>
-      </div>
 
-      <div class="plan-tabs" role="tablist" aria-label="Planungsbereiche">
-        ${(['car', 'subs', 'route'] as const).map((tab, index) =>
-          `<button type="button" id="plan-tab-${tab}" class="plan-tab ${this.activeTab === tab ? 'active' : ''}" data-ptab="${tab}" role="tab" aria-controls="plan-tab-panel" aria-selected="${this.activeTab === tab}" tabindex="${this.activeTab === tab ? 0 : -1}">${['🚗 1. Fahrzeug', '💳 2. Lade-Abos', '🗺️ 3. Etappen &amp; Lader'][index]}</button>`
-        ).join('')}
+        ${PLANNING_STEPS.map(({ id, label }, index) => {
+          const visible = all || step === id;
+          return `
+            <section class="plan-section" id="plan-section-${id}" aria-labelledby="plan-tab-${id}" ${all ? '' : 'role="tabpanel"'} ${visible ? '' : 'hidden'}>
+              ${visible ? `<h2 tabindex="-1">${htmlText(label)}</h2>${stepContent(id)}${this.renderStepNavigation(index)}` : ''}
+            </section>`;
+        }).join('')}
       </div>
-
-      <div class="plan-tab-body" id="plan-tab-panel" role="tabpanel" aria-labelledby="plan-tab-${this.activeTab}">
-        ${this.activeTab === 'car' ? this.renderOwnedVehicle(hasCar ? selectedVehicle : undefined) : ''}
-        ${this.activeTab === 'subs' ? this.renderSubsTab(level, plan, selectedVehicle) : ''}
-        ${this.activeTab === 'route' ? this.renderRouteTab(level, plan, forecast, clampedLegIdx, proposedLegs) : ''}
-      </div>
-
-      <div class="plan-footer-cta">
-        ${
-          level.playable && level.order <= save.unlockedLevelOrder
-            ? canDrive
-              ? `<button type="button" id="btn-start-trip" class="er-primary-btn ${forecast.valid ? '' : 'warn'}">${forecast.valid ? 'Roadtrip starten' : 'Trotz Reichweiten-Warnung starten'}</button>`
-              : '<div class="er-locked-notice">Wähle beim Autohändler ein verfügbares Fahrzeug für dieses Level.</div>'
-            : level.playable
-              ? `<div class="er-locked-notice">Level ${level.order} wird freigeschaltet, sobald Level ${level.order - 1} abgeschlossen ist. Die Routen kannst du schon ansehen.</div>`
-              : `<div class="er-locked-notice">Dieses kuratierte Szenario ist bereits datengetrieben inkl. 3 Routen-Alternativen vorbereitet. Level 1 ist sofort komplett spielbar!</div>`
-        }
-      </div>
+      ${renderPlanStart(level, save, forecast, selectedVehicle)}
     `;
 
+    const scroll = this.root.querySelector<HTMLElement>('.plan-scroll');
+    if (scroll) scroll.scrollTop = previousScroll;
+    if (focusId) this.root.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
     this.bindEvents(level, plan, save, forecast, clampedLegIdx, providerFilter, showChargerStations);
+  }
+
+  private renderStepNavigation(index: number): string {
+    const previous = PLANNING_STEPS[index - 1], next = PLANNING_STEPS[index + 1];
+    return `
+      <div class="plan-step-nav">
+        ${previous ? `<button type="button" class="plan-step-btn" data-go-step="${previous.id}">← Zurück</button>` : ''}
+        ${next ? `<button type="button" class="plan-step-btn next" data-go-step="${next.id}">Weiter zu ${htmlText(next.label)} →</button>` : ''}
+      </div>`;
   }
 
   private renderMapFilterBar(
@@ -276,62 +276,16 @@ export class PlanningUI {
     });
   }
 
-  private renderForecastBanner(
-    level: LevelConfig, f: PlanForecast, vehicle: VehicleSpec
-  ): string {
-    const hrs = Math.floor(f.totalMinutes / 60);
-    const mins = f.totalMinutes % 60;
-    const nextCrit = f.firstStopArrivalSocPct <= 5 ? 'danger' : f.firstStopArrivalSocPct < 15 ? 'warn' : 'ok';
-    const rating = forecastRating(f);
-    const firstStopName = htmlText(f.firstStopName);
-    const summary = f.shortfall ? shortfallText(f.shortfall, vehicle.batteryKwh)
-      : rating.stable ? `Planung stabil · Min. SoC ${displaySoc(f.minSocEncountered)} · Schnitt ${formatConsumption(f.avgConsumptionKwh100)}`
-      : f.warnings.length ? 'Reichweite reicht laut Prognose · Hinweise beachten.'
-      : 'Reichweite reicht laut Prognose · hoher Restakku-Abzug.';
-
-    return `
-      <div class="forecast-strip">
-        <div class="fc-metric"><span>Distanz</span><strong>${f.totalDistanceKm} km</strong></div>
-        <div class="fc-metric">
-          <span>Dauer (Ziel ${Math.floor(level.targetArrivalMinutes / 60)}h${String(level.targetArrivalMinutes % 60).padStart(2, '0')})</span>
-          <strong>${hrs}h ${String(mins).padStart(2, '0')}m</strong>
-          ${level.id === 'level_2_family_summer'
-            ? `<span>Abfahrt ${formatClock(level, 0)}${f.valid ? ` · Ankunft ca. ${formatClock(level, f.totalMinutes)}` : ''}</span>`
-            : ''}
-        </div>
-        <div class="fc-metric">
-          <span>Strom + Abos</span><strong>${(f.estimatedChargingCostEur + f.subscriptionCostEur).toFixed(2)} €</strong>
-          ${f.tollsEur > 0 ? `<span>Maut ${f.tollsEur.toFixed(2)} €</span><span>Gesamt ${f.estimatedTotalCostEur.toFixed(2)} €</span>` : ''}
-          ${f.withoutMesseCharge ? '<span>Bei freiem Messe-Ladepunkt</span>' : ''}
-        </div>
-        <div class="fc-metric ${nextCrit}" title="Prognostizierter Akkustand bei Ankunft am nächsten geplanten Ziel">
-          <span class="station-name" title="${firstStopName}">Ankunft: ${firstStopName}</span>
-          <strong>${displaySoc(f.firstStopArrivalSocPct)} SoC</strong>
-        </div>
-        <div class="fc-metric">
-          <span>Restakku-Wertung</span>
-          <strong>${rating.target}</strong>
-          <span>${rating.detail}</span>
-          ${f.withoutMesseCharge ? `<span>Ohne Messe-AC: ${f.withoutMesseCharge.reachable ? `${displaySoc(f.withoutMesseCharge.finalSocPct)} am Ziel` : 'Reichweite reicht nicht'}</span>` : ''}
-        </div>
-      </div>
-      <div class="${rating.stable ? 'forecast-ok' : 'forecast-warnings'}">
-        <div>${rating.stable ? '✓' : '⚠️'} ${htmlText(summary)}</div>
-        ${f.warnings.map(warning => `<div>${htmlText(warning)}</div>`).join('')}
-      </div>
-    `;
-  }
-
   private renderRouteOptionCards(level: LevelConfig, direction: 'out' | 'ret', activeId: string): string {
     return level.routeOptions
       .map(opt => {
         const isSelected = opt.id === activeId;
-        const stats = summarizeRouteStats(opt);
+        const stats = summarizeRouteStats(opt, direction);
         const colorCss = '#' + opt.colorHex.toString(16).padStart(6, '0');
         const trafficCls =
           opt.trafficRisk === 'Hoch' ? 'high' : opt.trafficRisk === 'Mittel' ? 'med' : 'low';
         return `
-          <button type="button" class="route-opt-card ${isSelected ? 'selected' : ''}" data-route-id="${opt.id}" data-route-dir="${direction}" style="--rc-color:${colorCss}">
+          <button type="button" class="route-opt-card ${isSelected ? 'selected' : ''}" data-route-id="${opt.id}" data-route-dir="${direction}" aria-pressed="${isSelected}" style="--rc-color:${colorCss}">
             <div class="roc-top">
               <span class="roc-dot" style="background:${colorCss}"></span>
               <strong>${opt.shortLabel}</strong>
@@ -355,8 +309,11 @@ export class PlanningUI {
     const outbound = getActiveRouteOption(level, plan);
     const hasReturn = levelHasReturnRoutes(level);
     const inbound = hasReturn ? getReturnRouteOption(level, plan) : null;
+    const briefing = level.briefingText.split(/(?<=[.!?])\s+/).slice(0, level.order === 1 ? 1 : 2).join(' ');
     return `
       <div class="route-compare-wrap">
+        <p class="plan-briefing">${htmlText(briefing)}</p>
+        <p class="plan-advice">${htmlText(routeComparisonText(level, plan))}</p>
         <div class="rc-header">
           <strong>${hasReturn ? '➡️ Hinweg' : '🛣️ Route'}</strong>
           <span>Aktiv: ${outbound.shortLabel}</span>
@@ -391,11 +348,10 @@ export class PlanningUI {
       </div>`;
   }
 
-  private renderSubsTab(level: LevelConfig, plan: TripPlan, car: VehicleSpec): string {
+  private renderSubsTab(level: LevelConfig, plan: TripPlan, car: VehicleSpec, suggestedId = 'adhoc', open = false): string {
     const supercharger = CHARGERS.find(station => station.network === 'tesla');
-    return `
-      <div class="subs-list">
-        ${subscriptionsForLevel(level).map(sub => {
+    const options = subscriptionsForLevel(level);
+    const renderOption = (sub: typeof options[number]) => {
           const isTeslaAuto = sub.id === 'tesla_suc' && !!car.isTesla;
           const isAdhocLocked = sub.id === 'adhoc';
           const checked = isAdhocLocked || isTeslaAuto || plan.subscriptionIds.includes(sub.id);
@@ -405,7 +361,7 @@ export class PlanningUI {
             : sub.pricePerKwhOwn;
           return `
             <label class="sub-card ${checked ? 'active' : ''} ${isAdhocLocked ? 'locked' : ''}">
-              <input type="checkbox" class="sub-toggle" data-sub-id="${sub.id}" ${checked ? 'checked' : ''} ${isTeslaAuto || isAdhocLocked ? 'disabled' : ''} />
+              <input type="checkbox" id="plan-sub-${sub.id}" class="sub-toggle" data-sub-id="${sub.id}" ${checked ? 'checked' : ''} ${isTeslaAuto || isAdhocLocked ? 'disabled' : ''} />
               <div class="sub-info">
                 <div class="sub-top">
                   <strong>${isTeslaAuto ? 'Tesla Supercharger Fahrzeugtarif' : sub.name}</strong>
@@ -420,139 +376,114 @@ export class PlanningUI {
               </div>
             </label>
           `;
-        }).join('')}
-      </div>
-    `;
+    };
+    const recommended = options.find(sub => sub.id === suggestedId);
+    return `
+      ${recommended ? renderOption(recommended) : ''}
+      <details class="plan-other-tariffs"${open ? ' open' : ''}>
+        <summary>Weitere Ladetarife</summary>
+        <div class="subs-list">${options.filter(sub => sub.id !== suggestedId).map(renderOption).join('')}</div>
+      </details>`;
   }
 
-  private renderRouteTab(
-    level: LevelConfig,
-    plan: TripPlan,
-    forecast: PlanForecast,
-    selectedLegIndex: number,
-    proposedLegs: ReadonlySet<number>
-  ): string {
+  private renderStageSelect(forecast: PlanForecast, selectedLegIndex: number, field: 'tempo' | 'stopps'): string {
+    return `
+      <label class="plan-stage-picker" for="plan-stage-${field}">Etappe wählen
+        <select class="er-select" id="plan-stage-${field}" data-plan-leg>
+          ${forecast.legForecasts.map(leg => `<option value="${leg.legIndex}"${selectedLegIndex === leg.legIndex ? ' selected' : ''}>
+            ${leg.legIndex + 1} · ${htmlText(leg.label)}
+          </option>`).join('')}
+        </select>
+      </label>`;
+  }
+
+  private renderTravelSpeed(level: LevelConfig, plan: TripPlan, forecast: PlanForecast, index: number): string {
+    const lf = forecast.legForecasts[index];
+    if (!lf) return '';
+    const spec = getActiveRouteLegs(level, plan)[index];
+    const edge = getEdgeById(spec.edgeId);
     const vehicle = getVehicleById(plan.vehicleId);
-    const activeRoute = getActiveRouteOption(level, plan);
-    const returnRoute = levelHasReturnRoutes(level) ? getReturnRouteOption(level, plan) : null;
+    const maximum = snapSpeedKmh(vehicle.maxSpeedKmh, vehicle.maxSpeedKmh);
+    const speed = snapSpeedKmh(lf.targetSpeedKmh, maximum);
+    const sign = activeSignKmh(edge, lf.weather);
+    const over = sign > 0 && speed > sign;
+    const risk = lf.policeRisk > 0.45 ? 'Hohes Blitzer-Risiko' : lf.policeRisk > 0.25 ? 'Erhöhtes Blitzer-Risiko' : 'Geringes Blitzer-Risiko';
+    return `
+      <div class="leg-card">
+        <div class="leg-top">
+          ${speedSignHtml(lf.speedLimitKmh)}
+          <div class="leg-title-block"><strong>${htmlText(lf.highwayName)}</strong><span>${lf.distanceKm} km · Ø ${lf.cruiseKmh} km/h im Verkehr</span></div>
+        </div>
+        <div class="leg-controls">
+          <label for="plan-speed-${index}">Zieltempo <strong class="${over ? 'speed-over-limit' : ''}" data-speed-readout="${index}">${speed} km/h</strong></label>
+          <input type="range" id="plan-speed-${index}" class="leg-speed-slider${over ? ' over-limit' : ''}" data-leg="${index}" data-sign="${sign}" min="40" max="${maximum}" step="5" value="${speed}"${over ? ' title="über dem Temposchild"' : ''} />
+          <span class="leg-meta">${risk} · Verbrauch ${formatConsumption(lf.consumptionKwh100)}${edge.speedLimitRainKmh ? ` · ${edge.speedLimitRainKmh} km/h bei Regen` : ''}</span>
+        </div>
+      </div>`;
+  }
+
+  private renderStopStep(level: LevelConfig, plan: TripPlan, save: CampaignSave, forecast: PlanForecast, selectedLegIndex: number): string {
+    const vehicle = getVehicleById(plan.vehicleId);
     const activeLegs = getActiveRouteLegs(level, plan);
-    const selectedSpec = activeLegs[selectedLegIndex];
-    const stageChargers = CHARGERS.filter(station => isStationOnLeg(station, selectedSpec));
-    const selectedForecast = forecast.legForecasts[selectedLegIndex];
-    let previousReturn: boolean | null = null;
-    const overnightIdx = activeLegs.findIndex(leg => leg.overnightAtEnd);
-    const overnightCity =
-      overnightIdx >= 0
-        ? getCityById(
-            activeLegs[overnightIdx].reverse
-              ? getEdgeById(activeLegs[overnightIdx].edgeId).fromCityId
-              : getEdgeById(activeLegs[overnightIdx].edgeId).toCityId
-          ).name
-        : '';
+    const spec = activeLegs[selectedLegIndex];
+    const lf = forecast.legForecasts[selectedLegIndex];
+    if (!spec || !lf) return renderPlanningForecast(level, forecast, vehicle);
+    const stageChargers = CHARGERS.filter(station => isStationOnLeg(station, spec));
+    const proposedLegs = suggestedLegs(level, plan, save);
+    const hasSuggestions = plan.plannedStops.some(stop => proposedLegs.has(stop.legIndex));
+    const count = plan.plannedStops.length;
+    const hotelAc = forecast.hotelAc;
+    const overnightNote = spec.overnightAtEnd
+      ? `<div class="leg-overnight">🏨 Abends Übernachtung. Hotel mit AC, Spa und Frühstücksbuffet: ${HOTEL_AC.lodgingEur}&nbsp;€.
+        ${hotelAc?.legIndex === lf.legIndex
+          ? `Akku ${displaySoc(hotelAc.arriveSoc)} → ${displaySoc(hotelAc.departSoc)} (${hotelAc.minutes} Min. Ladezeit). ${hotelAc.reachable ? `Am Reiseziel: ${displaySoc(hotelAc.finalSocPct)}.` : 'Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
+          : 'Das Hotel ist mit dem aktuellen Ladeplan nicht erreichbar.'}
+        Die Hauptprognose rechnet mit der Hotelnacht und der Akkuladung bei Ankunft, wie im Budgethotel ohne AC. Schlafen im Auto kostet 2&nbsp;% Akku und birgt ein Einbruchrisiko von 10&nbsp;%.</div>`
+      : '';
 
     return `
-      <div class="route-active-summary">
-        <strong>Hinweg: ${activeRoute.name}</strong>
-        ${returnRoute ? `<strong class="route-return-name">Rückweg: ${returnRoute.name}</strong>` : ''}
-        ${level.id === WINTER_LEVEL_ID ? '' : `<p>${activeRoute.description}</p>`}
-        ${returnRoute && returnRoute.id !== activeRoute.id ? `<p>${returnRoute.description}</p>` : ''}
+      ${this.renderStageSelect(forecast, selectedLegIndex, 'stopps')}
+      <div class="plan-stops-row">
+        <span>${hasSuggestions ? 'Vorschlag · ' : ''}${count === 1 ? '1 geplanter Ladestopp' : `${count} geplante Ladestopps`} insgesamt</span>
+        ${count ? '<button type="button" id="btn-clear-stops" class="plan-text-btn" title="Alle Ladestopps der Reise entfernen">Stopps leeren</button>' : ''}
       </div>
-      ${
-        overnightCity
-          ? `<div class="overnight-plan-note">🏨 Übernachtung in <b>${overnightCity}</b> nach Etappe ${overnightIdx + 1}. Im Hotel mit AC oder im Budgethotel bleibst du ${HOTEL_AC.stayMinutes / 60} Stunden, im Auto am Rastplatz ${REST_AREA_STAY_MINUTES / 60} Stunden. Kosten: 0–${HOTEL_AC.lodgingEur} €.</div>`
-          : ''
-      }
-
-      <div class="route-legs-list">
-        ${forecast.legForecasts
-          .map(lf => {
-            const spec = activeLegs[lf.legIndex];
-            const isReturn = !!spec?.reverse;
-            let directionHeader = '';
-            if (returnRoute && previousReturn !== isReturn) {
-              previousReturn = isReturn;
-              const routeName = isReturn ? returnRoute.shortLabel : activeRoute.shortLabel;
-              directionHeader = `<div class="leg-direction">${isReturn ? '⬅️ Rückweg' : '➡️ Hinweg'} · ${routeName}</div>`;
-            }
-            const isSelectedLeg = lf.legIndex === selectedLegIndex;
-            const edgeForLeg = spec ? getEdgeById(spec.edgeId) : undefined;
-            const sliderMax = snapSpeedKmh(vehicle.maxSpeedKmh, vehicle.maxSpeedKmh);
-            const sliderMin = Math.min(40, sliderMax);
-            const speedVal = snapSpeedKmh(lf.targetSpeedKmh, sliderMax, sliderMin);
-            const riskBadge =
-              lf.policeRisk > 0.45
-                ? '<span class="risk-pill high">📸 Blitzer-Risiko!</span>'
-                : lf.policeRisk > 0.25
-                  ? '<span class="risk-pill med">⚠️ Erhöhtes Risiko</span>'
-                  : '<span class="risk-pill low">🟢 Sicher</span>';
-            const trafficPct = Math.round(lf.trafficRisk * 100);
-            const rainCap = edgeForLeg?.speedLimitRainKmh;
-            const posted = edgeForLeg && edgeForLeg.speedLimitKmh > 0 ? edgeForLeg.speedLimitKmh : 0;
-            const rainActive = lf.weather === 'rain' || lf.weather === 'storm';
-            const signKmh = edgeForLeg ? activeSignKmh(edgeForLeg, lf.weather) : 0;
-            const overLimit = signKmh > 0 && speedVal > signKmh;
-            const rainNote = rainCap
-              ? `<div class="leg-rain-cap">🌧️ Frankreich: ${posted || 130} km/h, bei Regen ${rainCap} km/h.${rainActive ? ` Diese Etappe ist Regen, das Tempo startet bei ${rainCap}.` : ''}</div>`
-              : '';
-            const hotelAc = forecast.hotelAc;
-            const overnightNote = spec?.overnightAtEnd
-              ? `<div class="leg-overnight">🏨 Abends Übernachtung. Hotel mit AC, Spa und Frühstücksbuffet: ${HOTEL_AC.lodgingEur}&nbsp;€.
-                ${hotelAc?.legIndex === lf.legIndex
-                  ? `Akku ${displaySoc(hotelAc.arriveSoc)} → ${displaySoc(hotelAc.departSoc)} (${hotelAc.minutes} Min. Ladezeit). ${hotelAc.reachable ? `Am Reiseziel: ${displaySoc(hotelAc.finalSocPct)}.` : 'Die Reichweite reicht auch mit Hotel-AC nicht bis ans Ziel.'}`
-                  : 'Das Hotel ist mit dem aktuellen Ladeplan nicht erreichbar.'}
-                Die Hauptprognose rechnet mit der Hotelnacht und der Akkuladung bei Ankunft, wie im Budgethotel ohne AC. Schlafen im Auto kostet 2&nbsp;% Akku und birgt ein Einbruchrisiko von 10&nbsp;%.</div>`
-              : '';
-            return `
-            ${directionHeader}
-            <div class="leg-card ${isSelectedLeg ? 'active-stage' : ''}" data-leg-card="${lf.legIndex}">
-              <div class="leg-top">
-                ${speedSignHtml(lf.speedLimitKmh)}
-                <div class="leg-title-block">
-                  <strong>${isSelectedLeg ? '📍 ' : ''}Etappe ${lf.legIndex + 1}: ${lf.label}</strong>
-                  <span class="leg-meta">${lf.highwayName} · ${lf.distanceKm} km · ⛰️ +${lf.elevationGainM}/-${lf.elevationLossM}m · 🚦 Stau ${trafficPct}% · ${lf.weather}${edgeForLeg?.tollEur ? ` · Maut ${edgeForLeg.tollEur.toFixed(2)} €` : ''}</span>
-                </div>
-                <div class="leg-soc ${lf.endSocPct < 10 ? 'danger' : ''}">
-                  ${displaySoc(lf.startSocPct)} → <strong>${displaySoc(lf.endSocPct)}</strong>
-                </div>
-              </div>
-              <div class="leg-controls">
-                <label>Zieltempo: <strong class="${overLimit ? 'speed-over-limit' : ''}" data-speed-readout="${lf.legIndex}"${overLimit ? ' title="über dem Temposchild"' : ''}>${speedVal} km/h</strong> (max. ${sliderMax}) · Ø ${lf.cruiseKmh} km/h im Verkehr (${formatConsumption(lf.consumptionKwh100)})</label>
-                <input type="range" class="leg-speed-slider${overLimit ? ' over-limit' : ''}" data-leg="${lf.legIndex}" data-sign="${signKmh}" min="${sliderMin}" max="${sliderMax}" step="5" value="${speedVal}"${overLimit ? ' title="über dem Temposchild"' : ''} />
-                ${riskBadge}
-              </div>
-              ${rainNote}
-              ${overnightNote}
-              ${
-                lf.stopSummaries.length > 0
-                  ? `<div class="leg-stops">
-                      ${lf.stopSummaries
-                        .map(
-                          ss => `
-                          <div class="planned-stop-pill">
-                            <div class="psp-info">
-                              <span>⚡ <b class="station-name" title="${htmlText(ss.station.name)}">${htmlText(ss.station.name)}</b>${proposedLegs.has(lf.legIndex) ? ' · Vorschlag' : ''} · Ankunft <strong class="${ss.arriveSoc <= 8 ? 'text-danger' : ''}">${displaySoc(ss.arriveSoc)}</strong>${ss.blockedDepartSoc === undefined
-                                ? ` → Abfahrt <strong>${displaySoc(ss.departSoc)}</strong> (~${ss.minutes} Min · ${ss.costEur.toFixed(2)} €)`
-                                : ` · Abfahrt bei freiem Platz (50&nbsp;%): <strong>${displaySoc(ss.departSoc)}</strong> (${ss.minutes} Min · ${ss.costEur.toFixed(2)} €) · bei Belegung: <strong>${displaySoc(ss.blockedDepartSoc)}</strong>`}</span>
-                              <label class="psp-soc-ctl">
-                                Ladeziel <strong data-soc-readout="${ss.station.id}-${lf.legIndex}">${Math.min(100, Math.max(Math.ceil(ss.arriveSoc), ss.targetSocPct))}%</strong>
-                                <input type="range" class="stop-target-slider" data-chg-id="${ss.station.id}" data-leg-idx="${lf.legIndex}" min="${Math.min(99, Math.max(1, Math.ceil(ss.arriveSoc)))}" max="100" step="1" value="${Math.min(100, Math.max(Math.ceil(ss.arriveSoc), ss.targetSocPct))}" />
-                              </label>
-                            </div>
-                            <button type="button" class="stop-rm-btn" data-rm-stop="${ss.station.id}" data-rm-leg="${lf.legIndex}" title="Stopp entfernen">✕</button>
-                          </div>`
-                        )
-                        .join('')}
+      <div class="leg-card active-stage" data-leg-card="${lf.legIndex}">
+        <div class="leg-top">
+          <div class="leg-title-block">
+            <strong>Etappe ${lf.legIndex + 1} · ${htmlText(lf.label)}</strong>
+            <span class="leg-meta">${htmlText(lf.highwayName)} · ${lf.distanceKm} km</span>
+          </div>
+          <div class="leg-soc ${lf.endSocPct < 10 ? 'danger' : ''}">${displaySoc(lf.startSocPct)} → <strong>${displaySoc(lf.endSocPct)}</strong></div>
+        </div>
+        ${overnightNote}
+        ${
+          lf.stopSummaries.length > 0
+            ? `<div class="leg-stops">
+                ${lf.stopSummaries
+                  .map(
+                    ss => `
+                    <div class="planned-stop-pill">
+                      <div class="psp-info">
+                        <span>⚡ <b class="station-name" title="${htmlText(ss.station.name)}">${htmlText(ss.station.name)}</b>${proposedLegs.has(lf.legIndex) ? ' · Vorschlag' : ''} · Ankunft <strong class="${ss.arriveSoc <= 8 ? 'text-danger' : ''}">${displaySoc(ss.arriveSoc)}</strong>${ss.blockedDepartSoc === undefined
+                          ? ` → Abfahrt <strong>${displaySoc(ss.departSoc)}</strong> (~${ss.minutes} Min · ${ss.costEur.toFixed(2)} €)`
+                          : ` · Abfahrt bei freiem Platz (50&nbsp;%): <strong>${displaySoc(ss.departSoc)}</strong> (${ss.minutes} Min · ${ss.costEur.toFixed(2)} €) · bei Belegung: <strong>${displaySoc(ss.blockedDepartSoc)}</strong>`}</span>
+                        <label class="psp-soc-ctl">
+                          Ladeziel <strong data-soc-readout="${ss.station.id}-${lf.legIndex}">${Math.min(100, Math.max(Math.ceil(ss.arriveSoc), ss.targetSocPct))}%</strong>
+                          <input type="range" id="plan-target-${ss.station.id}-${lf.legIndex}" class="stop-target-slider" data-chg-id="${ss.station.id}" data-leg-idx="${lf.legIndex}" min="${Math.min(99, Math.max(1, Math.ceil(ss.arriveSoc)))}" max="100" step="1" value="${Math.min(100, Math.max(Math.ceil(ss.arriveSoc), ss.targetSocPct))}" />
+                        </label>
+                      </div>
+                      <button type="button" class="stop-rm-btn" data-rm-stop="${ss.station.id}" data-rm-leg="${lf.legIndex}" title="Stopp entfernen">✕</button>
                     </div>`
-                  : ''
-              }
-            </div>
-          `;
-          })
-          .join('')}
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
       </div>
-
+      <h3>Reiseprognose</h3>
+      ${renderPlanningForecast(level, forecast, vehicle)}
       <div class="charger-directory">
-        <h4>⚡ Ladepunkte Etappe ${selectedLegIndex + 1}${selectedForecast ? `: ${selectedForecast.label}` : ''} (${stageChargers.length})</h4>
+        <h4>⚡ Ladepunkte auf dieser Etappe (${stageChargers.length})</h4>
         <div class="charger-cards">
           ${
             stageChargers.length === 0
@@ -645,42 +576,52 @@ export class PlanningUI {
       });
     });
 
-    this.root.querySelectorAll('[data-select-leg]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = Number((btn as HTMLElement).dataset.selectLeg);
+    this.root.querySelectorAll<HTMLSelectElement>('[data-plan-leg]').forEach(select => {
+      select.addEventListener('change', () => {
         SoundFX.click();
-        this.cb.onSelectLeg(idx);
+        this.cb.onSelectLeg(Number(select.value));
       });
     });
 
-    this.root.querySelectorAll('[data-leg-card]').forEach(card => {
-      card.addEventListener('click', e => {
-        const target = e.target as HTMLElement;
-        if (target.closest('input, button, label')) return;
-        const idx = Number((card as HTMLElement).dataset.legCard);
-        if (idx === selectedLegIndex) return;
-        SoundFX.click();
-        this.cb.onSelectLeg(idx);
-      });
-    });
+    const changeView = (view: PlanningView, focusSection: boolean, reveal = true) => {
+      SoundFX.click();
+      this.setView(view);
+      if (!new URLSearchParams(window.location.search).has('erpreview')) rememberPlanningView(view);
+      this.render(level, plan, save, forecast, selectedLegIndex, providerFilter, showChargerStations);
+      this.cb.onViewChanged?.();
 
-    const tabs = ['car', 'subs', 'route'] as const;
-    this.root.querySelectorAll<HTMLElement>('.plan-tab').forEach((btn, index) => {
-      const activate = (tab: typeof tabs[number]) => {
-        SoundFX.click();
-        this.activeTab = tab;
-        this.render(level, plan, save, forecast, selectedLegIndex, providerFilter, showChargerStations);
-        this.root.querySelector<HTMLElement>(`#plan-tab-${tab}`)?.focus({ preventScroll: true });
-      };
-      btn.addEventListener('click', () => activate(tabs[index]));
-      btn.addEventListener('keydown', event => {
-        const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
-          : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
-          : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+      const stepPanel = this.root.querySelector<HTMLElement>(`#plan-section-${view.step}`);
+      if (view.all && reveal) stepPanel?.scrollIntoView?.({ block: 'start' });
+      else {
+        const scroll = this.root.querySelector<HTMLElement>('.plan-scroll');
+        if (scroll) scroll.scrollTop = 0;
+        if (focusSection) this.root.querySelector('#plan-step-bar')?.scrollIntoView?.({ block: 'nearest' });
+      }
+      const focusTarget = focusSection ? stepPanel?.querySelector<HTMLElement>('h2')
+        : this.root.querySelector<HTMLElement>(`#plan-tab-${view.step}`);
+      focusTarget?.focus({ preventScroll: true });
+    };
+
+    this.root.querySelector('#btn-plan-all')?.addEventListener('click', () => {
+      changeView({ ...this.view, all: !this.view.all }, false, false);
+      this.root.querySelector<HTMLElement>('#btn-plan-all')?.focus({ preventScroll: true });
+    });
+    PLANNING_STEPS.forEach(({ id }, index) => {
+      const step = this.root.querySelector(`#plan-tab-${id}`);
+      step?.addEventListener('click', () => changeView({ ...this.view, step: id }, false));
+      step?.addEventListener('keydown', event => {
+        if (!(event instanceof KeyboardEvent) || this.view.all) return;
+        const length = PLANNING_STEPS.length;
+        const next = event.key === 'ArrowRight' ? (index + 1) % length
+          : event.key === 'ArrowLeft' ? (index + length - 1) % length
+          : event.key === 'Home' ? 0 : event.key === 'End' ? length - 1 : -1;
         if (next < 0) return;
         event.preventDefault();
-        activate(tabs[next]);
+        changeView({ ...this.view, step: PLANNING_STEPS[next].id }, false);
       });
+    });
+    this.root.querySelectorAll<HTMLElement>('[data-go-step]').forEach(button => {
+      button.addEventListener('click', () => changeView({ ...this.view, step: button.dataset.goStep as PlanningStep }, true));
     });
 
     this.root.querySelector('#btn-plan-dealer')?.addEventListener('click', () => {
