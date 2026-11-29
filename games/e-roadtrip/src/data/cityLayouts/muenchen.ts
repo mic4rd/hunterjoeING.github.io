@@ -78,6 +78,7 @@ export const MUENCHEN = {
     { tex: 'npc_sedan_blue', speed: 97, path: points([480, 900], [790, 900], [790, 1120], [1350, 1120], [1350, 900], [1790, 900]) },
     { tex: 'npc_van_white', speed: 84, path: points([1780, 425], [1350, 425], [1350, 680], [790, 680], [790, 470]) },
     { tex: 'npc_compact_green', speed: 91, path: points([1660, 1340], [675, 1340], [675, 1590], [255, 1590]) },
+    { tex: 'npc_police', speed: 106, path: points([1790, 900], [1350, 900], [1350, 680], [790, 680], [790, 425], [520, 425]), police: true },
     { tex: 'npc_sedan_blue', speed: 100, path: points([300, 240], [2120, 240], [2120, 760], [2240, 760]) },
     { tex: 'cyclist_0', speed: 53, cyclist: true, path: points([820, 900], [1730, 900]) },
     { tex: 'cyclist_1', speed: 51, cyclist: true, path: points([1080, 1290], [1080, 730]) }

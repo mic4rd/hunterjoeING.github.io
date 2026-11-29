@@ -334,7 +334,7 @@ const arcadeReleases = {
         "Plane in drei Schritten mit klarerer Reichweitenampel, negativen Akku-Prognosen und Wetter auf Deutsch. Unter „Stopps“ stellst du je Etappe das Tempo ein und klappst die Ladepunkte auf. Der Akkustand am Ziel kostet keine Punkte mehr.",
         "Der Bordcomputer zeigt Tempo und Tempolimit. Tippe auf das Tempo für ±5 km/h, auf den Zeitraffer zum Wechseln oder auf den nächsten Halt für Navi, Reiseplan, früheres Laden und WC-Stopp.",
         "Ladestopps zeigen Dauer und Kosten bis zum Ladeziel. Beim Schnellladen siehst du die Ladekurve.",
-        "Der erste harte Stoß in Aachen gibt dir Zeit zur Orientierung. Bei Treffern an Gebäuden und Gegenständen fährst du weiter und bekommst nur Minuspunkte für „Schäden am Fahrzeug“. Winterhinweise erscheinen unterwegs. AWD bringt mehr Grip auf Pässen und bei Regen oder Sturm in der Stadt.",
+        "Der erste harte Stoß in Aachen gibt dir Zeit zur Orientierung. Bei Treffern an Gebäuden und Gegenständen fährst du weiter und bekommst nur Minuspunkte für „Schäden am Fahrzeug“. In der Stadt fahren ab und zu Streifen ohne Blaulicht. Beobachtet eine Streife einen Unfall, eine überfahrene rote Ampel oder einen missachteten Zebrastreifen, verfolgt sie dich bis zum Halt und klärt den Vorfall vor Ort. Winterhinweise erscheinen unterwegs. AWD bringt mehr Grip auf Pässen und bei Regen oder Sturm in der Stadt.",
       ],
     },
     {

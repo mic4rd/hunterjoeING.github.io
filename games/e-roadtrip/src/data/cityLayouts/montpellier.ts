@@ -174,6 +174,8 @@ export const MONTPELLIER: MappedCityLayout = {
     { tex: 'npc_van_white', speed: 83,
       path: [...d986South.points.slice().reverse(), ...lattesOutbound, ...d986North.points.slice().reverse()] },
     { tex: 'npc_compact_green', speed: 93, path: d66.points },
+    { tex: 'npc_police', speed: 104,
+      path: [...d172.points.slice().reverse(), ...perolsRing.points.slice(-2), ...d66.points.slice(0, -1).reverse()], police: true },
     { tex: 'npc_fast_red', speed: 79, path: [...d172.points, ...coastalRoad.points.slice(1), palavasWest] },
     { tex: 'cyclist_1', speed: 48, path: coastalRoad.points.slice().reverse(), cyclist: true }
   ]

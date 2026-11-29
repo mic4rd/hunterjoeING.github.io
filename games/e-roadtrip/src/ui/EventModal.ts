@@ -1,11 +1,11 @@
 import { displayLiveSoc, displaySoc, htmlText, shortfallText } from './TripDisplay';
 import {
   ChargerStation,
+  CityPoliceOffense,
   CollisionInfo,
   EventChoice,
   GameEventDef,
   LevelConfig,
-  PoliceViolationKind,
   RunState,
   WifeDialogueChoice,
   WifeDialogueDef
@@ -14,6 +14,7 @@ import { getVehicleById } from '../data/vehicles';
 import { findReachableAdditionalStop, MESSE_CHARGE_MINUTES, NO_REACHABLE_CHARGER, predictLiveTripSoc } from '../sim/RoutePlanner';
 import { SoundFX } from '../phaser/SoundFX';
 import { renderChargingDialog, type ChargingCompletePayload } from './ChargingDialog';
+import { cityPoliceDialogue, renderCityPoliceDialogue, type CityPoliceOutcome } from './CityPoliceDialogue';
 
 export type { ChargingCompletePayload } from './ChargingDialog';
 
@@ -455,96 +456,24 @@ export class EventModal {
     });
   }
 
-  public showPoliceViolationDialogue(
-    kind: PoliceViolationKind,
-    onResolve: (costEur: number, timeMin: number, stressDelta: number, decisionPts: number, summary: string) => void
+  public showCityPoliceDialogue(
+    offense: CityPoliceOffense,
+    onResolve: (outcome: CityPoliceOutcome, title: string) => void
   ): void {
-    const isRed = kind === 'red_light';
-    const title = isRed ? 'Rote Ampel überfahren!' : 'Zebrastreifen missachtet!';
-    const desc = isRed
-      ? 'Die Polizeistreife hat dein Rotlicht-Manöver gefilmt und winkt dich mit Blaulicht heraus!'
-      : 'Du bist über einen Zebrastreifen gefahren, obwohl Fußgänger queren wollten – Polizei stoppt dich!';
-    const stdFine = isRed ? 90 : 80;
-
+    const dialogue = cityPoliceDialogue(offense);
     this.modalEl.classList.remove('hidden');
-    this.modalEl.innerHTML = `
-      <div class="er-modal-card">
-        <div class="er-modal-head">
-          <span class="er-modal-icon">🚓</span>
-          <div>
-            <div class="er-modal-kicker">Polizeikontrolle · Verkehrsregel</div>
-            <h3>${title}</h3>
-          </div>
-        </div>
-        ${this.renderDriveStatus()}
-        <p class="er-modal-body">${desc}</p>
-        <div class="er-modal-choices" id="pol-choices">
-          <button type="button" class="er-choice-btn" id="pol-admit">
-            <strong>📋 Fehler sofort einsehen &amp; Verwarnung akzeptieren</strong>
-            <span>+8 Min · ${stdFine} € Bußgeld · +8 Stress · +4 Punkte</span>
-          </button>
-          <button type="button" class="er-choice-btn" id="pol-plead">
-            <strong>🙏 Höflich um Nachsicht bitten (Ortsfremd / E-Navi-Ablenkung)</strong>
-            <span>45 % Chance auf 35 € Verwarnung (sonst 110 €) · +10 Min · +10 Stress</span>
-          </button>
-          <button type="button" class="er-choice-btn" id="pol-argue">
-            <strong>😤 Diskutieren („Die Ampel war doch noch Gelb!“)</strong>
-            <span>75 % Risiko auf 165 € + +14 Min Kontrolle · +18 Stress · -8 Punkte</span>
-          </button>
-        </div>
-        <div id="pol-outcome" class="hidden"></div>
-      </div>
-    `;
+    this.modalEl.setAttribute('aria-labelledby', 'er-city-police-title');
+    this.modalEl.innerHTML = renderCityPoliceDialogue(dialogue, this.renderDriveStatus());
 
-    const finish = (cost: number, mins: number, stress: number, pts: number, msg: string) => {
-      const ch = this.modalEl.querySelector('#pol-choices');
-      const out = this.modalEl.querySelector('#pol-outcome');
-      if (ch) ch.classList.add('hidden');
-      if (out) {
-        out.classList.remove('hidden');
-        out.innerHTML = `
-          <div class="er-outcome-box">${msg}</div>
-          <button type="button" class="er-primary-btn" id="pol-done">Weiterfahren →</button>
-        `;
-        out.querySelector('#pol-done')?.addEventListener('click', () => {
-          SoundFX.click();
-          this.close();
-          onResolve(cost, mins, stress, pts, msg);
-        });
-      }
-    };
-
-    this.modalEl.querySelector('#pol-admit')?.addEventListener('click', () => {
-      SoundFX.click();
-      finish(stdFine, 8, 8, 4, `${title} Kooperativ geregelt: ${stdFine} € Bußgeld (+8 Min).`);
-    });
-    this.modalEl.querySelector('#pol-plead')?.addEventListener('click', () => {
-      SoundFX.click();
-      const mercy = Math.random() < 0.45;
-      const cost = mercy ? 35 : 110;
-      finish(
-        cost,
-        10,
-        10,
-        mercy ? 8 : 0,
-        mercy
-          ? 'Der Polizist drückt ein Auge zu: nur 35 € Verwarnungsgeld (+10 Min)!'
-          : 'Leider kein Pardon – regulärer Bußgeldbescheid über 110 € (+10 Min).'
-      );
-    });
-    this.modalEl.querySelector('#pol-argue')?.addEventListener('click', () => {
-      SoundFX.click();
-      const escalated = Math.random() < 0.75;
-      finish(
-        escalated ? 165 : 55,
-        14,
-        18,
-        -8,
-        escalated
-          ? 'Das Video war eindeutig – volle Kontrolle & 165 € Bußgeld (+14 Min, +18 Stress)!'
-          : 'Nach langer Diskussion bleibt es bei 55 € Verwarnung (+14 Min).'
-      );
-    });
+    for (const choice of dialogue.choices) {
+      this.modalEl.querySelector<HTMLElement>(`#${choice.id}`)?.addEventListener('click', () => {
+        SoundFX.click();
+        const outcome = choice.resolve();
+        this.close();
+        onResolve(outcome, dialogue.title);
+      }, { once: true });
+    }
+    this.modalEl.querySelector<HTMLElement>('#pol-admit')?.focus();
   }
 
   public showChargingSession(

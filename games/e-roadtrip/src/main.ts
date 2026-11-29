@@ -4,10 +4,10 @@ import {
   ChargerNetwork,
   ChargerStation,
   CityDrivePreset,
+  CityPoliceOffense,
   CollisionInfo,
   EventChoice,
   LevelConfig,
-  PoliceViolationKind,
   ProviderFilterMap,
   type RegenMode,
   RunState,
@@ -206,9 +206,8 @@ class ERoadtripController {
       onPropertyImpact: damage => this.recordPropertyImpact(damage),
       onDestinationArrival: () => this.handleDestinationArrival(),
 
-      onPoliceViolation: (kind: PoliceViolationKind) => {
-        this.handlePoliceViolation(kind);
-      },
+      onCityPoliceActive: active => this.drivingHUD.setCityPoliceActive(active),
+      onCityPoliceStop: (offense, onResolved) => this.handleCityPoliceStop(offense, onResolved),
 
       onBatteryDepleted: () => {
         this.handleBatteryDepleted();
@@ -1323,30 +1322,29 @@ class ERoadtripController {
     this.drivingHUD.showPropertyDamageToast(detail);
   }
 
-  private handlePoliceViolation(kind: PoliceViolationKind): void {
+  private handleCityPoliceStop(offense: CityPoliceOffense, onResolved: () => void): void {
     const run = this.bridge.runState;
     if (!run) {
+      onResolved();
       this.bridge.paused = false;
       return;
     }
     this.drivingHUD.clearTouchStates();
-    this.eventModal.showPoliceViolationDialogue(
-      kind,
-      (cost, mins, stressDelta, decisionPts, summary) => {
-        run.incidentalCostEur += cost;
-        run.elapsedMinutes += mins;
-        run.stress = Math.min(100, run.stress + stressDelta);
-        run.peakStress = Math.max(run.peakStress, run.stress);
-        run.decisionScoreAccum += decisionPts;
-        run.incidentLog.push({
-          timeStr: formatClock(this.level, run.elapsedMinutes),
-          title: kind === 'red_light' ? 'Polizei: Rote Ampel' : 'Polizei: Zebrastreifen',
-          detail: summary,
-          impact: 'negative'
-        });
-        this.bridge.paused = false;
-      }
-    );
+    this.eventModal.showCityPoliceDialogue(offense, (outcome, title) => {
+      const { costEur, timeMin, stressDelta, decisionPts, summary } = outcome;
+      run.incidentalCostEur += costEur;
+      run.elapsedMinutes += timeMin;
+      applyStress(run, stressDelta);
+      run.decisionScoreAccum += decisionPts;
+      run.incidentLog.push({
+        timeStr: formatClock(this.level, run.elapsedMinutes),
+        title: `Polizei · ${title}`,
+        detail: summary,
+        impact: 'playerAtFault' in offense && !offense.playerAtFault ? 'neutral' : 'negative'
+      });
+      onResolved();
+      this.bridge.paused = false;
+    });
   }
 
   private handleBatteryDepleted(): void {

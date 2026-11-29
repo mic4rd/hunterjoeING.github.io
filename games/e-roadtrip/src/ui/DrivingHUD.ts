@@ -35,6 +35,7 @@ export class DrivingHUD {
   private readonly compactSoc = document.getElementById?.('er-compact-soc');
   private readonly compactGuide = document.getElementById?.('er-compact-guide');
   private readonly compactDistance = document.getElementById?.('er-compact-distance');
+  private readonly policeStar = document.getElementById?.('er-city-police-star');
   private readonly propertyDamageToast = document.getElementById?.('er-property-damage-toast');
   private propertyDamageToastTimer?: number;
   private replanFeedbackTimer?: number;
@@ -93,6 +94,7 @@ export class DrivingHUD {
 
   public setMode(mode: 'hidden' | 'autobahn' | 'city'): void {
     this.mode = mode;
+    this.setCityPoliceActive(false);
     this.highwayControls?.setActive(mode === 'autobahn');
     this.hudEl.classList.toggle('city-hud', mode === 'city');
     this.setPaused(false);
@@ -129,6 +131,10 @@ export class DrivingHUD {
     if (this.mode !== 'city') return;
     this.setText('route', text);
     this.setCompactGuide(text);
+  }
+
+  public setCityPoliceActive(active: boolean): void {
+    if (this.policeStar) this.policeStar.hidden = this.mode !== 'city' || !active;
   }
 
   private setCompactGuide(text: string): void {

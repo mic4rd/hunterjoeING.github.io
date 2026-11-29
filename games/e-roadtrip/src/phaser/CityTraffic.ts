@@ -55,6 +55,7 @@ export function trafficShape(car: TrafficCarAgent): Capsule {
 
 interface CityTrafficStep {
   cars: TrafficCarAgent[];
+  controlledCar?: TrafficCarAgent;
   pedestrians: PedestrianAgent[];
   intersections: SignalIntersection[];
   zebras: ZebraCrosswalk[];
@@ -74,11 +75,12 @@ function waitOrGhost(car: TrafficCarAgent, dt: number): boolean {
 }
 
 export function stepCityTraffic(dt: number, {
-  cars, pedestrians, intersections, zebras, junctions, player, playerInGrace, hitsObstacle, onPlayerContact
+  cars, controlledCar, pedestrians, intersections, zebras, junctions, player, playerInGrace, hitsObstacle, onPlayerContact
 }: CityTrafficStep): void {
   const playerFootprint = vehicleCapsule(player.x, player.y, player.rotation);
   const solidPlayer = playerInGrace ? undefined : playerFootprint;
   for (const car of cars) {
+    if (car === controlledCar) continue;
     const { sprite, route } = car;
     car.currentSpeed = car.vx = car.vy = 0;
     const others = cars.filter(other => other !== car && other.ghostSec <= 0);
@@ -341,6 +343,7 @@ export function detectPlayerTrafficViolation(
   const movingFast = Math.abs(playerSpeed) > 36;
   const fx = Math.sin(playerRot) * (playerSpeed >= 0 ? 1 : -1);
   const fy = -Math.cos(playerRot) * (playerSpeed >= 0 ? 1 : -1);
+  let violation: PoliceViolationKind | null = null;
 
   // Check red light entry (crossing into intersection box when player's axis is RED)
   for (const inter of intersections) {
@@ -352,7 +355,7 @@ export function detectPlayerTrafficViolation(
     if (inside && !wasInside && movingFast) {
       const axisPhase = entrySignalPhase(inter, px, py, fx, fy);
       if (axisPhase === 'red') {
-        return 'red_light';
+        violation = 'red_light';
       }
     }
   }
@@ -364,19 +367,19 @@ export function detectPlayerTrafficViolation(
     if (inside) wasInZebras.add(zb.id);
     else wasInZebras.delete(zb.id);
 
-    if (inside && !wasInside && movingFast) {
+    if (!violation && inside && !wasInside && movingFast) {
       const pedNear = pedestrians.some(
         p =>
           p.isCrossing &&
           Phaser.Math.Distance.Between(p.sprite.x, p.sprite.y, zb.box.centerX, zb.box.centerY) < 80
       );
       if (pedNear) {
-        return 'zebra_crossing';
+        violation = 'zebra_crossing';
       }
     }
   }
 
-  return null;
+  return violation;
 }
 
 export function evaluateCollisionFault(

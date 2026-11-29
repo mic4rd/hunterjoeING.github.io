@@ -496,6 +496,36 @@ body {
 
 
 /* Live Driving HUD */
+.er-city-police-star:not([hidden]) {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 21;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  transform: translateX(-50%);
+  border: 1px solid #f5cc6a99;
+  border-radius: 50%;
+  background: #172335e8;
+  color: #ffe08a;
+  font: 700 18px/1 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+html[data-theme="light"] .er-city-police-star:not([hidden]) {
+  border-color: #bd841f;
+  background: #fff4d8ed;
+  color: #885314;
+}
+
+@media (max-width: 920px) {
+  .er-city-police-star:not([hidden]) {
+    top: 54px;
+  }
+}
+
 .er-property-damage-toast {
   position: absolute;
   z-index: 26;

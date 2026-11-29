@@ -521,5 +521,8 @@ export interface CollisionInfo {
   reason: string;
 }
 
+export type CityPoliceOffense = { kind: PoliceViolationKind } |
+  ({ kind: 'car' | 'pedestrian' | 'cyclist' } & Omit<CollisionInfo, 'kind'>);
+
 export type ProviderFilterMap = Record<ChargerNetwork, boolean>;
 

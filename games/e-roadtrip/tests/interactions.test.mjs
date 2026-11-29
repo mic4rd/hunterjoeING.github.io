@@ -92,12 +92,71 @@ export default function register(test, game) {
     city.carSpeed = 100;
     city.update(0, 50);
     near(city.carSpeed, 47.5);
-    city.physics = { world: { pause() { this.isPaused = true; } } };
-    city.cameras = { main: { flash() {} } };
-    city.bridge.paused = false;
-    city.bridge.onPoliceViolation = () => assert.equal(city.physics.world.isPaused, true);
-    city.triggerPoliceStop('red_light');
-    assert.equal(city.bridge.paused, true);
+  });
+
+  test('The city police modal shows three choices and immediately settles the selected controls', () => {
+    const modal = new DomStub();
+    const outcomes = [];
+    const controller = Object.create(m.ERoadtripController.prototype);
+    const run = mkRun(route1);
+    controller.level = route1;
+    controller.bridge = { runState: run, paused: true };
+    controller.drivingHUD = { clearTouchStates() {} };
+    controller.eventModal = new m.EventModal(modal, () => '<p>Reisewerte</p>');
+    const choices = [
+      [{ kind: 'red_light' }, 'pol-admit', 0, [90, 8, 8, 4]],
+      [{ kind: 'zebra_crossing' }, 'pol-admit', 0, [80, 8, 8, 4]],
+      [{ kind: 'zebra_crossing' }, 'pol-plead', 0.44, [35, 10, 10, 8]],
+      [{ kind: 'red_light' }, 'pol-plead', 0.45, [110, 10, 10, 0]],
+      [{ kind: 'red_light' }, 'pol-argue', 0.74, [165, 14, 18, -8]],
+      [{ kind: 'zebra_crossing' }, 'pol-argue', 0.75, [55, 14, 18, -8]],
+      [{ kind: 'car', playerAtFault: true, reason: 'Unfallursache Auto' }, 'pol-admit', 0, [45, 10, 5, 6]],
+      [{ kind: 'pedestrian', playerAtFault: true, reason: 'Unfallursache Fußgänger' }, 'pol-plead', 0.49, [20, 7, 8, 8]],
+      [{ kind: 'cyclist', playerAtFault: true, reason: 'Unfallursache Radfahrer' }, 'pol-plead', 0.5, [95, 7, 8, 2]],
+      [{ kind: 'car', playerAtFault: false, reason: 'Aufgefahren' }, 'pol-argue', 0, [0, 1, 2, 4]]
+    ];
+    const originalRandom = Math.random;
+    const totals = () => [run.incidentalCostEur, run.elapsedMinutes, run.stress, run.decisionScoreAccum];
+    try {
+      for (const [offense, id, random, expected] of choices) {
+        run.stress = 0;
+        const before = totals();
+        Math.random = () => random;
+        controller.bridge.paused = true;
+        controller.handleCityPoliceStop(offense, () => outcomes.push(offense));
+        assert.equal((modal.innerHTML.match(/class="er-choice-btn"/g) ?? []).length, 3);
+        assert.match(modal.innerHTML, /Polizeikontrolle/);
+        if (offense.reason) assert.ok(modal.innerHTML.includes(offense.reason));
+        modal.querySelector('#' + id).click();
+        assert.equal(modal.innerHTML, '');
+        assert.equal(controller.bridge.paused, false);
+        assert.deepEqual(totals().map((value, index) => value - before[index]), expected);
+        assert.match(run.incidentLog.at(-1).title, /^Polizei/);
+      }
+    } finally {
+      Math.random = originalRandom;
+    }
+    assert.equal(outcomes.length, choices.length);
+  });
+
+  test('The compact city HUD exposes one police star and clears it outside a control', () => {
+    const previous = document.getElementById;
+    const star = { hidden: true };
+    document.getElementById = id => id === 'er-city-police-star' ? star : undefined;
+    try {
+      const hud = new m.DrivingHUD(new DomStub(), new DomStub(), {});
+      hud.setMode('city');
+      hud.setCityPoliceActive(true);
+      assert.equal(star.hidden, false);
+      hud.setCityPoliceActive(true);
+      hud.setCityPoliceActive(false);
+      assert.equal(star.hidden, true);
+      hud.setCityPoliceActive(true);
+      hud.setMode('autobahn');
+      assert.equal(star.hidden, true);
+    } finally {
+      document.getElementById = previous;
+    }
   });
 
   test('Driving decisions show hunger and other trip values inside the modal', () => {

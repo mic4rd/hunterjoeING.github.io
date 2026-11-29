@@ -118,7 +118,7 @@ function paintBlocks(
 
 const WINTER_CITY_LANE_OFFSET = 22;
 
-function paintTraffic({ path, speed, tex, cyclist }: CityTrafficSpec, drivesOnLeft?: boolean) {
+function paintTraffic({ path, speed, tex, cyclist, police }: CityTrafficSpec, drivesOnLeft?: boolean) {
   const lane = laneSideOffset(cyclist ? 34 : WINTER_CITY_LANE_OFFSET, drivesOnLeft);
   const offset = (from: CityPoint, to: CityPoint) => ({
     x: -Math.sign(to.y - from.y) * lane,
@@ -129,7 +129,7 @@ function paintTraffic({ path, speed, tex, cyclist }: CityTrafficSpec, drivesOnLe
     const after = path[index + 1] && offset(point, path[index + 1]);
     return { x: point.x + (before?.x || after?.x || 0), y: point.y + (before?.y || after?.y || 0) };
   });
-  return trafficRoute(tex, speed, lanePath, { isCyclist: cyclist });
+  return trafficRoute(tex, speed, lanePath, { isCyclist: cyclist, isPolice: police });
 }
 
 export function paintWinterCity(

@@ -5,6 +5,8 @@ function sprite(x = 0, y = 0, texture = '') {
   const image = {
     x, y, angle: 0, rotation: 0, scale: 1, texture: { key: texture },
     body: { x: x - 8, y: y - 8, width: 16, height: 16 },
+    getBounds() { return { x: this.x - 16, y: this.y - 32, right: this.x + 16, bottom: this.y + 32 }; },
+    destroy() { this.destroyed = true; },
     setText(text) { this.text = text; return this; },
     setTexture(key) { this.texture.key = key; return this; },
     setAlpha(alpha) { this.alpha = alpha; return this; },
@@ -32,7 +34,7 @@ export default function register(test, game) {
     PASS_LANE_OFFSET, CITY_STOP_SPEED_PX_PER_SEC, CITY_TURN_SIGNAL_HZ, MAPPED_CITY_LANE_OFFSET,
     aachenCityDrive, regionalCityDrive, winterCityDrive, cityTravelLaneSpans, laneSideOffset, mappedCityLane,
     placeOnTravelLane, findCollisionRecoveryPoint, pointInCityRect,
-    TouchInput, pressTouchPointer, releaseTouchPointer, releaseAllTouchPointers
+    TouchInput, pressTouchPointer, releaseTouchPointer, releaseAllTouchPointers, visiblePatrols
   } = game;
   const dt = 1 / 60;
   const { mkRun, route1 } = createFixtures(game);
@@ -98,6 +100,202 @@ export default function register(test, game) {
     });
   }
 
+  function preparePoliceEncounter() {
+    const { city, images } = createCity('aachen_start');
+    prepareCityUpdate(city, 'aachen_start', route1);
+    const run = mkRun(route1);
+    const indicators = [];
+    const stops = [];
+    Object.assign(city.bridge, {
+      runState: run,
+      onCollisionEvent: assert.fail,
+      onCityPoliceActive: active => indicators.push(active),
+      onCityPoliceStop: (offense, resolve) => stops.push({ offense, resolve })
+    });
+    const [patrol] = city.trafficCars.filter(car => car.route.isPolice);
+    const second = { ...patrol, sprite: sprite(695, 700) };
+    city.sirenGlows.set(second, sprite().setVisible(false));
+    city.trafficCars = [patrol, second];
+    patrol.sprite.setPosition(440, 550);
+    patrol.route = { ...patrol.route, path: [{ x: 440, y: 550 }, { x: 3200, y: 550 }] };
+    second.route = { ...patrol.route, path: [{ x: 695, y: 700 }, { x: 3200, y: 700 }] };
+    patrol.wpIndex = second.wpIndex = 1;
+    city.cameras = { main: {
+      worldView: { x: 400, y: 350, right: 750, bottom: 750 },
+      renderList: [patrol.sprite, second.sprite], shake() {}
+    } };
+    city.physics.world.pause = function () { this.isPaused = true; };
+    city.obstacleRects = city.obstacleCircles = city.cones = [];
+    city.intersections = [{ id: 'test', box: {
+      left: 540, right: 660, top: 460, bottom: 540, centerX: 600, centerY: 500, width: 120, height: 80
+    }, centerX: 600, centerY: 500 }];
+    city.trafficTimer = 8;
+    city.player.setPosition(538, 500).setRotation(Math.PI / 2);
+    city.carSpeed = 150;
+    city.wasd.W = { isDown: true };
+    delete city.handleCollision;
+    return { city, run, indicators, stops, patrol, second, images };
+  }
+
+  test('City patrol visibility requires a rendered sprite with positive overlap in the camera', () => {
+    const { city, patrol, second } = preparePoliceEncounter();
+    const camera = city.cameras.main;
+    patrol.sprite.setPosition(384, 500);
+    assert.deepEqual(visiblePatrols(camera, city.trafficCars), [second]);
+    patrol.sprite.x += 1;
+    assert.deepEqual(visiblePatrols(camera, city.trafficCars), [patrol, second]);
+    camera.renderList = [second.sprite];
+    assert.deepEqual(visiblePatrols(camera, city.trafficCars), [second]);
+  });
+
+  test('City patrol routes are sparse and Alpine pass and Autohof traffic have no patrols', () => {
+    for (const preset of ['aachen_start', 'aachen_finish', 'muenchen_start', 'innsbruck_finish', 'montpellier_finish',
+      'hannover_messe', 'koeln_ring', 'ferry_denmark']) {
+      const { city } = createCity(preset);
+      const patrols = city.trafficCars.filter(car => car.route.isPolice);
+      assert.equal(patrols.length, 1, preset);
+      assert.equal(patrols[0].sprite.texture.key, 'npc_police');
+      assert.ok(patrols[0].route.path.length > 2);
+      assert.equal(city.sirenGlows.get(patrols[0]).visible, false);
+    }
+    for (const [preset, station] of [['alpine_pass'], ['charger_park', getChargerById('chg_aachener_land_ionity')]]) {
+      const { city } = createCity(preset, station);
+      assert.equal(city.sirenGlows.size, 0, preset);
+      assert.equal(city.startPolicePursuit({ kind: 'red_light' }), false, preset);
+    }
+  });
+
+  test('Visible patrol pursues a red-light violation, forces a stop, then approaches before one dialog', () => {
+    const { city, indicators, stops, patrol, second, images } = preparePoliceEncounter();
+    const glow = city.sirenGlows.get(patrol);
+    assert.equal(glow.visible, false);
+    city.renderedPatrols = visiblePatrols(city.cameras.main, city.trafficCars);
+    city.update(0, 50);
+    assert.deepEqual(indicators, [true]);
+    assert.equal(city.cleanRun, false);
+    assert.equal(glow.visible, true);
+    assert.equal(city.sirenGlows.get(second).visible, false);
+    assert.ok(patrol.sprite.x > 440);
+    assert.ok(city.carSpeed > 0);
+    assert.equal(city.bridge.paused, false);
+    assert.equal(stops.length, 0);
+    assert.equal(city.startPolicePursuit({ kind: 'zebra_crossing' }), false);
+
+    let frame = 1;
+    for (; city.carSpeed > 0 && frame < 100; frame++) {
+      const speed = city.carSpeed;
+      city.update(frame * 50, 50);
+      assert.ok(city.carSpeed < speed, 'held throttle cannot accelerate');
+      assert.equal(stops.length, 0);
+    }
+    assert.equal(city.carSpeed, 0);
+    for (; !images.some(image => image.texture.key === 'ped_police') && frame < 150; frame++) {
+      city.update(frame * 50, 50);
+      assert.equal(stops.length, 0);
+    }
+    const officer = images.find(image => image.texture.key === 'ped_police');
+    assert.ok(officer);
+    const start = { x: officer.x, y: officer.y };
+    for (; stops.length === 0 && frame < 200; frame++) city.update(frame * 50, 50);
+    assert.equal(city.bridge.paused, true);
+    assert.equal(city.physics.world.isPaused, true);
+    assert.equal(stops.length, 1);
+    assert.deepEqual(stops[0].offense, { kind: 'red_light' });
+    assert.ok(Math.hypot(officer.x - start.x, officer.y - start.y) > 0);
+    assert.ok(Math.abs(Math.hypot(officer.x - city.player.x, officer.y - city.player.y) - 24) < 1e-6);
+    for (let i = 0; i < 30; i++) city.update(0, 50);
+    assert.equal(stops.length, 1);
+    stops[0].resolve();
+    city.bridge.paused = false;
+    assert.deepEqual(indicators, [true, false]);
+    assert.equal(glow.visible, false);
+    assert.equal(officer.destroyed, true);
+    city.update(0, 50);
+    assert.ok(city.carSpeed > 0);
+    assert.equal(city.startPolicePursuit({ kind: 'zebra_crossing' }), false);
+  });
+
+  test('Red light and zebra entry without a patrol in the rendered view leave run accounting untouched', () => {
+    for (const kind of ['red_light', 'zebra_crossing']) {
+      const { city, run, indicators, stops } = preparePoliceEncounter();
+      const camera = city.cameras.main;
+      camera.worldView.x = 525;
+      camera.renderList = [city.trafficCars[0].sprite];
+      city.renderedPatrols = visiblePatrols(camera, city.trafficCars);
+      assert.deepEqual(city.renderedPatrols, []);
+      if (kind === 'zebra_crossing') {
+        city.zebras = city.intersections;
+        city.intersections = [];
+        city.pedestrians = [{ isCrossing: true, sprite: sprite(600, 535), speed: 31, crossTarget: { x: 600, y: 560 } }];
+      }
+      const before = structuredClone(run);
+      city.update(0, 50);
+      assert.ok((kind === 'red_light' ? city.wasInInter : city.wasInZebra).has('test'));
+      assert.equal(city.cleanRun, true);
+      assert.equal(city.bridge.paused, false);
+      assert.ok(city.carSpeed > 150);
+      assert.deepEqual(run, before);
+      assert.deepEqual(indicators, []);
+      assert.deepEqual(stops, []);
+      city.trafficCars[0].sprite.setPosition(539, 550);
+      city.renderedPatrols = visiblePatrols(camera, city.trafficCars);
+      assert.equal(city.renderedPatrols.length, 1);
+      city.update(50, 50);
+      assert.deepEqual(indicators, [], 'a patrol coming into view after entry cannot witness it');
+    }
+  });
+
+  test('A witnessed traffic accident opens its specific charge only after stopping', () => {
+    const { city, run, indicators, stops } = preparePoliceEncounter();
+    city.intersections = [];
+    city.renderedPatrols = visiblePatrols(city.cameras.main, city.trafficCars);
+    city.handleCollision('cyclist', 560, 500, 50);
+    assert.equal(run.collisionsCount, 1);
+    assert.deepEqual(indicators, [true]);
+    assert.deepEqual(stops, []);
+    assert.equal(city.bridge.paused, false);
+    assert.equal(city.carSpeed, 150);
+    for (let frame = 0; !stops.length && frame < 200; frame++) city.update(frame * 50, 50);
+    assert.equal(city.carSpeed, 0);
+    assert.equal(stops.length, 1);
+    assert.equal(stops[0].offense.kind, 'cyclist');
+    assert.equal(stops[0].offense.playerAtFault, true);
+    assert.match(stops[0].offense.reason, /Seitenabstand/);
+    assert.equal(run.collisionsCount, 1);
+  });
+
+  test('A blocked patrol still confronts the stopped player on foot', () => {
+    const { city, patrol } = preparePoliceEncounter();
+    city.renderedPatrols = [patrol];
+    city.startPolicePursuit({ kind: 'red_light' });
+    const pursuit = city.police;
+    for (let frame = 0; frame < 63; frame++) {
+      assert.equal(pursuit.step(0.05, city.player, true, () => true, () => false), false);
+    }
+    assert.equal(patrol.sprite.x, 440);
+    assert.equal(pursuit.officer, undefined);
+    let confronted = false;
+    for (let frame = 0; !confronted && frame < 100; frame++) {
+      confronted = pursuit.step(0.05, city.player, true, () => true, () => false);
+    }
+    assert.ok(confronted);
+    assert.ok(pursuit.officer);
+  });
+
+  test('Property damage never starts a pursuit even with a patrol in view', () => {
+    const { city, run, indicators, stops } = preparePoliceEncounter();
+    city.preset = 'koeln_ring';
+    city.renderedPatrols = visiblePatrols(city.cameras.main, city.trafficCars);
+    for (const contact of ['water', 'worldEdge', { x: 570, y: 540, w: 25, h: 25 }, circleAt(570, 540, 8)]) {
+      city.hitProperty(contact, 200);
+    }
+    assert.equal(city.damageEvents.length, 4);
+    assert.equal(run.collisionsCount, 0);
+    assert.equal(city.bridge.paused, false);
+    assert.deepEqual(indicators, []);
+    assert.deepEqual(stops, []);
+  });
+
   test('city steering uses the run car and current weather while snow still enables wet visuals', () => {
     const { city } = createCity('aachen_start');
     prepareCityUpdate(city, 'aachen_start', route1);
@@ -137,7 +335,7 @@ export default function register(test, game) {
     city.trafficCars = [];
     city.bridge.touch = TouchInput;
     const run = mkRun(route1);
-    Object.assign(city.bridge, { runState: run, onPoliceViolation: assert.fail, onCityStressChanged: assert.fail });
+    Object.assign(city.bridge, { runState: run, onCityPoliceStop: assert.fail, onCityStressChanged: assert.fail });
     t.after(releaseAllTouchPointers);
     const before = structuredClone(run);
     const rotation = city.player.rotation;
@@ -901,29 +1099,19 @@ export default function register(test, game) {
     assert.deepEqual(city.damageEvents, [evaluatePropertyDamage(200)]);
   });
 
-  test('A hard contact with traffic also uses the departure grace once', () => {
-    const city = new CityDriveScene();
+  test('Aachen traffic accidents count without consuming the first hard property contact', () => {
+    const { city } = createCity('aachen_start');
     const run = mkRun(route1);
-    const collisions = [];
-    city.bridge = { runState: run, paused: false, onCollisionEvent: info => collisions.push(info) };
-    city.player = sprite(100, 100);
-    city.add = { circle: sprite };
-    city.time = { delayedCall() { return { remove() {} }; } };
+    Object.assign(city.bridge, { runState: run, onCollisionEvent: assert.fail, onCityPoliceStop: assert.fail });
     city.cameras = { main: { shake() {} } };
-    city.physics = { world: { pause() {} } };
+    delete city.handleCollision;
 
     city.carSpeed = 230;
-    city.handleCollision('car', 100, 85, 10);
+    city.handleCollision('car', city.player.x, city.player.y - 15, 10);
     assert.equal(city.carSpeed, 0);
     assert.equal(city.bridge.paused, false);
-    assert.equal(run.collisionsCount, 0);
-    assert.deepEqual(collisions, []);
-
-    city.carSpeed = 230;
-    city.handleCollision('car', 100, 85, 10);
-    assert.equal(city.bridge.paused, true);
-    assert.equal(collisions[0].playerAtFault, true);
     assert.equal(run.collisionsCount, 1);
+    assert.ok(!run.aachenDepartureGraceUsed);
   });
 
   test('The hard-contact protection is limited to the first Level 1 city departure', () => {
@@ -1051,39 +1239,36 @@ export default function register(test, game) {
     assert.ok(!capsuleOverlapsRect(vehicleCapsule(city.player.x, city.player.y, city.player.rotation), parked));
   });
 
-  test('Cars, cyclists and pedestrians keep their fault handling and scoring path', () => {
-    for (const [kind, speed, otherY, otherSpeed, atFault] of [
-      ['car', 60, 115, 120, false], ['car', 230, 85, 10, true],
-      ['cyclist', 60, 85, 10, true], ['pedestrian', 120, 85, 10, true]
+  test('City traffic accidents score with or without fault while an off-camera patrol leaves no dialog', () => {
+    for (const [kind, speed, otherY, otherSpeed] of [
+      ['car', 60, 115, 120], ['car', 230, 85, 10], ['cyclist', 60, 85, 10], ['pedestrian', 120, 85, 10]
     ]) {
-      const city = new CityDriveScene();
-      city.preset = 'koeln_ring';
+      const { city } = createCity('koeln_ring');
       const run = mkRun();
-      let collision;
-      city.bridge = {
-        runState: run, paused: false, onCollisionEvent(info) { collision = info; },
+      Object.assign(city.bridge, {
+        runState: run, onCollisionEvent: assert.fail, onCityPoliceStop: assert.fail, onCityPoliceActive: assert.fail,
         onPropertyImpact: assert.fail
-      };
-      city.player = sprite(100, 100);
+      });
+      city.player.setPosition(100, 100).setRotation(0);
       city.cameras = { main: { shake() {} } };
-      city.physics = { world: { pause() {} } };
+      delete city.handleCollision;
       city.carSpeed = speed;
       city.handleCollision(kind, 100, otherY, otherSpeed);
-      assert.equal(collision.kind, kind);
-      assert.equal(collision.playerAtFault, atFault);
-      assert.equal(city.bridge.paused, true);
+      assert.equal(city.bridge.paused, false);
       assert.equal(city.carSpeed, 0);
-      assert.equal(run.collisionsCount, Number(atFault));
+      assert.equal(run.collisionsCount, 1);
+      assert.equal(run.incidentLog.length, 0);
+      assert.equal(city.cleanRun, false);
       assert.equal(run.propertyDamageEur, 0);
+      assert.ok(!city.police);
     }
   });
 
-  test('A city collision dialog resumes on free roadway with blinking grace and moving traffic', () => {
+  test('An unwitnessed city collision next recovers on free roadway with blinking grace and moving traffic', () => {
     const { city } = createCity('aachen_start');
     prepareCityUpdate(city, 'aachen_start', route1);
     const run = mkRun(route1);
-    const collisions = [];
-    Object.assign(city.bridge, { runState: run, onCollisionEvent: info => collisions.push(info) });
+    Object.assign(city.bridge, { runState: run, onCollisionEvent: assert.fail, onCityPoliceStop: assert.fail });
     city.cameras = { main: { shake() {} } };
     delete city.handleCollision;
 
@@ -1099,13 +1284,10 @@ export default function register(test, game) {
     city.carSpeed = 100;
     assert.equal(city.movePlayer(dt, 0), false);
     assert.equal(run.collisionsCount, 1);
-    assert.equal(collisions.length, 1);
-    assert.equal(collisions[0].playerAtFault, true);
-    for (let frame = 0; frame < 180; frame++) city.update(frame * 50, 50);
+    assert.equal(city.bridge.paused, false);
     assert.equal(city.player.x, hitAt.x);
     assert.equal(city.collisionGraceSec, 0);
 
-    city.bridge.paused = false;
     city.update(0, 50);
     const relocated = vehicleCapsule(city.player.x, city.player.y, city.player.rotation);
     assert.ok(city.player.x > hitAt.x);
@@ -1127,7 +1309,6 @@ export default function register(test, game) {
     city.hitProperty({ x: city.player.x, y: city.player.y, w: 15, h: 15 }, city.carSpeed);
     assert.deepEqual(city.damageEvents, []);
     assert.equal(run.collisionsCount, 1);
-    assert.equal(collisions.length, 1);
     assert.equal(city.bridge.paused, false);
     first.sprite.setPosition(trafficPosition.x, trafficPosition.y);
     for (let frame = 0; frame < 42; frame++) city.update(frame * 50, 50);
@@ -1139,7 +1320,6 @@ export default function register(test, game) {
     city.carSpeed = 100;
     assert.equal(city.movePlayer(dt, 0), false);
     assert.equal(run.collisionsCount, 2);
-    assert.equal(collisions.length, 2);
   });
 
   test('Blocked city traffic ghosts through other cars and static footprints after the deadlock timeout', () => {

@@ -184,6 +184,7 @@ export const AACHEN = {
   traffic: [
     { tex: 'npc_sedan_blue', speed: 98, path: ringTraffic(2) },
     { tex: 'npc_van_white', speed: 87, path: ringTraffic(10, true) },
+    { tex: 'npc_police', speed: 105, path: ringTraffic(0), police: true },
     { tex: 'npc_compact_green', speed: 93, path: [...juelicherStrasse, ...europaLoop.slice(1, 9)] },
     { tex: 'npc_sedan_blue', speed: 90, path: [point(3850, 2420), point(3670, 2250), ...[...adalbertsteinweg].reverse(),
       point(2780, 1410), ...juelicherStrasse] },

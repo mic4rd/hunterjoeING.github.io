@@ -67,6 +67,7 @@ export const INNSBRUCK = {
     { tex: 'npc_sedan_blue', speed: 97, path: points([183, 1240], [2180, 1240]) },
     { tex: 'npc_van_white', speed: 80, path: points([2225, 1240], [2110, 1240], [2110, 840], [650, 840], [650, 545]) },
     { tex: 'npc_compact_green', speed: 88, path: points([760, 430], [1090, 430], [1090, 840], [1510, 840], [1510, 1170]) },
+    { tex: 'npc_police', speed: 102, path: points([1800, 840], [1090, 840], [1090, 430], [650, 430], [650, 740]), police: true },
     { tex: 'cyclist_0', speed: 54, cyclist: true, path: points([715, 840], [1640, 840]) },
     { tex: 'cyclist_1', speed: 48, cyclist: true, path: points([920, 430], [650, 430], [650, 810]) }
   ]

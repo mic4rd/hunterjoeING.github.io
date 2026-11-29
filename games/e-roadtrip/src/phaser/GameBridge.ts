@@ -1,9 +1,9 @@
 import {
   ChargerStation,
   CityDrivePreset,
+  CityPoliceOffense,
   CollisionInfo,
   LevelConfig,
-  PoliceViolationKind,
   PassName,
   ProviderFilterMap,
   RunState,
@@ -60,7 +60,8 @@ export interface ERoadtripBridge {
   onCollisionEvent: (info: CollisionInfo) => void;
   onPropertyImpact: (damage: PropertyDamage) => void;
   onDestinationArrival: () => void;
-  onPoliceViolation: (kind: PoliceViolationKind) => void;
+  onCityPoliceActive?: (active: boolean) => void;
+  onCityPoliceStop: (offense: CityPoliceOffense, onResolved: () => void) => void;
   onBatteryDepleted: () => void;
 }
 

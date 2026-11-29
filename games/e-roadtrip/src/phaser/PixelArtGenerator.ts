@@ -117,12 +117,11 @@ function drawTopDownCarTexture(
   if (options?.isPolice) {
     ctx.fillStyle = '#1d4ed8';
     ctx.fillRect(6, 18, 20, 22);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(6, 25, 20, 2);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(9, 24, 6, 3);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(17, 24, 6, 3);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(6, 24, 20, 4);
+    ctx.fillStyle = '#334e80';
+    ctx.fillRect(8, 25, 6, 2);
+    ctx.fillRect(18, 25, 6, 2);
   }
 
   // Front LED headlights
@@ -922,6 +921,23 @@ export function generateAllPixelTextures(scene: Phaser.Scene): void {
   drawPedestrianTexture(scene, 'ped_adult_0', '#e11d48', false);
   drawPedestrianTexture(scene, 'ped_adult_1', '#0284c7', false);
   drawPedestrianTexture(scene, 'ped_child', '#facc15', true);
+  paintSoftSpot(scene, 'ped_police', 23, 23, ctx => {
+    ctx.fillStyle = '#172f53';
+    ctx.fillRect(5, 10, 13, 9);
+    ctx.fillRect(8, 17, 3, 4);
+    ctx.fillRect(13, 17, 3, 4);
+    ctx.fillStyle = '#496994';
+    ctx.fillRect(3, 11, 3, 6);
+    ctx.fillRect(17, 11, 3, 6);
+    ctx.fillStyle = '#edc7a7';
+    ctx.fillRect(8, 6, 7, 6);
+    ctx.fillStyle = '#233e63';
+    ctx.fillRect(7, 4, 9, 4);
+    ctx.fillStyle = '#a5c4e9';
+    ctx.fillRect(7, 8, 9, 1);
+    ctx.fillStyle = '#f6d471';
+    ctx.fillRect(13, 13, 2, 2);
+  });
 
   (['tesla', 'enbw', 'ewego', 'electra', 'ionity', 'ac_village', 'fastned', 'totalenergies', 'ac_dorfladen', 'atlante', 'vianeo', 'a22', 'neogy'] as ChargerNetwork[]).forEach(net => {
     drawChargerStallTexture(scene, net);
@@ -970,6 +986,7 @@ export function generateAllPixelTextures(scene: Phaser.Scene): void {
     'ped_adult_1',
     'ped_child',
     'ped_driver',
+    'ped_police',
     'streetlamp',
     'wheel_stop',
     'park_fountain',

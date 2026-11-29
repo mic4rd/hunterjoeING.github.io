@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { ChargerStation, CityDrivePreset, PoliceViolationKind } from '../types';
+import { ChargerStation, CityDrivePreset, CityPoliceOffense } from '../types';
 import { drivingGrip, passTravelHeading } from '../sim/AlpineDriving';
 import { PASS_FOLLOW_MIN_PER_SECOND, PASS_NEAR_MISS_STRESS, passOnIce } from '../sim/AlpineHazards';
 import { applyStress } from '../sim/PauseEffects';
@@ -37,6 +37,7 @@ import {
 import {
   capsuleOnRoad, COLLISION_GRACE_SEC, findCollisionRecoveryPoint, RECOVERY_TRAFFIC_CLEARANCE_PX, TRAFFIC_RECOVERY_RADIUS_PX
 } from './CityCollisionRecovery';
+import { brakeForPolice, CityPolicePursuit, POLICE_COOLDOWN_SEC, visiblePatrols } from './CityPolicePursuit';
 import { Rect } from './PlaceStyles';
 import { SoundFX } from './SoundFX';
 import { paintDrivingPlace, PaintedChargingBay, PlacePaint, setBayOccupied } from './PlacePainter';
@@ -135,8 +136,10 @@ export class CityDriveScene extends Phaser.Scene {
     reflection: Phaser.GameObjects.Image;
     headlight?: Phaser.GameObjects.Image;
     taillight?: Phaser.GameObjects.Image;
-    sirenGlow?: Phaser.GameObjects.Image;
   }> = [];
+  private sirenGlows = new Map<TrafficCarAgent, Phaser.GameObjects.Image>();
+  private renderedPatrols: TrafficCarAgent[] = [];
+  private police?: CityPolicePursuit;
   private isMobilePerf = false;
   private place!: PlacePaint;
   private surface!: SurfaceFx;
@@ -175,6 +178,7 @@ export class CityDriveScene extends Phaser.Scene {
     this.station = data.chargerId ? getChargerById(data.chargerId) : undefined;
     this.previewFx = !!data.previewFx;
     this.previewDriveSec = 0;
+    this.previewLock = false;
     this.roadWet = false;
     this.updateCoastalLight = undefined;
     this.passThrough = false;
@@ -196,7 +200,10 @@ export class CityDriveScene extends Phaser.Scene {
     this.propertyContacts.clear();
     this.cones = [];
     this.hitCones.clear();
-    this.violationCooldownSec = 1.2;
+    this.violationCooldownSec = 0;
+    this.police = undefined;
+    this.renderedPatrols = [];
+    this.sirenGlows.clear();
     this.completed = false;
     this.cleanRun = true;
     this.trafficCars = [];
@@ -277,6 +284,9 @@ export class CityDriveScene extends Phaser.Scene {
     }
     this.spawnEnvironmentAndProps();
     this.spawnTrafficAndPedestrians();
+    const camera = this.cameras.main;
+    const capturePatrols = () => { this.renderedPatrols = visiblePatrols(camera, this.trafficCars); };
+    if (this.sirenGlows.size) camera.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, capturePatrols);
     if (this.place.passRoad) this.passTraffic = new AlpinePassTraffic(this.place.passRoad, this);
     this.spawnPlayer();
     this.setupLightingAndWeather();
@@ -340,6 +350,8 @@ export class CityDriveScene extends Phaser.Scene {
     };
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, syncPhysicsPause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      camera.off(Phaser.Cameras.Scene2D.Events.POST_RENDER, capturePatrols);
+      if (this.police?.active) this.bridge.onCityPoliceActive?.(false);
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, syncPhysicsPause);
       if (this.resizeHandler) {
         this.scale.off('resize', this.resizeHandler);
@@ -465,9 +477,15 @@ export class CityDriveScene extends Phaser.Scene {
       const next = route.path[route.startIndex + 1];
       const rotation = Math.atan2(next.y - start.y, next.x - start.x) + Math.PI / 2;
       const sprite = this.add.image(start.x, start.y, route.tex).setDepth(7).setRotation(rotation);
-      this.trafficCars.push({
+      const agent = {
         sprite, route, wpIndex: route.startIndex + 1, currentSpeed: 0, holdLeft: 0, blockedSec: 0, ghostSec: 0, vx: 0, vy: 0
-      });
+      };
+      this.trafficCars.push(agent);
+      if (route.isPolice) {
+        const glow = this.add.image(start.x, start.y, 'light_glow_soft').setTint(0x38bdf8)
+          .setScale(0.92).setBlendMode(Phaser.BlendModes.ADD).setDepth(14.6).setVisible(false);
+        this.sirenGlows.set(agent, glow);
+      }
     }
 
     for (const { tex, wps, speed, zebraLink } of this.place.litePeds ?? []) {
@@ -679,7 +697,7 @@ export class CityDriveScene extends Phaser.Scene {
         return false;
       }
       for (const car of this.trafficCars) {
-        if (car.ghostSec > 0 || !capsulesOverlap(shape, trafficShape(car))) continue;
+        if ((car === this.police?.patrol && !this.police.active) || car.ghostSec > 0 || !capsulesOverlap(shape, trafficShape(car))) continue;
         this.handleCollision(car.route.isCyclist ? 'cyclist' : 'car', car.sprite.x, car.sprite.y, car.currentSpeed, travel);
         return false;
       }
@@ -723,6 +741,7 @@ export class CityDriveScene extends Phaser.Scene {
   private stepTraffic(dt: number): void {
     stepCityTraffic(dt, {
       cars: this.trafficCars,
+      controlledCar: this.police?.patrol,
       pedestrians: this.pedestrians,
       intersections: this.intersections,
       zebras: this.zebras,
@@ -744,18 +763,12 @@ export class CityDriveScene extends Phaser.Scene {
     otherSpeed: number,
     travel = this.travelHeading ?? this.player.rotation
   ): void {
-    if (this.collisionGraceSec > 0 || this.completed || this.bridge.paused) return;
+    if (this.collisionGraceSec > 0 || this.collisionRecoveryHeading !== undefined || this.completed || this.bridge.paused) return;
     if (Math.abs(this.carSpeed) < MIN_DAMAGE_IMPACT_PX_PER_SEC) {
       if (this.carSpeed !== 0) this.bumpFeedback();
       this.carSpeed = kind === 'obstacle' ? -this.carSpeed * 0.4 : 0;
       return;
     }
-    if (this.protectDepartureImpact(this.carSpeed, { x: otherX, y: otherY })) {
-      this.carSpeed = 0;
-      this.travelHeading = undefined;
-      return;
-    }
-
     const fault = evaluateCollisionFault(
       kind,
       this.player.x,
@@ -768,17 +781,19 @@ export class CityDriveScene extends Phaser.Scene {
     );
 
     this.collisionRecoveryHeading = this.carSpeed < 0 ? travel + Math.PI : travel;
+    const cityAccident = this.place?.cityGuide && kind !== 'obstacle';
+    if (cityAccident || fault.playerAtFault) {
+      this.cleanRun = false;
+      if (this.bridge.runState) this.bridge.runState.collisionsCount += 1;
+    }
+    this.cameras.main.shake(fault.playerAtFault ? 180 : 90, fault.playerAtFault ? 0.008 : 0.003);
+    SoundFX.bump();
+    if (cityAccident && (this.police?.active || this.startPolicePursuit({ kind, ...fault }))) return;
+
     this.carSpeed = 0;
     this.travelHeading = undefined;
     this.slidingOnProperty = false;
-    if (fault.playerAtFault) {
-      this.cleanRun = false;
-      if (this.bridge.runState) this.bridge.runState.collisionsCount += 1;
-      this.cameras.main.shake(180, 0.008);
-    } else {
-      this.cameras.main.shake(90, 0.003);
-    }
-    SoundFX.bump();
+    if (cityAccident) return;
     this.bridge.paused = true;
     this.physics.world.pause();
     this.bridge.onCollisionEvent({
@@ -795,16 +810,53 @@ export class CityDriveScene extends Phaser.Scene {
     this.cameras?.main?.shake(90, 0.002);
   }
 
-  private triggerPoliceStop(kind: PoliceViolationKind): void {
-    if (this.violationCooldownSec > 0 || this.completed || this.bridge.paused) return;
-    this.violationCooldownSec = 6.0;
-    this.carSpeed = 0;
+  private startPolicePursuit(offense: CityPoliceOffense): boolean {
+    if (!this.place?.cityGuide || this.violationCooldownSec > 0 || this.police || this.completed || this.bridge.paused) return false;
+    const patrol = this.renderedPatrols.reduce<TrafficCarAgent | undefined>((nearest, car) => {
+      const distance = (candidate: TrafficCarAgent) => Math.hypot(candidate.sprite.x - this.player.x, candidate.sprite.y - this.player.y);
+      return !nearest || distance(car) < distance(nearest) ? car : nearest;
+    }, undefined);
+    if (!patrol) return false;
+    this.police = new CityPolicePursuit(this, patrol, offense);
     this.cleanRun = false;
+    this.dwellInTargetSec = 0;
     SoundFX.alert();
-    this.cameras.main.flash(180, 30, 64, 175, true);
+    this.bridge.onCityPoliceActive?.(true);
+    this.updatePoliceLights();
+    return true;
+  }
+
+  private updatePoliceLights(): void {
+    for (const [patrol, glow] of this.sirenGlows) {
+      const lit = !!this.police?.active && this.police.patrol === patrol;
+      glow.setVisible(lit);
+      if (lit) glow.setPosition(patrol.sprite.x, patrol.sprite.y)
+        .setAlpha(Math.floor(this.trafficTimer * 7.5) % 2 === 0 ? 0.95 : 0.48);
+    }
+  }
+
+  private updatePolicePursuit(dt: number): void {
+    const pursuit = this.police;
+    if (!pursuit) return;
+    if (!pursuit.active) {
+      if (pursuit.returnToRoute(dt)) this.police = undefined;
+      return;
+    }
+
+    const confronted = pursuit.step(dt, this.player, this.carSpeed === 0,
+      shape => !!this.findPropertyBlock(shape), shape => this.trafficCars.some(car =>
+        car !== pursuit.patrol && car.ghostSec <= 0 && capsulesOverlap(shape, trafficShape(car))));
+    this.updatePoliceLights();
+    if (!confronted) return;
     this.bridge.paused = true;
     this.physics.world.pause();
-    this.bridge.onPoliceViolation(kind);
+    this.bridge.onCityPoliceStop(pursuit.offense, () => {
+      if (this.police !== pursuit) return;
+      pursuit.release();
+      this.violationCooldownSec = POLICE_COOLDOWN_SEC;
+      this.updatePoliceLights();
+      this.bridge.onCityPoliceActive?.(false);
+    });
   }
 
   private setupLightingAndWeather(): void {
@@ -894,7 +946,7 @@ export class CityDriveScene extends Phaser.Scene {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(13.1);
 
-    // NPC mirrored wet-road reflections + additive headlights / taillights / police siren lightbar
+    // NPC mirrored wet-road reflections and additive headlights and taillights
     this.npcVisuals = this.trafficCars.map(agent => {
       const reflection = this.add
         .image(agent.sprite.x, agent.sprite.y + 7, agent.sprite.texture.key)
@@ -904,7 +956,6 @@ export class CityDriveScene extends Phaser.Scene {
         .setDepth(2.4);
       let headlight: Phaser.GameObjects.Image | undefined;
       let taillight: Phaser.GameObjects.Image | undefined;
-      let sirenGlow: Phaser.GameObjects.Image | undefined;
       if (!agent.route.isCyclist) {
         headlight = this.add
           .image(agent.sprite.x, agent.sprite.y, 'headlight_cone')
@@ -921,16 +972,7 @@ export class CityDriveScene extends Phaser.Scene {
           .setBlendMode(Phaser.BlendModes.ADD)
           .setDepth(13);
       }
-      if (agent.route.isPolice) {
-        sirenGlow = this.add
-          .image(agent.sprite.x, agent.sprite.y, 'light_glow_soft')
-          .setTint(0x38bdf8)
-          .setScale(0.75)
-          .setAlpha(0.55)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(14.6);
-      }
-      return { agent, reflection, headlight, taillight, sirenGlow };
+      return { agent, reflection, headlight, taillight };
     });
 
     // Camera-local rain streaks & wet-asphalt splash rings (mobile-aware counts)
@@ -1108,8 +1150,7 @@ export class CityDriveScene extends Phaser.Scene {
       this.playerTaillight.setAlpha(braking ? 0.75 : 0.42);
     }
 
-    // NPC mirrored wet-road reflections, additive headlights, taillights & police siren lightbar
-    const sirenRed = Math.floor(t * 7.5) % 2 === 0;
+    // NPC mirrored wet-road reflections, additive headlights and taillights
     for (const nv of this.npcVisuals) {
       const sp = nv.agent.sprite;
       const fx = Math.sin(sp.rotation);
@@ -1128,11 +1169,6 @@ export class CityDriveScene extends Phaser.Scene {
         nv.taillight.setPosition(sp.x - fx * 20, sp.y - fy * 20);
         nv.taillight.setScale(stopped ? 0.52 : 0.36);
         nv.taillight.setAlpha(stopped ? 0.65 : 0.34);
-      }
-      if (nv.sirenGlow) {
-        nv.sirenGlow.setPosition(sp.x, sp.y);
-        nv.sirenGlow.setTint(sirenRed ? 0xef4444 : 0x38bdf8);
-        nv.sirenGlow.setAlpha(0.62);
       }
     }
 
@@ -1215,7 +1251,7 @@ export class CityDriveScene extends Phaser.Scene {
       return;
     }
     if (dt <= 0) return;
-    this.updateCollisionRecovery(dt);
+    if (!this.police?.active) this.updateCollisionRecovery(dt);
     this.bumpFeedbackSec = Math.max(0, this.bumpFeedbackSec - dt);
     this.violationCooldownSec = Math.max(0, this.violationCooldownSec - dt);
 
@@ -1267,8 +1303,8 @@ export class CityDriveScene extends Phaser.Scene {
     if (autoDrive) this.previewDriveSec -= dt;
     const up = this.cursors.up.isDown || this.wasd.W.isDown || touch.up || autoDrive;
     const down = this.cursors.down.isDown || this.wasd.S.isDown || touch.down;
-    const left = this.cursors.left.isDown || this.wasd.A.isDown || touch.left;
-    const right = this.cursors.right.isDown || this.wasd.D.isDown || touch.right;
+    const left = !this.police?.active && (this.cursors.left.isDown || this.wasd.A.isDown || touch.left);
+    const right = !this.police?.active && (this.cursors.right.isDown || this.wasd.D.isDown || touch.right);
     const brake = this.wasd.SPACE.isDown || touch.brake;
 
     if (Phaser.Input.Keyboard.JustDown(this.wasd.H) || touch.hornPressed) {
@@ -1290,7 +1326,9 @@ export class CityDriveScene extends Phaser.Scene {
     const maxFwd = this.place.slowZone?.(this.player) ? 125 : 230;
     const maxRev = -115;
     const previousSpeed = this.carSpeed;
-    if (!brake && up) {
+    if (this.police?.active) {
+      this.carSpeed = brakeForPolice(this.carSpeed, dt);
+    } else if (!brake && up) {
       this.carSpeed = this.carSpeed > maxFwd
         ? Math.max(maxFwd, this.carSpeed - 640 * grip * dt)
         : Math.min(maxFwd, this.carSpeed + 320 * grip * dt);
@@ -1366,11 +1404,7 @@ export class CityDriveScene extends Phaser.Scene {
       this.wasInInter,
       this.wasInZebra
     );
-    if (violation) {
-      this.triggerPoliceStop(violation);
-      this.updateTurnSignal(0, 0);
-      return;
-    }
+    if (violation) this.startPolicePursuit({ kind: violation });
 
     // Positionsdaten für die Verkehrs-Vorschau.
     if (new URLSearchParams(window.location.search).has('erpreview')) {
@@ -1473,6 +1507,11 @@ export class CityDriveScene extends Phaser.Scene {
     }
 
     this.updateCoastalLight?.(this.trafficTimer);
+    this.updatePolicePursuit(dt);
+    if (this.police?.active) {
+      this.updateTurnSignal(0, 0);
+      return;
+    }
     this.updateNavigationAndArrival(dt, onIce);
     const stopped = Math.abs(this.carSpeed) < CITY_STOP_SPEED_PX_PER_SEC;
     this.updateTurnSignal(stopped && !this.completed && !this.bridge.paused && !this.previewFx ? steering : 0, dt);
