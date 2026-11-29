@@ -2,6 +2,16 @@
 
 Ältere Session-Einträge in ihrer damaligen Fassung. Zurück zum [aktuellen Handoff](HANDOFF.md).
 
+### 2026-11-29 – Michi / Codex CLI · gpt-6.2-sol xhigh – AWD-Fahrbonus in Pass- und Stadtsequenzen (t240u)
+
+- **Branch und Stand** · `codex/eroadtrip-ux-quick`. SHA `119efbd` (**Orchestrator**, enthält AWD, Bordcomputer und Taycan 22 kW AC in einem Commit) · kein Commit durch Codex · Doku `d4c614c` · in den Fork gepusht, HEAD `47d98d8` · kein PR. [Teststand auf Fork-Pages](https://mic4rd.github.io/hunterjoeING.github.io/games/e-roadtrip/)
+- **Erledigt** · `AlpineDriving.ts` wählt den Grip nach Antrieb, Passbelag und Ketten oder nach Regen und Sturm im aktuellen Stadt-Wetterprofil. AWD hat auf Passschnee ohne Ketten, auf Passeis und bei Stadtfahrten in Regen oder Sturm mehr Grip. Die Kettenpflicht gilt auch mit AWD. `CityDriveScene` verwendet den Grip für Beschleunigung, Bremsen, Lenkung und das Nachziehen der Fahrtrichtung.
+- **Geprüft** · `npm run typecheck`, `npm run build`, `node --check` für Bundle und geänderte JS-/MJS-Dateien, `npm test` (235/235), Versionsprüfung gegen `upstream/main` und `git diff --check`. Die vier neuen Tests decken die Grip-Matrix, 4WD und unbekannte Antriebe, das aktuelle Stadtwetter und die Lenkrate ab.
+- **Browser** · `?erpreview=tracks` zeigt den Autohof Aachener Land mit Regen und Model Y Juniper in Headless Chrome bei 1280 × 800 und 390 × 844. Zwei PNGs in `/home/box/projects/shot/eroadtrip-ux/awd-grip-2026-11-29/`. Externe Anfragen gesperrt, 0 POSTs und 0 Seitenfehler. Für den Alpenpass gibt es keine direkte Browser-Vorschau.
+- **GitHub** · `gh issue list` und `gh pr list` geprüft. Upstream `hunterjoeING/hunterjoeING.github.io` hat 0 offene Issues und 0 offene PRs. Im Fork `mic4rd/hunterjoeING.github.io` sind Issues deaktiviert, 0 offene PRs.
+- **Version/Release-Eintrag geprüft** (`shared/releases.js`, Regel 10) · v0.7.0 bleibt unveröffentlicht. Der fünfte der fünf Stichpunkte enthält den AWD-Fahrbonus. Autor Michi · Sol 6.2.
+- **Offen** · **Orchestrator-Sichtprüfung:** `?erpreview=tracks` zeigt die Stadt, Regen und Grip sind auf den zwei PNGs nicht erkennbar. Eine Pass-Vorschau gibt es nicht. Die Grip-Werte sind per Test geprüft, nicht visuell.
+
 ### 2026-11-29 – Michi / Codex CLI · gpt-6.2-sol xhigh – Klickbarer Autobahn-Bordcomputer (t238u)
 
 - **Branch und Stand** · `codex/eroadtrip-ux-quick`. SHA `119efbd` (**Orchestrator**, enthält AWD, Bordcomputer und Taycan 22 kW AC in einem Commit) · kein Commit durch Codex · Doku `d4c614c` · in den Fork gepusht, HEAD `47d98d8` · kein PR. [Teststand auf Fork-Pages](https://mic4rd.github.io/hunterjoeING.github.io/games/e-roadtrip/)
