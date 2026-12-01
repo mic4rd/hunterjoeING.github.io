@@ -43,12 +43,12 @@ export function buildShowroomCabin(
   const flushGlazing = polo || taperedQuarter || id === 'mg4_standard';
   const apertures: Aperture[] = [
     // The sloping fastback screens end above the painted boot lip, clear of the fender crowns.
-    { from: tail + (juniper ? .030 : taperedQuarter ? .055 : .015), to: rearHeader - .012, breadth: juniper ? .91 : .88, kind: 'backlight' },
-    { from: frontHeader + .008, to: nose - .016, breadth: juniper ? .92 : .91, kind: 'windscreen' }
+    { from: tail + (juniper ? .030 : taperedQuarter ? .055 : .015), to: rearHeader - .012, breadth: juniper ? .947 : .88, kind: 'backlight' },
+    { from: frontHeader + .008, to: nose - .016, breadth: juniper ? .942 : .91, kind: 'windscreen' }
   ];
   if (profile.glassRoof) apertures.push({
     from: rearHeader + (taperedQuarter ? .018 : .055), to: frontHeader - (taperedQuarter ? .016 : .032),
-    breadth: taperedQuarter ? .85 : .67, kind: 'roof'
+    breadth: juniper ? .942 : taperedQuarter ? .85 : .67, kind: 'roof'
   });
   const [start, quarter, pillar, end] = sideGlass;
   // The Polo's C-pillar is the wide painted sail of the first Golf, raked over the arch.
@@ -64,6 +64,11 @@ export function buildShowroomCabin(
   }
   // The Polo's rear door glass ends against a broad, raked C-pillar.
   if (rearWindowRake) cuts.add(start + rearWindowRake);
+  if (juniper) {
+    // At most 84 mm between rail sections, also along the raked header reveals.
+    const count = Math.ceil((nose - tail) * halfLength / .084);
+    for (let i = 1; i < count; i++) cuts.add(tail + (nose - tail) * i / count);
+  }
   sections.forEach(({ z }, i) => {
     cuts.add(z);
     if (i > 0 && z - sections[i - 1].z > .20) cuts.add((z + sections[i - 1].z) / 2);
@@ -92,24 +97,33 @@ export function buildShowroomCabin(
       // Flush glazing spans a straight transverse section.
       // Roll the outer rail down to the side glass beyond the pane and seal.
       const roll = flushGlazing ? Math.max(0, (v - .92) / .08) : v;
-      const depth = z * halfLength + sweep * roll * roll;
+      const offset = juniper ? sweep * v * v * .32 : sweep * roll * roll;
+      const depth = z * halfLength + offset;
       // Blend into the actual deck at the two ends, including its fender crests.
-      const crown = Math.min(juniper ? .045 : flushGlazing ? .065 : .11, rise * .25) * (roll * roll * .45 + roll ** 4 * .55);
+      const crown = Math.min(juniper ? .030 : flushGlazing ? .065 : .11, rise * .25) * (roll * roll * .45 + roll ** 4 * .55);
       const deckRise = blend < 1 ? (1 - blend) * (sill(depth, v)[1] - deckHeight) : 0;
       // The painted rail stands just proud of the flush glazing, also from the far side.
       const rail = flushGlazing ? .012 * Math.max(0, Math.min(1, (v - .91) / .035)) * blend : 0;
+      const panelHeight = juniper ? h + deckRise + Math.min(0, rail - crown) : h - crown + deckRise + rail;
       if (hatchWrap) {
         const [x, , wrappedZ] = sill(z * halfLength, u);
-        return [u * w + (x - u * w) * hatchWrap, h - crown + deckRise + rail,
-          depth + (wrappedZ - z * halfLength) * hatchWrap];
+        const panelZ = depth + (wrappedZ - z * halfLength) * hatchWrap;
+        // A corner that turns forwards sits higher on the fastback rake. Otherwise
+        // the rail dives below the glass and exposes its underside in the side view.
+        const slope = (1 - t) * slopes[i] + t * slopes[i + 1];
+        const riseAlongHatch = Math.max(0, panelZ - sill(z * halfLength, 0)[2]) * slope / halfLength;
+        const reveal = .007 * Math.max(0, Math.min(1, (v - .947) / .030));
+        const footBlend = Math.min(1, (z - tail) / .045);
+        return [u * w + (x - u * w) * hatchWrap, panelHeight + footBlend * (riseAlongHatch + reveal), panelZ];
       }
-      return [u * w, h - crown + deckRise + rail, depth];
+      return [u * w, panelHeight, depth];
     };
     const side = (s: number, fraction: number): ShowroomPoint => {
       const edge = top(s);
       // The Juniper panes share straight transverse edges with the pillars at the window divisions.
       const camber = juniper ? 0 : .035 * Math.sin(Math.PI * fraction) * Math.min(1, rise / .35);
-      return [s * (shoulder[0] * (1 - fraction) + w * fraction + camber),
+      const upperWidth = hatchWrap ? Math.abs(edge[0]) : w;
+      return [s * (shoulder[0] * (1 - fraction) + upperWidth * fraction + camber),
         shoulder[1] - .024 + fraction * (edge[1] - shoulder[1] + .024),
         shoulder[2] + fraction * (edge[2] - shoulder[2])];
     };
@@ -131,7 +145,7 @@ export function buildShowroomCabin(
     if (!pane) return .68;
     const radius = Math.min(.034, (pane.to - pane.from) / 4);
     const corner = Math.min(1, (r.z - pane.from) / radius, (pane.to - r.z) / radius);
-    return pane.breadth - .15 * (1 - corner);
+    return pane.breadth - (juniper ? .052 : .15) * (1 - corner);
   };
   for (let i = 1; i < rings.length; i++) {
     const a = rings[i - 1], b = rings[i], mid = (a.z + b.z) / 2;
@@ -171,7 +185,20 @@ export function buildShowroomCabin(
         const atHeader = mid < pane.from + .047;
         const tint = pane.kind === 'windscreen' ? (atHeader ? 0x63828e : 0x496b7d)
           : pane.kind === 'backlight' ? 0x344e5f : 0x344b59;
-        glaze(pane.kind, tint, ...inner);
+        if (juniper) {
+          // A shallow transverse bow turns the screens around the black reveal.
+          const panePoint = (r: Ring, centre: ShowroomPoint, width: number, t: number): ShowroomPoint => {
+            const edge = r.top(s * width);
+            return [edge[0] * t, centre[1] + (edge[1] - centre[1]) * t * t,
+              centre[2] + (edge[2] - centre[2]) * t * t];
+          };
+          for (let j = 0; j < 5; j++) {
+            const l = j / 5, h = (j + 1) / 5;
+            const points = [panePoint(a, centreA, wa, l), panePoint(b, centreB, wb, l),
+              panePoint(b, centreB, wb, h), panePoint(a, centreA, wa, h)];
+            glaze(pane.kind, tint, ...(s > 0 ? points : points.reverse()));
+          }
+        } else glaze(pane.kind, tint, ...inner);
       } else if (taperedQuarter && mid > rearHeader - .012 && mid < frontHeader + .008) {
         // Dark transverse seals connect the three panes inside the painted roof rails.
         trim(0x253642, ...seal);

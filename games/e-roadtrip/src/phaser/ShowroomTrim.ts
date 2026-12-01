@@ -85,13 +85,6 @@ export function paintShowroomTrim(id: string, front: boolean): Uint32Array {
         shape(white, 31,24, 51,21, 60,15, 58,19, 52,24, 36,26);
         shape(ink, 0,55, 38,54, 50,51, 42,60, 0,61);
         break;
-      case 'tesla_model_y_lr':
-        shape(ink, 0,21, 39,21, 61,19, 64,20, 77,23, 75,26, 61,29, 38,29, 0,30);
-        shape(white, 0,23, 38,23, 60,21, 64,22, 69,23, 61,25, 38,27, 0,27);
-        shape(ink, 43,37, 63,33, 67,33, 63,39, 44,42);
-        shape(ice, 47,38, 61,35, 60,38, 47,40);
-        shape(graphite, 0,52, 34,52, 44,60, 63,58, 64,64, 0,64);
-        break;
       case 'xpeng_g6_lr':
         shape(ink, 0,21, 37,21, 59,18, 64,19, 76,23, 68,26, 40,29, 0,28);
         shape(white, 0,23, 37,23, 59,20, 64,22, 67,23, 56,25, 36,26, 0,26);
@@ -160,13 +153,6 @@ export function paintShowroomTrim(id: string, front: boolean): Uint32Array {
         shape(ruby, 0,24, 40,23, 62,20, 73,23, 67,26, 61,28, 58,35, 32,35, 31,32, 55,30, 56,26, 0,27);
         shape(red, 0,24, 40,23, 62,21, 68,23, 60,26, 57,33, 34,34, 34,32, 54,30, 55,25, 0,26);
         break;
-      case 'tesla_model_y_lr':
-        shape(graphite, 0,49, 42,49, 51,46, 63,51, 68,63, 0,63);
-        shape(ink, 0,51, 39,51, 48,57, 63,57, 57,61, 0,61);
-        shape(ink, 0,20, 47,20, 64,18, 78,22, 70,27, 63,29, 46,30, 0,30);
-        shape(ruby, 0,27, 48,26, 65,23, 73,23, 62,30, 43,34, 0,34);
-        shape(red, 0,28, 46,27, 62,25, 68,24, 61,28, 45,31, 0,31);
-        break;
       case 'xpeng_g6_lr':
         shape(graphite, 0,55, 39,55, 54,50, 64,50, 73,55, 64,64, 0,64);
         shape(ember, 45,52, 59,48, 63,49, 57,51);
@@ -198,7 +184,7 @@ export function paintShowroomTrim(id: string, front: boolean): Uint32Array {
         shape(red, 2,25, 43,25, 63,24, 73,24, 69,26, 59,28, 2,28);
         break;
     }
-    plate(id === 'tesla_model_y_lr' || id === 'porsche_taycan' ? 51 : 36);
+    plate(id === 'porsche_taycan' ? 51 : 36);
   }
   return pixels;
 }

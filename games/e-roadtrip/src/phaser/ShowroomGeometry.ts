@@ -80,15 +80,19 @@ const MODELS: Record<string, Model> = {
     headers: [2, 5], sideGlass: [-.68, -.48, -.12, .48], glassRoof: true, fenderRise: .065,
     shape: { crest: .88, crown: .018, wrap: .78, taper: .84, round: .4, cladding: 0, shoulder: .06 }
   },
-  // Juniper: the roof peaks over the front cabin and falls in one long rake to a lip
-  // above a short upright tail. Stations follow the Quicksilver side photo; the
-  // belt stays high and the tail face does not carry the cabin height rearward.
+  // Photo-fitted shoulder and roof rail widths (fraction of the body half-width).
+  // Tesla's EU Premium dimensions locate the axles, underbody and 255/45 R19 tires.
   tesla_model_y_lr: {
-    dimensions: [4790, 1921, 1624, 2890], frontOverhang: 885, clearance: .173, wheels: [1640, 359, 19, 7, .78], wheel: 'aero',
-    deck: [[-1, .90, 1.02], [-.94, .95, 1.055], [-.84, .985, 1.10], [-.70, 1, 1.135], [-.48, 1, 1.15], [-.22, .995, 1.135], [.02, .99, 1.105], [.24, .99, 1.055], [.42, 1, .985], [.58, .995, .86], [.78, .98, .77], [1, .90, .66]],
-    canopy: [[-.98, 0, .76], [-.90, .69, .755], [-.80, .78, .74], [-.70, .855, .725], [-.60, .915, .71], [-.48, .96, .70], [-.34, .985, .69], [-.18, 1, .685], [0, .995, .685], [.14, .965, .70], [.28, .90, .74], [.44, .76, .81], [.60, 0, .86]],
-    headers: [4, 9], sideGlass: [-.74, -.52, -.02, .50], glassRoof: true, fenderRise: .048,
-    shape: { crest: .90, crown: .03, wrap: .70, taper: .88, round: .40, cladding: .11, shoulder: .095 }
+    dimensions: [4790, 1921, 1624, 2890], frontOverhang: 889, clearance: .167, wheels: [1636, 356, 19, 7, .78], wheel: 'aero',
+    deck: [[-1, .913, 1.020], [-.91, .973, 1.075], [-.78, .994, 1.106], [-.58, 1, 1.146], [-.40, .982, 1.166],
+      [-.16, .969, 1.148], [.10, .966, 1.125], [.29, .974, 1.095], [.455, .990, 1.025], [.63, 1, .920],
+      [.80, .987, .816], [.93, .957, .735], [1, .911, .701]],
+    // One descending arc from the B-pillar to the lip. Rail breadth through the rear axle stays at .90.
+    canopy: [[-.974, 0, .878], [-.925, .684, .885], [-.84, .725, .894], [-.72, .782, .900],
+      [-.57, .851, .900], [-.43, .910, .895], [-.25, .973, .890], [-.145, .995, .887], [-.075, 1, .884],
+      [-.022, .996, .880], [.075, .969, .872], [.20, .881, .865], [.33, .767, .878], [.464, 0, .910]],
+    headers: [4, 9], sideGlass: [-.696, -.518, -.075, .426], glassRoof: true, fenderRise: .045,
+    shape: { crest: .83, crown: .026, wrap: .31, taper: .72, round: .40, cladding: .095, shoulder: .095 }
   },
   // Coupe-SUV: high roof that falls toward a full-width blade lamp.
   xpeng_g6_lr: {

@@ -1,5 +1,6 @@
 import type { VehicleSpec } from '../types';
 import { SHOWROOM_RIBS, showroomProfile, type ShowroomPoint } from './ShowroomGeometry';
+import { createJuniper } from './ShowroomJuniper';
 import { showroomGlass } from './ShowroomGlass';
 import { buildShowroomCabin } from './ShowroomCabin';
 import { BONNET_EDGE, BUMPER_CORNER, paintShowroomTrim, TRIM_HEIGHT, type TrimUV } from './ShowroomTrim';
@@ -17,12 +18,12 @@ function litColor(hex: number, light: number): RGB {
 
 export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
   const p = showroomProfile(vehicle);
+  if (vehicle.id === 'tesla_model_y_lr') return createJuniper(vehicle, p);
   const L = p.halfLength;
   const W = p.halfWidth;
   const clearance = p.clearance ?? p.tire * .68;
   const ev6 = vehicle.id === 'kia_ev6_gtline';
   const mg4 = vehicle.id === 'mg4_standard';
-  const juniper = vehicle.id === 'tesla_model_y_lr';
   const faces: ShowroomFace[] = [];
   const face = (color: RGB, ...points: ShowroomPoint[]) => faces.push({ color, points });
   const fill = (hex: number, ...points: ShowroomPoint[]) => face(litColor(hex, 1), ...points);
@@ -134,8 +135,7 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
       const mgSill = mg4 && !insideArch && a.z >= p.rearAxle && b.z <= p.frontAxle;
       const bowl = (part: typeof a, floor: number) => {
         // The MG's lower door skin meets the rising dark sill on the same vertices.
-        const height = juniper ? .17 + .20 * Math.max(0, 1 - ((part.z - p.rearAxle) / 2) ** 2)
-          : mgSill ? p.shape.cladding + .14 * Math.max(0, 1 - ((part.z / L + .2) / .68) ** 2) : .18 + .10 * Math.abs(part.z / L);
+        const height = mgSill ? p.shape.cladding + .14 * Math.max(0, 1 - ((part.z / L + .2) / .68) ** 2) : .18 + .10 * Math.abs(part.z / L);
         return part.flank(s, Math.max(floor, clearance + height));
       };
       const bowlA = bowl(a, baseA), bowlB = bowl(b, baseB);
@@ -144,13 +144,7 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
       sidePaint(1.08 * roll, a.top(s), b.top(s), midB, midA);
       sidePaint(.94 * roll, midA, midB, bowlB, bowlA);
       if (mgSill) fill(0x283239, bowlA, bowlB, lowB, lowA);
-      else if (juniper && !insideArch) {
-        // The rising lower-door fold meets a continuous moulding along the sill and bumper corners.
-        const rocker = (part: typeof a) => part.flank(s, clearance + p.shape.cladding);
-        const rockerA = rocker(a), rockerB = rocker(b);
-        sidePaint(.83 * roll, bowlA, bowlB, rockerB, rockerA);
-        fill(0x2c363c, rockerA, rockerB, lowB, lowA);
-      } else sidePaint(.74 * roll, bowlA, bowlB, lowB, lowA);
+      else sidePaint(.74 * roll, bowlA, bowlB, lowB, lowA);
       if (insideArch) {
         // A rolled arch lip follows the tire radially, including at its two ends.
         const axle = (a.z + b.z) / 2 < (p.frontAxle + p.rearAxle) / 2 ? p.rearAxle : p.frontAxle;
@@ -158,7 +152,7 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
           const ratio = radius / arch;
           return section(axle + (z - axle) * ratio).flank(s, p.tire + (h - p.tire) * ratio, -.009);
         };
-        const clad = juniper || vehicle.id === 'xpeng_g6_lr' || vehicle.id === 'mg4_standard';
+        const clad = vehicle.id === 'xpeng_g6_lr' || vehicle.id === 'mg4_standard';
         const radius = arch + (clad ? .042 : .022);
         face(clad ? litColor(0x36414b, 1) : litColor(vehicle.primaryColor, 1.08),
           moulding(a.z, baseA, arch), moulding(b.z, baseB, arch),
@@ -197,8 +191,8 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
     // Sill and flush handles follow the local side, including the rising hatchback waist.
     const sill = (z: number, h: number) => section(z).flank(s, h, -.011);
     const rear = p.rearAxle + arch + .02, front = p.frontAxle - arch - .02;
-    if (!juniper) face(litColor(vehicle.accentColor, .43), sill(rear, clearance + .06), sill(front, clearance + .064), sill(front, clearance + .032), sill(rear, clearance + .02));
-    if (p.shape.cladding > 0 && !mg4 && !juniper) {
+    face(litColor(vehicle.accentColor, .43), sill(rear, clearance + .06), sill(front, clearance + .064), sill(front, clearance + .032), sill(rear, clearance + .02));
+    if (p.shape.cladding > 0 && !mg4) {
       const rocker = clearance + p.shape.cladding;
       fill(0x1b242c, sill(rear, rocker), sill(front, rocker + .012), sill(front, clearance), sill(rear, clearance));
     }
@@ -226,28 +220,20 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
     const seam = (z: number, h: number) => section(z * L).flank(s, h, -.018);
     for (const joint of quarter === null ? [pillar] : [quarter, pillar]) {
       const doorTop = section(joint * L).top(s)[1] - .025;
-      const overRearArch = joint === quarter && (juniper || mg4 || vehicle.id === 'xpeng_g6_lr');
+      const overRearArch = joint === quarter && (mg4 || vehicle.id === 'xpeng_g6_lr');
       const bottomZ = overRearArch ? (p.rearAxle + .78 * arch) / L : joint - .03;
       const bottomH = overRearArch ? archHeight(bottomZ * L) + .055 : clearance + .1;
       const shoulder = doorTop - .17;
       const waist = joint - .010;
       body(.78, seam(joint, doorTop), seam(joint + .008, doorTop),
         seam(waist + .008, shoulder), seam(waist, shoulder));
-      let seamZ = waist, seamH = shoulder;
-      if (juniper) {
-        // Follow the convex door skin down to the rocker.
-        seamZ = (waist + bottomZ) / 2;
-        seamH = (shoulder + bottomH) / 2;
-        body(.76, seam(waist, shoulder), seam(waist + .008, shoulder), seam(seamZ + .008, seamH), seam(seamZ, seamH));
-      }
-      body(.76, seam(seamZ, seamH), seam(seamZ + .008, seamH), seam(bottomZ + .008, bottomH), seam(bottomZ, bottomH));
+      body(.76, seam(waist, shoulder), seam(waist + .008, shoulder), seam(bottomZ + .008, bottomH), seam(bottomZ, bottomH));
     }
     const shoulderLine: readonly (readonly number[])[] = {
       mg4_standard: [[-.72, .055], [-.1, .09], [.5, .075]],
       tesla_model_s_2015: [[-.7, .05], [.05, .06], [.55, .05]],
       vw_id3_pro: [[-.65, .04], [.05, .05], [.55, .04]],
       tesla_model_3_highland: [[-.62, .04], [.15, .045], [.6, .035]],
-      tesla_model_y_lr: [[-.75, .035], [-.4, .025], [-.06, .018], [.48, .022]],
       xpeng_g6_lr: [[-.7, .04], [.1, .045], [.6, .04]],
       kia_ev6_gtline: [[.55, .11], [0, .08], [-.4, .05], [-.56, .04]],
       vw_id7_tourer: [[-.88, .04], [-.15, .05], [.5, .04]],
@@ -265,7 +251,7 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
     }
     const kick = vehicle.id === 'kia_ev6_gtline' ? .22 : vehicle.id === 'porsche_taycan' ? .16 : .12;
     const creaseZ = vehicle.id === 'kia_ev6_gtline' ? -.45 : -.25;
-    if (!mg4 && !juniper) body(.76, sill(rear, clearance + kick), sill(creaseZ * L, clearance + .09),
+    if (!mg4) body(.76, sill(rear, clearance + kick), sill(creaseZ * L, clearance + .09),
       sill(front, clearance + .11), sill(creaseZ * L, clearance + .05));
     // Bonnet creases run out toward the lamps. A short Polo or G6 hood keeps a single ridge.
     const start = p.canopy[p.canopy.length - 1][0] * L;
@@ -323,7 +309,7 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
       panel(.71 * light, .14, 0);
     }
     fill(0x263038, ...ribs.map(u => fascia(u, 0)), part.flank(1, clearance), part.flank(-1, clearance));
-    if (end < 0 && (juniper || vehicle.id === 'vw_id3_pro')) {
+    if (end < 0 && vehicle.id === 'vw_id3_pro') {
       // The liftgate shut line turns in below the lenses and runs above the bumper plate.
       for (const s of [-1, 1]) {
         const lip = (u: number, t: number) => fascia(s * u, t, .009);
@@ -362,20 +348,6 @@ export function createShowroomCar(vehicle: VehicleSpec): ShowroomFace[] {
       [cx + .04, ch + .02, cz - .1], [cx - .04, ch + .02, cz - .1]);
   } else if (vehicle.id === 'kia_ev6_gtline') {
     roofWing(.16, .03, [[-1, 1]]);
-  } else if (juniper) {
-    // A body-coloured lip at the foot of the rear glass overhangs the dark light bar.
-    const root = section(p.canopy[0][0] * L), end = section(-L);
-    const lip = (u: number): ShowroomPoint => {
-      const [x, y, z] = end.top(u);
-      const lift = 1 - .85 * Math.abs(u) ** 6;
-      return [x, y + .048 * lift, z - .055 * lift];
-    };
-    for (let i = 1; i < ribs.length; i++) {
-      const l = ribs[i - 1], r = ribs[i];
-      const a = lip(l), b = lip(r);
-      body(1.10, root.top(l), root.top(r), b, a);
-      fill(0x303c44, a, b, end.top(r), end.top(l));
-    }
   } else if (vehicle.id === 'vw_id3_pro' || vehicle.id === 'xpeng_g6_lr' || vehicle.id === 'vw_id7_tourer') {
     roofWing(.12, .018, [[-.92, .92]]);
   }

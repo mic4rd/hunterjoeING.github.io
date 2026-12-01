@@ -4,6 +4,7 @@ import { createShowroomCar } from './ShowroomCar';
 import { showroomDeck, SHOWROOM_DENSITY, SHOWROOM_HEIGHT, SHOWROOM_WIDTH, showroomProfile, showroomProjection, wheelContacts } from './ShowroomGeometry';
 import { ShowroomRaster } from './ShowroomRaster';
 
+const JUNIPER_DENSITY = 2;
 const MIRROR_DENSITY = .5;
 // Crop the empty room above and below the compact turntable without changing its camera.
 const CARD_TOP = 228;
@@ -20,7 +21,8 @@ export class ShowroomView {
   private readonly art = layer();
   private readonly car = layer();
   private readonly mirror = layer(MIRROR_DENSITY);
-  private readonly raster = new ShowroomRaster(this.car);
+  private raster!: ShowroomRaster;
+  private bodyDensity = 0;
   private readonly mirrorRaster = new ShowroomRaster(this.mirror, MIRROR_DENSITY);
   private readonly models = new Map<VehicleSpec, ReturnType<typeof createShowroomCar>>();
   private mesh!: ReturnType<typeof createShowroomCar>;
@@ -35,6 +37,14 @@ export class ShowroomView {
   }
 
   setVehicle(vehicle: VehicleSpec): void {
+    const density = vehicle.id === 'tesla_model_y_lr' ? JUNIPER_DENSITY : 1;
+    if (this.bodyDensity !== density) {
+      this.bodyDensity = density;
+      this.car.canvas.width = SHOWROOM_WIDTH * density;
+      this.car.canvas.height = SHOWROOM_HEIGHT * density;
+      this.raster = new ShowroomRaster(this.car, density);
+      this.poseMesh = undefined;
+    }
     let mesh = this.models.get(vehicle);
     if (!mesh) {
       mesh = createShowroomCar(vehicle);
@@ -104,7 +114,10 @@ export class ShowroomView {
       pixelEllipse(ctx, point.x, point.y + shadowScale, 11 * shadowScale, 4 * shadowScale, '#18263077');
       pixelEllipse(ctx, point.x, point.y, 7 * shadowScale, 2 * shadowScale, '#182630bf');
     }
-    ctx.drawImage(this.car.canvas, 0, 0);
+    if (this.bodyDensity > 1) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.car.canvas, 0, 0, SHOWROOM_WIDTH, SHOWROOM_HEIGHT);
+    } else ctx.drawImage(this.car.canvas, 0, 0);
     ctx.restore();
     return true;
   }

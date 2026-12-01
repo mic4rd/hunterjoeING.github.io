@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { DomStub } from './dom-stub.mjs';
 import { createFixtures } from './fixtures.mjs';
@@ -502,32 +503,59 @@ export default function register(test, game) {
     }
   });
 
-  test('Polo and Juniper glazing gives the two hatches shorter bonnets and steeper backs than the Model 3', () => {
+  test('Polo hatch and Juniper fastback keep their distinct bonnet lengths and glazing', () => {
     function proportions(id) {
       const car = VEHICLES.find(vehicle => vehicle.id === id);
       const mesh = createShowroomCar(car);
       const pane = kind => mesh.filter(face => face.glass === kind).flatMap(face => face.points);
       const rear = pane('backlight').filter(([x]) => x === 0).sort((a, b) => a[2] - b[2]);
       const first = rear[0], last = rear.at(-1);
-      const { halfLength } = showroomProfile(car);
-      const screenBase = Math.max(...pane('windscreen').map(point => point[2]));
-      const doorGlass = pane('left').filter(point => Math.abs(point[2]) < .20);
+      const { halfLength, frontAxle } = showroomProfile(car);
+      const screen = pane('windscreen').filter(([x]) => x === 0).sort((a, b) => a[2] - b[2]);
+      const screenBase = screen.at(-1), screenTop = screen[0];
+      const doorGlass = pane('left').filter(point => Math.abs(point[2] + .18) < .05);
       assert.ok(doorGlass.length, id);
       return {
         rearSlope: (last[1] - first[1]) / (last[2] - first[2]),
-        bonnetFraction: (halfLength - screenBase) / (2 * halfLength),
+        screenAngle: Math.atan2(screenTop[1] - screenBase[1], screenBase[2] - screenTop[2]) * 180 / Math.PI,
+        bonnetFraction: (halfLength - screenBase[2]) / (2 * halfLength),
+        cowlBehindAxle: frontAxle - screenBase[2],
         beltHeight: Math.min(...doorGlass.map(point => point[1])),
+        windowTop: Math.max(...doorGlass.map(point => point[1])),
         panoramic: pane('roof').length > 0
       };
     }
     const polo = proportions('vw_id3_pro'), juniper = proportions('tesla_model_y_lr');
     const sedan = proportions('tesla_model_3_highland');
-    assert.ok(polo.rearSlope > juniper.rearSlope && juniper.rearSlope > sedan.rearSlope);
-    assert.ok(polo.bonnetFraction > .21);
-    assert.ok(polo.bonnetFraction < sedan.bonnetFraction && juniper.bonnetFraction < sedan.bonnetFraction);
-    assert.ok(juniper.beltHeight > sedan.beltHeight + .10);
+    assert.ok(polo.rearSlope > sedan.rearSlope);
+    assert.ok(polo.bonnetFraction > .21 && polo.bonnetFraction < sedan.bonnetFraction);
+    const backlightAngle = Math.atan(juniper.rearSlope) * 180 / Math.PI;
+    assert.ok(backlightAngle > 16 && backlightAngle < 21);
+    assert.ok(juniper.screenAngle > 24 && juniper.screenAngle < 28);
+    assert.ok(juniper.cowlBehindAxle > .38 && juniper.cowlBehindAxle < .48);
+    assert.ok(juniper.beltHeight > 1.12 && juniper.windowTop - juniper.beltHeight < .48);
     assert.equal(juniper.panoramic, true);
     assert.equal(polo.panoramic, false);
+  });
+
+  test('Juniper roof falls from the B-pillar over the broad rear axle to the spoiler', () => {
+    const car = VEHICLES.find(vehicle => vehicle.id === 'tesla_model_y_lr');
+    const profile = showroomProfile(car), mesh = createShowroomCar(car);
+    const points = mesh.flatMap(face => face.points);
+    const peak = points.filter(point => point[1] >= profile.roof - .001);
+    assert.ok(peak.length > 0 && peak.every(point => point[2] > -.30 && point[2] < -.07));
+    const at = (points, z) => points.filter(point => Math.abs(point[2] - z) < .04);
+    // Sample the rendered silhouette in metres, including the lip beyond the backlight.
+    for (const [z, min, max] of [
+      [-profile.halfLength, 1.05, 1.10], [-2, 1.15, 1.21], [-1.7, 1.24, 1.32],
+      [profile.rearAxle, 1.35, 1.41], [-.96, 1.47, 1.54], [-.54, 1.55, 1.61]
+    ]) {
+      const top = Math.max(...at(points, z).map(point => point[1]));
+      assert.ok(top > min && top < max, 'roof or spoiler at z=' + z);
+    }
+    const quarter = at(mesh.filter(face => face.glass === 'left').flatMap(face => face.points), -1.47);
+    const heights = quarter.map(point => point[1]);
+    assert.ok(heights.length && Math.max(...heights) - Math.min(...heights) < .16);
   });
 
   test('the Polo, MG4 and G6 roofs dip over the rear wheels', () => {
@@ -574,6 +602,52 @@ export default function register(test, game) {
       putImageData(image) { this.pixels = image.data; }
     };
   }
+
+  test('Juniper mesh fits the full exterior envelope and carries wide glass down to the hatch lip', () => {
+    const vehicle = VEHICLES.find(car => car.id === 'tesla_model_y_lr');
+    const profile = showroomProfile(vehicle), mesh = createShowroomCar(vehicle);
+    const points = mesh.flatMap(face => face.points);
+    const extent = (pts, axis) => {
+      const values = pts.map(point => point[axis]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    assert.deepEqual([2, 0, 1].map(axis => Math.round(extent(points, axis) * 1000)), [4790, 2129, 1624]);
+    assert.deepEqual([profile.halfTrack * 2000, profile.clearance * 1000], [1636, 167]);
+    const glass = mesh.filter(face => face.glass === 'backlight').flatMap(face => face.points);
+    for (const z of [-2.14, -1.47]) {
+      const section = glass.filter(point => Math.abs(point[2] - z) < .10);
+      assert.ok(extent(section, 0) > 1.60, 'rear glass breadth at z=' + z);
+    }
+    const roof = mesh.filter(face => face.glass === 'roof').flatMap(face => face.points);
+    assert.ok(extent(roof.filter(point => Math.abs(point[2] + 1) < .10), 0) > 1.58);
+  });
+
+  test('eight dealer rasters match 6fa4bbc across six main and mirrored poses', () => {
+    const expected = {
+      mg4_standard: 'ad9191a26799a0a9e16c194e9248e8ec3664737a011e90edc28b237f10bf1996',
+      tesla_model_s_2015: 'a07f479c7f9c2f82f5f5b8f04d972a1ef3d4b4616ae5268fb2eeccae939656c0',
+      vw_id3_pro: '041c0029384894b0f0beffd175ff8fad2244033c0e78b68222195021258e724d',
+      tesla_model_3_highland: '8a0bb911ac6204022b18362fda3d2306d6f55e876f25ded2fc1ff5a14cbadab1',
+      xpeng_g6_lr: '8c55e43ce254c2a8dd0ad70671922cf1bbafaf0753c6160a4a887a84656eb01c',
+      kia_ev6_gtline: '36fcb57ba41e905e770b56dda4428fcace790062f1cb3149d04827f6b72a75ef',
+      vw_id7_tourer: '3fd52fef954cf748926cb335d67d9da348a9aca9a77e060c62e4ab2c0ab73782',
+      porsche_taycan: '5d1f9bf3566b49a6cd3d873b7998067c837b1774adb1d41690475f071674be96',
+    };
+    const others = VEHICLES.filter(car => car.id !== 'tesla_model_y_lr');
+    assert.deepEqual(others.map(car => car.id).sort(), Object.keys(expected).sort());
+    for (const car of others) {
+      const hash = createHash('sha256'), ctx = rasterContext();
+      const mesh = createShowroomCar(car), main = new ShowroomRaster(ctx), mirror = new ShowroomRaster(ctx, .5);
+      for (const degrees of [0,36,90,180,216,270]) {
+        const yaw = degrees * Math.PI / 180;
+        main.draw(ctx, mesh, yaw);
+        hash.update(ctx.pixels);
+        mirror.draw(ctx, mesh, yaw, true);
+        hash.update(ctx.pixels);
+      }
+      assert.equal(hash.digest('hex'), expected[car.id], car.id);
+    }
+  });
 
   test('Polo and Juniper glass stays within the local roofline in every side-view pixel column', () => {
     const ctx = rasterContext(), raster = new ShowroomRaster(ctx);

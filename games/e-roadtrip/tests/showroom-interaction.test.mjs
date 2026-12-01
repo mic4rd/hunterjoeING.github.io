@@ -29,7 +29,10 @@ class CanvasStub extends EventTarget {
   getContext() {
     return {
       canvas: this, createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
-      drawImage: () => { this.drawCount++; },
+      drawImage(source, ...args) {
+        this.canvas.drawCount++;
+        this.canvas.lastLayer = [source.width, source.height, ...args, this.imageSmoothingEnabled];
+      },
       fillRect() {}, putImageData() {}, clearRect() {}, fill() {}, beginPath() {}, closePath() {},
       moveTo() {}, lineTo() {}, ellipse() {}, save() {}, restore() {}, clip() {}, scale() {}, translate() {}
     };
@@ -185,6 +188,8 @@ export default function register(test, game) {
     assert.match(html, /Tesla Model Y Long Range AWD \(Juniper\)/);
     assert.equal(canvas['aria-label'], `3D-Ansicht: ${juniper.name}`);
     assert.ok(canvas.drawCount > 0);
+    const hdLayer = [2112, 1536, 0, 0, 1056, 768, true];
+    assert.deepEqual(canvas.lastLayer, hdLayer);
     pointer(canvas, 'pointerdown', 1, 10);
     pointer(canvas, 'pointermove', 1, 60);
     wheel(canvas, -300);
@@ -217,6 +222,20 @@ export default function register(test, game) {
     assert.equal(slot.canvas, canvas);
     assert.equal(canvas['aria-label'], `3D-Ansicht: ${mg4.name}`);
     assert.deepEqual([ui.ownedVehicleView.orbit.yaw, ui.ownedVehicleView.orbit.zoom], [new ShowroomOrbit().yaw, 1]);
+    for (const other of VEHICLES.filter(car => car !== juniper)) {
+      render(other);
+      assert.deepEqual(canvas.lastLayer, [1056, 768, 0, 0, false], other.id);
+    }
+    render(juniper);
+    assert.deepEqual(canvas.lastLayer, hdLayer);
+    // Browsing can change density twice between animation frames, destroying the backing pixels.
+    const owned = ui.ownedVehicleView;
+    owned.view.setVehicle(mg4);
+    owned.view.setVehicle(juniper);
+    const previousDraws = canvas.drawCount;
+    render(juniper);
+    assert.ok(canvas.drawCount > previousDraws);
+    assert.deepEqual(canvas.lastLayer, hdLayer);
     render();
     assert.equal(slot, undefined);
     assert.equal(canvas.parent, undefined);
