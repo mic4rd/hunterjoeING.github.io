@@ -229,8 +229,11 @@ html[data-theme="dark"] .l4-active {
 
 @media (max-width: 430px) {
   .l4-crossing h3 small { display: inline; }
+  .l4-score-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .l4-score-breakdown strong { overflow-wrap: normal; }
+  .l4-score-breakdown small { display: block; white-space: nowrap; }
 }
 
 @media (max-width: 370px) {
-  .l4-score-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .l4-score-breakdown strong { font-size: .875rem; }
 }
