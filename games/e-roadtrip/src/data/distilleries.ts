@@ -54,9 +54,10 @@ export const DISTILLERIES = [
   distillery('glen_ord', 'Glen Ord', 'highlands', 'Muir of Ord', 34, 75, 24,
     'Am Rand der Black Isle entsteht The Singleton of Glen Ord. Aus der Brennerei von 1838 ist ein großer Malt-Standort geworden.',
     'https://www.malts.com/en/the-singleton/visit'),
+  // US Navy archive, Northern Barrage and Other Mining Activities, p. 65 (Base 17).
   distillery('dalmore', 'Dalmore', 'highlands', 'Alness', 4, 180, 250,
-    'Der zwölfendige Hirsch auf der Flasche geht auf eine alte Rettungslegende zurück. Im Ersten Weltkrieg hatten die Lagerhallen eine ganz andere Aufgabe. Dort wurden Seeminen gefertigt.',
-    'https://www.thedalmore.com/en/our-world/history-of-the-dalmore/', { privateTour: true, scoreBonus: 30 }),
+    'Der Hirschkopf auf der Flasche stammt aus dem Wappen der Mackenzies, denen Dalmore früher gehörte. Der Legende nach rettete ein Vorfahr des Clans 1263 König Alexander III. vor einem angreifenden Hirsch. Im Ersten Weltkrieg montierte die US Navy auf dem Gelände Seeminen.',
+    'https://www.thedalmore.com/en-gb/our-story/', { privateTour: true, scoreBonus: 30 }),
   distillery('glenmorangie', 'Glenmorangie', 'highlands', 'Tain', 0, 60, 27,
     'Die hohen Kupferhälse ragen rund fünf Meter auf. Die Brennerei vergleicht ihre Höhe mit einer Giraffe. Auf dem langen Weg nach oben kondensieren schwerere Dämpfe und fließen zurück.',
     'https://www.glenmorangie.com/pages/distillery-tours'),

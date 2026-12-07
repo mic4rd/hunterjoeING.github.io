@@ -145,7 +145,7 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
         Math.min(1, (carKg + trailerKg) / caravan.wishPayloadKg));
       time += check.delayMinutes;
       addStress(check.stress);
-      const fine = check.fine.court ? 'Gericht' : `${check.fine.amount} ${check.fine.currency}`;
+      const fine = check.fine.court ? 'Gericht' : `${check.fine.amount} ${check.fine.currency === 'GBP' ? '£' : '€'}`;
       const relief = left > 0 ? ` · ${left.toFixed(1)} kg ${shipped ? 'für 120 € nach Hause geschickt' : 'zurückgelassen'}` : '';
       result.events.push(`Gewichtskontrolle ${check.country} · ${fine} · Weiterfahrt erst nach Umladen · +${check.delayMinutes} Min.${relief}`);
     };

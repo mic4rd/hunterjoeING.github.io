@@ -1,10 +1,11 @@
 import { CROSSING_FERRY_NIGHT_EUR, CROSSING_FLEX_WAIT } from '../data/crossings';
 import { SCOTLAND_NODES, HOLIDAY_DAYS } from '../data/routes/scotlandTour';
+import type { Fine } from '../data/driveModes';
 import { DAY_MINUTES } from '../sim/CrossingRisk';
 import type { ScotlandResult, TourCrossingResult, TourDayResult, TourLegResult } from '../sim/ScotlandTour';
 import type { ScotlandScoreEntry } from '../sim/ScotlandLeaderboard';
 import { tourClock, tourDateLabel } from '../sim/TourDays';
-import { htmlText, wholeEuros } from './TripDisplay';
+import { htmlText } from './TripDisplay';
 
 export const SCOTLAND_SCORE_LABELS = {
   whisky: 'Whisky', stress: 'Stress', cost: 'Kosten', efficiency: 'Effizienz', time: 'Zeit', decisions: 'Entscheidungen'
@@ -24,6 +25,10 @@ export function decimal(value: number, digits = 1): string {
   return value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+export function scotlandMoney(amount: number, currency: Fine['currency'] = 'EUR'): string {
+  return `${decimal(amount, 0)} ${currency === 'GBP' ? '£' : '€'}`;
+}
+
 export function duration(minutes: number): string {
   const rounded = Math.round(minutes);
   return rounded >= 60 ? `${Math.floor(rounded / 60)} h ${rounded % 60} min` : `${rounded} min`;
@@ -38,7 +43,7 @@ export function crossingResultText(result: TourCrossingResult): string {
   return `${CROSSING_STATUS[result.status]} · ${tourClock(result.actualDeparture)} ab, ${tourClock(result.arrivalLocal)} an`
     + (offset > 0 ? ` (+${offset} ${offset === 1 ? 'Tag' : 'Tage'})` : '')
     + (result.status !== 'booked' ? ` · ${duration(result.waitMinutes)} Wartezeit` : '')
-    + (result.addedCostEur ? ` · ${wholeEuros(result.addedCostEur)} zusätzlich` : '')
+    + (result.addedCostEur ? ` · ${scotlandMoney(result.addedCostEur)} zusätzlich` : '')
     + (result.stress ? ` · +${result.stress} Stress` : '')
     + (result.delayMinutes ? ` · ${duration(result.delayMinutes)} Verzögerung auf der Anfahrt` : '')
     + (result.weatherDelayMinutes ? ` · Seegang: +${duration(result.weatherDelayMinutes)}` : '');
@@ -46,7 +51,7 @@ export function crossingResultText(result: TourCrossingResult): string {
 
 export function crossingConsequence(crossing: TourCrossingResult): string {
   return crossing.spec.kind === 'ferry'
-    ? `Verpasst: nächste Fähre in 24 h, neues Ticket (900–1.200 €), Stellplatz ca. ${CROSSING_FERRY_NIGHT_EUR} €, +25 Stress und ein Tourtag weniger.`
+    ? `Verpasst: nächste Fähre in 24 h, neues Ticket (900–1.200 €), Stellplatz ca. ${scotlandMoney(CROSSING_FERRY_NIGHT_EUR)}, +25 Stress und ein Tourtag weniger.`
     : `Flex-Fenster bis 60 min nach Abfahrt. Nächster Zug ohne Aufpreis, ${CROSSING_FLEX_WAIT.join('–')} min Wartezeit und +3 Stress. Bei Ticketverfall 250–400 £ und +10 Stress.`;
 }
 
@@ -58,15 +63,15 @@ function dayResult(day: TourDayResult): string {
       ${entry.road ? ` · ${entry.leg.distanceKm} km · ${tourClock(entry.arrival)} · ${Math.round(entry.road.endSocPct)} % Akku` : ''}
       ${entry.road?.breaks ? `<div>${entry.road.breaks} × Gassipause</div>` : ''}
       ${entry.road?.charges.map(charge => `<div>${htmlText(charge.name)} · ${decimal(charge.kwh)} kWh · ${duration(charge.minutes)}
-        · ${wholeEuros(charge.costEur)}${charge.uncouple ? ' · abkuppeln' : ''}</div>
+        · ${scotlandMoney(charge.costEur)}${charge.uncouple ? ' · abkuppeln' : ''}</div>
         ${charge.legend ? `<p class="l4-legend">${htmlText(charge.legend)}</p>` : ''}`).join('') ?? ''}
       ${entry.crossing ? `<div>${htmlText(crossingResultText(entry.crossing))}</div>` : ''}
-      ${entry.fine ? `<div class="l4-red">Blitzer ${entry.leg.country} · ${decimal(entry.fine.amount, entry.fine.amount % 1 ? 2 : 0)}
-        ${entry.fine.currency === 'GBP' ? '£' : '€'} · +6 Stress. Die Frau ist sauer.</div>` : ''}
+      ${entry.fine ? `<div class="l4-red">Blitzer ${entry.leg.country} · ${scotlandMoney(entry.fine.amount, entry.fine.currency)}
+        · +6 Stress. Die Frau ist sauer.</div>` : ''}
     </li>`).join('')}</ul>
     ${day.events.map(event => `<p>${htmlText(event)}</p>`).join('')}
     ${visit ? `<p><strong>${htmlText(visit.distillery.name)}</strong> · ${VISIT_STATUS[visit.status]}
-      ${visit.costEur ? ` · ${wholeEuros(visit.costEur)} Eintritt` : ''}</p>
+      ${visit.costEur ? ` · ${scotlandMoney(visit.costEur)} Eintritt` : ''}</p>
       ${visit.status === 'visited' ? `<button type="button" class="plan-tab" data-l4-distillery-card="${visit.distillery.id}">Destillerie kennenlernen</button>` : ''}` : ''}
     ${day.night ? `<p>${htmlText(day.night.label)}${day.night.kwh > 0 ? ` · ${decimal(day.night.kwh)} kWh über Nacht` : ''}</p>` : ''}
     <p>Stress am Abend ${Math.round(day.stress)} / 100</p>`;
@@ -85,7 +90,7 @@ export function renderScotlandSummary(result: ScotlandResult, scores: ScotlandSc
   return `<section class="plan-section l4-summary">
     <h2 tabindex="-1">Tourzusammenfassung</h2>
     <div class="l4-hero"><strong>${score.total}<small> / 1.000 Punkte</small></strong>
-      <p>${decimal(result.distanceKm, 0)} km · ${result.visits.length} Stempel · ${wholeEuros(result.prizeEur)} Preisgeld im Testlauf</p>
+      <p>${decimal(result.distanceKm, 0)} km · ${result.visits.length} Stempel · ${scotlandMoney(result.prizeEur)} Preisgeld im Testlauf</p>
       <p>${homeDay < HOLIDAY_DAYS ? 'Zurück in Aachen' : 'Verspätet in Aachen'} · ${tourDateLabel(homeDay)}, ${tourClock(result.homeMinute)}
         ${score.lateMinutes ? ` · ${duration(score.lateMinutes)} nach dem Zieltermin` : ''}</p>
     </div>
@@ -94,8 +99,8 @@ export function renderScotlandSummary(result: ScotlandResult, scores: ScotlandSc
         <meter min="0" max="100" value="${score.values[key]}">${Math.round(score.values[key])}</meter>
         <span>${Math.round(score.values[key])} / 100</span></div>`).join('')}</div>
     ${score.dalmoreBonus ? `<p>Dalmore-Privatführung · +${score.dalmoreBonus} Punkte</p>` : ''}
-    <p>Reisekosten ${wholeEuros(result.ledger.travelEur)} · Eintritte ${wholeEuros(result.ledger.visitsEur)} ·
-      Extras ${wholeEuros(result.ledger.extrasEur)} · Restbudget ${wholeEuros(result.budgetLeftEur)}</p>
+    <p>Reisekosten ${scotlandMoney(result.ledger.travelEur)} · Eintritte ${scotlandMoney(result.ledger.visitsEur)} ·
+      Extras ${scotlandMoney(result.ledger.extrasEur)} · Restbudget ${scotlandMoney(result.budgetLeftEur)}</p>
     <h3>Whisky-Pass</h3>
     ${result.visits.length ? `<ul class="l4-stamps">${result.visits.map(visit => `<li>${htmlText(visit.name)}</li>`).join('')}</ul>`
       : '<p>Der Pass hat noch keinen Stempel.</p>'}

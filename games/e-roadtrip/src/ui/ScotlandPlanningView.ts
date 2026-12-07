@@ -10,8 +10,8 @@ import { comboStatus, EMPTY_ONLY_MORNING_STRESS, modeConsumption, towingRangeKm 
 import { CAMPSITE, isDistilleryOpen, packingTotals, tourClock, tourDateLabel } from '../sim/TourDays';
 import { overloadPct } from '../sim/WeightCheck';
 import type { VehicleSpec } from '../types';
-import { htmlText, wholeEuros } from './TripDisplay';
-import { crossingConsequence, decimal, duration, legLabel } from './ScotlandSummary';
+import { htmlText } from './TripDisplay';
+import { crossingConsequence, decimal, duration, legLabel, scotlandMoney } from './ScotlandSummary';
 
 const UK_MOTORWAY = { roadType: 'motorway', country: 'UK' } as const;
 const selected = (value: boolean) => value ? ' selected' : '';
@@ -46,7 +46,7 @@ export function renderCombo(plan: ScotlandPlan, vehicle: VehicleSpec, caravan: C
       return `<article class="l4-card${isSelected && !isBlocked ? ' l4-selected' : ''}">
         <h3>${htmlText(item.name)}</h3>
         <p>${decimal(item.massReadyKg, 0)} kg leer · ${decimal(item.maxMassKg, 0)} kg zGM</p>
-        <p><strong>${wholeEuros(item.rentPerDayEur * HOLIDAY_DAYS)}</strong> für 14 Tage · ${wholeEuros(item.rentPerDayEur)}/Tag</p>
+        <p><strong>${scotlandMoney(item.rentPerDayEur * HOLIDAY_DAYS)}</strong> für 14 Tage · ${scotlandMoney(item.rentPerDayEur)}/Tag</p>
         <p>Komfort ${decimal(item.comfort, item.comfort % 1 ? 1 : 0)} / 5 · ${match.payloadKg} kg Zuladung</p>
         ${match.status === 'emptyOnly' ? '<p class="l4-badge l4-yellow">Nur leer: alles ins Auto</p>'
           : match.status === 'tight' && match.payloadKg < item.wishPayloadKg ? '<p class="l4-badge l4-yellow">Knappe Zuladung</p>' : ''}
@@ -113,7 +113,7 @@ export function renderCrossings(plan: ScotlandPlan, forecast: ScotlandResult, in
     </div>
     ${crossing ? `<article class="l4-card l4-crossing">
       <h3>${CROSSING_NAMES[chosen]} <small>${htmlText(crossing.spec.from)} → ${htmlText(crossing.spec.to)}</small></h3>
-      <p>${wholeEuros(crossing.ticketCostEur)} · ${duration(crossing.spec.fixedMinutes)} Überfahrt · ${chosen === 'dfds' ? 'Hundekabine' : 'Hund bleibt im Auto'}</p>
+      <p>${scotlandMoney(crossing.ticketCostEur)} · ${duration(crossing.spec.fixedMinutes)} Überfahrt · ${chosen === 'dfds' ? 'Hundekabine' : 'Hund bleibt im Auto'}</p>
       <div id="l4-risk" aria-live="polite">${renderCrossingRisk(crossing)}</div>
       <label class="l4-field" for="l4-cross-depart">Abfahrt am Tag ${index + 1} · <output id="l4-depart-output">${tourClock(departure)}</output></label>
       <input id="l4-cross-depart" type="range" min="300" max="900" step="5" value="${departure}">
@@ -144,7 +144,7 @@ export function renderRoadModes(stage: TourLegResult): string {
       return `<button type="button" class="l4-card l4-mode" data-l4-leg="${stage.leg.id}" data-l4-mode="${mode}"
         aria-pressed="${stage.mode === mode}">
         <strong>${driveModeName(stage.leg, mode)}</strong>
-        <span>${preview.speedKmh} km/h · ${decimal(preview.consumption)} kWh/100 km</span>
+        <span class="l4-mode-metrics"><span>${preview.speedKmh} km/h</span> <span>${decimal(preview.consumption)} kWh/100 km</span></span>
         <span>Ankunft <b>${tourClock(arrival)}${nextDay ? ' (+1 Tag)' : ''}</b></span>
         <span>${preview.charges.length} ${preview.charges.length === 1 ? 'Ladestopp' : 'Ladestopps'} · ${duration(preview.totalMinutes)}</span>
         <small>${preview.cameraChance ? `${Math.round(preview.cameraChance * 100)} % Blitzer-Risiko` : 'Kein Blitzer-Risiko'}</small>
@@ -173,8 +173,8 @@ export function renderTourDays(plan: ScotlandPlan, forecast: ScotlandResult, day
         <input id="l4-day-depart" type="time" min="04:30" max="15:00" step="300" value="${tourClock(planDay.departureMinute)}" required></label>
       ${result.night?.label.startsWith('Wohnwagen') ? `<label class="l4-field" for="l4-camp">Übernachtung im Wohnwagen
         <select id="l4-camp" class="er-select">
-          <option value="powered"${selected(planDay.powered)}>Mit Strom · ${CAMPSITE.poweredEur} € + ${CAMPSITE.hookupGbp} £</option>
-          <option value="unpowered"${selected(!planDay.powered)}>Ohne Strom · ${CAMPSITE.unpoweredEur} €</option>
+          <option value="powered"${selected(planDay.powered)}>Mit Strom · ${scotlandMoney(CAMPSITE.poweredEur)} + ${scotlandMoney(CAMPSITE.hookupGbp, 'GBP')}</option>
+          <option value="unpowered"${selected(!planDay.powered)}>Ohne Strom · ${scotlandMoney(CAMPSITE.unpoweredEur)}</option>
         </select></label>` : result.night ? `<p>${htmlText(result.night.label)}</p>` : ''}
     </div>
     ${day.distilleryIds.length ? `<label class="l4-field" for="l4-visit">Destillerie · letzte Tour um 16:00</label>
@@ -185,7 +185,7 @@ export function renderTourDays(plan: ScotlandPlan, forecast: ScotlandResult, day
       }).join('')}</select>
       ${distillery ? `<article class="l4-card l4-visit">
         <strong>${htmlText(distillery.name)}</strong>
-        <p>${REGION_NAMES[distillery.region]} · ${htmlText(distillery.place)} · ${distillery.tourMinutes} min · ${distillery.feeGbp} £ pro Person
+        <p>${REGION_NAMES[distillery.region]} · ${htmlText(distillery.place)} · ${distillery.tourMinutes} min · ${scotlandMoney(distillery.feeGbp, 'GBP')} pro Person
           ${distillery.privateTour ? ' · Privatführung' : ''}${distillery.scoreBonus ? ` · +${distillery.scoreBonus} Punkte` : ''}</p>
         ${result.visit?.status === 'late' ? '<p class="l4-red">Die letzte Tour ist mit diesem Zeitplan nicht erreichbar.</p>' :
           result.visit?.status === 'budget' ? '<p class="l4-red">Die Reisekasse reicht für diese Tour nicht.</p>' : ''}
@@ -205,7 +205,7 @@ export function renderDistilleryCard(distillery: DistillerySpec): string {
   return `<p>${REGION_NAMES[distillery.region]} · ${htmlText(distillery.place)}</p>
     <p>${htmlText(distillery.card)}</p>
     <p>${distillery.privateTour ? 'Privatführung' : 'Besichtigung'} · ${distillery.tourMinutes} min ·
-      ${distillery.feeGbp} £ pro Person · letzte Tour ${distillery.lastTourHour}:00 Uhr</p>
+      ${scotlandMoney(distillery.feeGbp, 'GBP')} pro Person · letzte Tour ${distillery.lastTourHour}:00 Uhr</p>
     ${distillery.scoreBonus ? `<p>+ ${distillery.scoreBonus} Punkte für den Whisky-Pass</p>` : ''}
     ${distillery.footFerryMinutes ? '<p>Zu Fuß auf die Insel und zurück. Der Wohnwagen bleibt am Stellplatz.</p>' : ''}
     <a href="${htmlText(distillery.sourceUrl)}" target="_blank" rel="noopener noreferrer">Quelle zur Destillerie ↗</a>`;

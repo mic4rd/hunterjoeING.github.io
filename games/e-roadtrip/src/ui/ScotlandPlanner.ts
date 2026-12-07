@@ -14,8 +14,8 @@ import type { LevelConfig, VehicleSpec } from '../types';
 import {
   crossingDayIndex, renderCombo, renderCrossingRisk, renderCrossings, renderDistilleryCard, renderTourDays
 } from './ScotlandPlanningView';
-import { renderScotlandScoreList, renderScotlandSummary } from './ScotlandSummary';
-import { htmlText, wholeEuros } from './TripDisplay';
+import { renderScotlandScoreList, renderScotlandSummary, scotlandMoney } from './ScotlandSummary';
+import { htmlText } from './TripDisplay';
 
 const SECTIONS = { combo: 'Gespann', crossing: 'Überfahrten', days: 'Tourtage' };
 type Section = keyof typeof SECTIONS;
@@ -107,7 +107,7 @@ export class ScotlandPlanner {
         ${htmlText(level.title)}${level.tour ? ' · Testvorschau' : !level.playable || level.order > unlockedLevel ? ' 🔒' : ''}</option>`).join('')}
       </select>
       <div class="plan-level-meta"><p class="plan-briefing">Testvorschau · 14 Tage im Juni</p>
-        <div class="er-budget-pill">Reisekasse <strong>${wholeEuros(this.level.startBudgetEur)}</strong></div></div></div>
+        <div class="er-budget-pill">Reisekasse <strong>${scotlandMoney(this.level.startBudgetEur)}</strong></div></div></div>
       ${this.summary ? content : `<div class="plan-step-bar"><div class="plan-tabs" role="group" aria-label="Planungsschritte">
         ${(Object.keys(SECTIONS) as Section[]).map(section => `<button class="plan-tab" type="button" data-l4-section="${section}"
           aria-pressed="${this.section === section}" ${blocked && section !== 'combo' ? 'disabled' : ''}>${SECTIONS[section]}</button>`).join('')}
