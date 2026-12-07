@@ -1,3 +1,6 @@
+import type { RoadType, TourCountry } from './data/driveModes';
+import type { ScotlandPlan, TourConfig } from './data/routes/scotlandTour';
+
 export type BatteryChemistry = 'NMC' | 'LFP';
 
 export type VehicleShape = 'hatchback' | 'sedan_aero' | 'suv' | 'touring' | 'sport';
@@ -169,6 +172,7 @@ export interface ChargerStation {
 }
 
 export interface ScoringWeights {
+  whisky?: number;
   time: number;       // default 0.30
   cost: number;       // default 0.25
   stress: number;     // default 0.20
@@ -257,6 +261,11 @@ export interface WifeDialogueDef {
 
 export interface LevelRouteLegSpec {
   edgeId: string;
+  roadType?: RoadType;
+  country?: TourCountry;
+  a9Section?: boolean;
+  fixedMinutes?: number;
+  drivesOnLeft?: boolean;
   reverse?: boolean;
   defaultTargetSpeedKmh: number;
   suggestedTargetSpeedKmh?: number;
@@ -325,6 +334,10 @@ export interface LevelConfig {
   destinationCityId: string;
   defaultRouteId: string;
   routeOptions: RouteOption[];
+  returnRouteOptions?: RouteOption[];
+  tour?: TourConfig;
+  caravanIds?: string[];
+  holidayDays?: 14;
   routeLegs: LevelRouteLegSpec[];
   passengers: PassengerGroup;
   scoringWeights: ScoringWeights;
@@ -355,6 +368,7 @@ export interface LegPlan {
 
 export interface TripPlan {
   vehicleId: string;
+  scotland?: ScotlandPlan;
   /** Outbound corridor. */
   selectedRouteId: string;
   /** Return corridor. Empty when the level has no return legs. Independent of the outbound choice. */

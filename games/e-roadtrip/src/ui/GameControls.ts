@@ -12,7 +12,8 @@ type MapAction = 'in' | 'out' | 'fit' | 'europe';
 interface GameControlCallbacks {
   setPaused: (value: boolean) => boolean;
   reset: () => void;
-  boardId: () => string;
+  boardId: () => string | undefined;
+  openLocalLeaderboard?: () => void;
   openDealer: () => void;
   canOpenDealer: () => boolean;
   touchEnabled: () => boolean;
@@ -40,9 +41,17 @@ export class GameControls {
     bind('btn-reset-campaign', () => this.fromMenu(() => this.reset.showModal()));
     bind('btn-cancel-reset', () => this.reset.close());
     bind('btn-confirm-reset', () => { this.reset.close(); this.actions.reset(); });
-    bind('btn-er-leaderboard', () => this.fromMenu(() => window.ArcadeScores?.openLeaderboardModal?.(actions.boardId())));
-    bind('btn-er-player', () => this.fromMenu(() => window.ArcadeScores?.openPlayerNameModal?.()));
-    bind('btn-er-feedback', () => this.fromMenu(() => window.ArcadeFeedback?.openModal('eroadtrip')));
+    bind('btn-er-leaderboard', () => this.fromMenu(() => {
+      const board = actions.boardId();
+      if (board) window.ArcadeScores?.openLeaderboardModal?.(board);
+      else actions.openLocalLeaderboard?.();
+    }));
+    bind('btn-er-player', () => {
+      if (actions.boardId()) this.fromMenu(() => window.ArcadeScores?.openPlayerNameModal?.());
+    });
+    bind('btn-er-feedback', () => {
+      if (actions.boardId()) this.fromMenu(() => window.ArcadeFeedback?.openModal('eroadtrip'));
+    });
     this.soundButton?.addEventListener('click', () => {
       window.ArcadeAudio?.toggleMute?.();
       this.updateSoundLabel();
@@ -77,6 +86,11 @@ export class GameControls {
   public openMenu(): void {
     this.updateSoundLabel();
     if (this.dealerButton) this.dealerButton.disabled = !this.actions.canOpenDealer();
+    const localOnly = !this.actions.boardId();
+    for (const id of ['btn-er-player', 'btn-er-feedback']) {
+      const button = document.getElementById(id);
+      if (button) button.hidden = localOnly;
+    }
     if (!this.paused) this.togglePause(false);
     this.menu.showModal();
   }

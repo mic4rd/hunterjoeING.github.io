@@ -1,6 +1,10 @@
 import { LevelConfig, LevelRouteLegSpec, PlannedStop, ScoringWeights } from '../types';
 import { HOTEL_AC, REST_AREA_STAY_MINUTES } from './events';
 import { ALPS_TO_GARDA_ROUTES } from './routes/alpsToGarda';
+import { CARAVANS } from './caravans';
+import {
+  HOME_DEADLINE_MINUTES, SCOTLAND_CONFIG, SCOTLAND_LEVEL_ID, SCOTLAND_OUTBOUND, SCOTLAND_RETURN, SCOTLAND_WEIGHTS
+} from './routes/scotlandTour';
 import { TUNNEL_CLOSURE_EVENT_ID } from '../sim/WinterTunnel';
 
 export const DEFAULT_SCORING_WEIGHTS: ScoringWeights = {
@@ -338,96 +342,39 @@ export const LEVELS: LevelConfig[] = [
   },
 
   {
-    id: 'level_4_scotland_highlands',
+    id: SCOTLAND_LEVEL_ID,
     order: 4,
-    title: 'Level 4: Scotland Highlands',
-    subtitle: 'DC-Ladewüste & langsame 22-kW-Dorflader',
-    badge: 'Kuratiertes Szenario · Struktur bereit',
+    title: 'Level 4: Schottland mit Wohnwagen',
+    subtitle: '14 Tage im Juni · North Coast 500 und Whisky',
+    badge: 'Testvorschau',
     playable: false,
-    regionLabel: 'Amsterdam → Highlands (3 Überfahrten)',
-    startBudgetEur: 42000,
+    regionLabel: 'Aachen → Schottland → Aachen',
+    startBudgetEur: 6000,
     rewardBaseEur: 11000,
-    departureTimeHour: 7.5,
-    targetArrivalMinutes: 860,
-    startCityId: 'amsterdam',
-    destinationCityId: 'edinburgh',
-    defaultRouteId: 'l4_route_a_eurotunnel',
-    routeOptions: [
-      {
-        id: 'l4_route_a_eurotunnel',
-        name: 'Route A · Eurotunnel & Ostküste (Calais → London → York)',
-        shortLabel: 'Eurotunnel M1',
-        highwaySummary: 'Calais → Eurotunnel → London → York',
-        description: 'Flacher Korridor mit guten IONITY/Tesla-Hubs, aber hoher Maut (95 €) & London-Stau.',
-        elevationProfile: 'Flachland',
-        trafficRisk: 'Hoch',
-        chargingDensity: 'Sehr dicht',
-        colorHex: 0x3b82f6,
-        legs: [
-          { edgeId: 'edge_amsterdam_calais', defaultTargetSpeedKmh: 100, weatherOverride: 'rain' },
-          { edgeId: 'edge_calais_london', defaultTargetSpeedKmh: 105, weatherOverride: 'fog' },
-          { edgeId: 'edge_london_york', defaultTargetSpeedKmh: 110, weatherOverride: 'rain' },
-          { edgeId: 'edge_york_edinburgh', defaultTargetSpeedKmh: 105, weatherOverride: 'fog' }
-        ],
-        defaultPlannedStops: [{ chargerId: 'chg_peterborough_ionity', legIndex: 2, targetSocPct: 82 }]
-      },
-      {
-        id: 'l4_route_b_lake',
-        name: 'Route B · Fähre Hoek & Lake District (M6 Westküste)',
-        shortLabel: 'Hoek + Lake Dist.',
-        highwaySummary: 'Hoek → Manchester → Lake District',
-        description: 'Hügeliger Lake District (+1.420 hm) und ab der Grenze fast nur noch 22-kW-Dorflader!',
-        elevationProfile: 'Bergig / Pässe',
-        trafficRisk: 'Mittel',
-        chargingDensity: 'Dünn / Anspruchsvoll',
-        colorHex: 0xf59e0b,
-        legs: [
-          { edgeId: 'edge_amsterdam_hoek', defaultTargetSpeedKmh: 100, weatherOverride: 'rain' },
-          { edgeId: 'edge_hoek_manchester', defaultTargetSpeedKmh: 105, weatherOverride: 'fog' },
-          { edgeId: 'edge_manchester_edinburgh', defaultTargetSpeedKmh: 100, weatherOverride: 'fog' }
-        ],
-        defaultPlannedStops: [{ chargerId: 'chg_cumbria_ac', legIndex: 2, targetSocPct: 75 }]
-      },
-      {
-        id: 'l4_route_c_newcastle',
-        name: 'Route C · DFDS Fähre IJmuiden → Newcastle & Küste',
-        shortLabel: 'Fähre Newcastle',
-        highwaySummary: 'Nordsee-Fähre → Newcastle → A1 Küste',
-        description: 'Kaum Stau und kurze Restfahrt, aber auf dem letzten Abschnitt nur ein kleiner 22-kW-Dorflader.',
-        elevationProfile: 'Hügelig',
-        trafficRisk: 'Niedrig',
-        chargingDensity: 'Dünn / Anspruchsvoll',
-        colorHex: 0x10b981,
-        legs: [
-          { edgeId: 'edge_amsterdam_newcastle', defaultTargetSpeedKmh: 65, weatherOverride: 'fog' },
-          { edgeId: 'edge_newcastle_edinburgh', defaultTargetSpeedKmh: 95, weatherOverride: 'fog' }
-        ],
-        defaultPlannedStops: [{ chargerId: 'chg_alnwick_ac', legIndex: 1, targetSocPct: 70 }]
-      }
-    ],
-    routeLegs: [
-      { edgeId: 'edge_amsterdam_calais', defaultTargetSpeedKmh: 100, weatherOverride: 'rain' },
-      { edgeId: 'edge_calais_london', defaultTargetSpeedKmh: 105, weatherOverride: 'fog' },
-      { edgeId: 'edge_london_york', defaultTargetSpeedKmh: 110, weatherOverride: 'rain' },
-      { edgeId: 'edge_york_edinburgh', defaultTargetSpeedKmh: 105, weatherOverride: 'fog' }
-    ],
+    departureTimeHour: 11,
+    targetArrivalMinutes: (SCOTLAND_CONFIG.holidayDays - 1) * 1440 + HOME_DEADLINE_MINUTES - 11 * 60,
+    startCityId: 'aachen',
+    destinationCityId: 'aachen',
+    defaultRouteId: 'dfds',
+    routeOptions: SCOTLAND_OUTBOUND,
+    returnRouteOptions: SCOTLAND_RETURN,
+    routeLegs: SCOTLAND_OUTBOUND[0].legs,
+    tour: SCOTLAND_CONFIG,
+    holidayDays: SCOTLAND_CONFIG.holidayDays,
+    caravanIds: CARAVANS.map(caravan => caravan.id),
     passengers: {
-      label: 'Entdecker-Duo',
+      label: 'Die Frau und der Hund',
       hasWife: true,
       childrenCount: 0,
-      hasDog: false,
+      hasDog: true,
       initialStress: 20,
       stressSensitivity: 1.2
     },
-    scoringWeights: { time: 0.20, cost: 0.20, stress: 0.25, efficiency: 0.25, decisions: 0.10 },
-    specialRulesSummary: [
-      'Kaum DC-Schnelllader im Norden: oft nur langsame Dorflader (AC 22 kW)',
-      'Maximale Reichweitenangst & Effizienz-Optimierung (25 % Gewicht!)'
-    ],
-    briefingText:
-      'Im Nebel der schottischen Highlands zählt jedes gesparte Watt – sonst hängst du stundenlang am Dorflader.',
-    eventPoolIds: ['evt_charger_defect', 'evt_rain_front'],
-    wifeDialogueIds: ['dlg_diesel_remark', 'dlg_tight_buffer']
+    scoringWeights: SCOTLAND_WEIGHTS,
+    specialRulesSummary: ['Wohnwagen für die ganze Tour mieten', 'Eine Destillerie pro Tag, danach im Wohnwagen schlafen'],
+    briefingText: 'Plane eine Rundreise mit der Frau und dem Hund. Am Freitagabend seid ihr wieder in Aachen.',
+    eventPoolIds: [],
+    wifeDialogueIds: []
   },
 
   {

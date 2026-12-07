@@ -34,7 +34,7 @@ export default function register(test, game) {
       for (const route of level.routeOptions) {
         const plan = createDefaultPlan(level, mg.id, route.id);
         assert.equal(plan.plannedStops.length, 0, route.id);
-        const chosenStop = { ...route.defaultPlannedStops[0] };
+        const chosenStop = { ...(route.defaultPlannedStops?.[0] ?? { chargerId: 'manual-test', legIndex: 0, targetSocPct: 80 }) };
         plan.plannedStops.push(chosenStop);
         assert.equal(createDefaultPlan(level, mg.id, route.id).plannedStops.length, 0, route.id);
 

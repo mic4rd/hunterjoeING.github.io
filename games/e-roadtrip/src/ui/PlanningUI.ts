@@ -180,7 +180,7 @@ export class PlanningUI {
           <select id="er-level-select" class="er-select" aria-label="Level auswählen">
             ${LEVELS.map(l => {
               const locked = !l.playable || l.order > save.unlockedLevelOrder;
-              return `<option value="${l.id}" ${l.id === level.id ? 'selected' : ''}>${l.title}${locked ? ' 🔒' : ''}</option>`;
+              return `<option value="${l.id}" ${l.id === level.id ? 'selected' : ''}>${l.title}${l.tour ? ' · Testvorschau' : locked ? ' 🔒' : ''}</option>`;
             }).join('')}
           </select>
           <div class="plan-level-meta">

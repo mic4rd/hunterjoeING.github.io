@@ -79,6 +79,8 @@ import { createPlayerPlan, loadPlayerRoute, rememberPlanningStops } from './ui/P
 import { planningPreviewView, STOPPS_PREVIEWS } from './ui/PlanningView';
 import { displayLiveSoc, displaySoc, htmlText, renderWinterRules, shortfallText } from './ui/TripDisplay';
 import { GameControls } from './ui/GameControls';
+import { isScotlandPreview, ScotlandPlanner, type ScotlandPreview } from './ui/ScotlandPlanner';
+import { SCOTLAND_LEVEL_ID } from './data/routes/scotlandTour';
 
 function createDefaultProviderFilter(): ProviderFilterMap {
   return {
@@ -109,6 +111,7 @@ class ERoadtripController {
 
   private plannerEl: HTMLElement;
   private planningUI: PlanningUI;
+  private scotlandUI: ScotlandPlanner;
   private pendingFollowUp: { eventId: string; chance: number } | null = null;
   private drivingHUD: DrivingHUD;
   private eventModal: EventModal;
@@ -252,6 +255,11 @@ class ERoadtripController {
       }
     });
 
+    this.scotlandUI = new ScotlandPlanner(this.plannerEl, {
+      onLevel: id => this.returnToPlanning(id),
+      onMap: legId => this.refreshScotlandMap(legId)
+    });
+
     if (new URLSearchParams(window.location.search).has('erpreview')) {
       const debugWindow = window as Window & { __erRun?: () => RunState | null };
       debugWindow.__erRun = () => this.bridge.runState;
@@ -329,7 +337,8 @@ class ERoadtripController {
       reset: () => this.resetCampaign(),
       openDealer: () => this.openDealer(),
       canOpenDealer: () => this.canOpenDealer(),
-      boardId: () => this.level.boardId ?? 'eroadtrip_l1',
+      boardId: () => this.level.tour ? undefined : this.level.boardId ?? 'eroadtrip_l1',
+      openLocalLeaderboard: () => this.scotlandUI.showLeaderboard(),
       touchEnabled: () => this.drivingHUD.isTouchVisible(),
       toggleTouch: () => this.drivingHUD.toggleTouchOverlay(),
       map: action => {
@@ -378,6 +387,11 @@ class ERoadtripController {
   }
 
   private renderPlanning(previewOpenChargerLeg?: number): void {
+    if (this.level.tour) {
+      this.scotlandUI.render(this.save.unlockedLevelOrder);
+      this.refreshScotlandMap();
+      return;
+    }
     this.bridge.planningMapFocus = this.planningUI.mapFocus;
     const forecast = evaluateTripPlan(this.level, this.plan);
     const mapScene = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
@@ -393,6 +407,23 @@ class ERoadtripController {
       this.bridge.showChargerStations,
       previewOpenChargerLeg
     );
+  }
+
+  private refreshScotlandMap(legId?: string): void {
+    const scotland = this.plan.scotland;
+    if (!scotland) return;
+    this.plan.vehicleId = scotland.vehicleId;
+    this.plan.selectedRouteId = scotland.outbound;
+    this.plan.returnRouteId = scotland.inbound;
+    this.bridge.planningMapFocus = 'route';
+    const legs = getActiveRouteLegs(this.level, this.plan);
+    if (legId) {
+      const index = legs.findIndex(leg => leg.edgeId === legId);
+      if (index >= 0) this.bridge.selectedLegIndex = index;
+    }
+    this.bridge.selectedLegIndex = Math.min(this.bridge.selectedLegIndex, legs.length - 1);
+    const map = this.game.scene.getScene('EuropeMapScene') as EuropeMapScene | undefined;
+    if (map?.scene.isActive()) map.refreshDynamicState();
   }
 
   private fitPlanningMap(): void {
@@ -424,6 +455,10 @@ class ERoadtripController {
     const activeLegs = getActiveRouteLegs(this.level, this.plan);
     const clamped = Math.max(0, Math.min(activeLegs.length - 1, legIndex));
     this.bridge.selectedLegIndex = clamped;
+    if (this.level.tour) {
+      this.refreshScotlandMap();
+      return;
+    }
     this.renderPlanning();
     if (this.bridge.planningMapFocus === 'stage') this.fitPlanningMap();
   }
@@ -1542,7 +1577,10 @@ class ERoadtripController {
   private openInitialScreen(): void {
     const query = new URLSearchParams(window.location.search);
     const preview = query.get('erpreview');
-    if (preview === 'dealer' || preview === 'dealer-tradein') {
+    if (isScotlandPreview(preview)) {
+      this.returnToPlanning(SCOTLAND_LEVEL_ID, undefined, preview);
+      this.scotlandUI.showInitialCard();
+    } else if (preview === 'dealer' || preview === 'dealer-tradein') {
       this.save = preview === 'dealer' ? migrateCampaignSave() : migrateCampaignSave({
         cashEur: 12800, ownedVehicleId: 'mg4_standard', unlockedLevelOrder: 2,
         completedLevels: { [FIRST_LEVEL_ID]: { bestScore: 700, bestMinutes: 789 } },
@@ -1616,7 +1654,7 @@ class ERoadtripController {
     this.eventModal.close();
     this.resultsUI.hide();
     this.setDrivingMode('hidden');
-    this.stageWrapEl.classList.remove('driving-active', 'finale-active');
+    this.stageWrapEl.classList.remove('driving-active', 'finale-active', 'l4-active');
     this.stageWrapEl.classList.add('dealer-active');
     this.plannerEl.classList.add('hidden');
     this.stopAllGameplayScenes();
@@ -1647,7 +1685,7 @@ class ERoadtripController {
     this.dealerReturnPlan = undefined;
   }
 
-  private returnToPlanning(levelId: string, previousPlan?: TripPlan): void {
+  private returnToPlanning(levelId: string, previousPlan?: TripPlan, preview?: ScotlandPreview): void {
     this.dealerLevel = undefined;
     this.dealerReturnPlan = undefined;
     this.dealer?.hide();
@@ -1664,12 +1702,21 @@ class ERoadtripController {
       ...previousPlan, vehicleId: carId,
       legPlans: previousPlan.legPlans.map(leg => ({ ...leg, targetSpeedKmh: snapSpeedKmh(leg.targetSpeedKmh, maxSpeed) }))
     } : createPlayerPlan(this.level, carId, this.save);
+    if (this.level.tour) {
+      const scotland = this.scotlandUI.open(this.level, getVehicleById(carId), preview);
+      this.plan.scotland = scotland;
+      this.plan.vehicleId = scotland.vehicleId;
+      this.plan.selectedRouteId = scotland.outbound;
+      this.plan.returnRouteId = scotland.inbound;
+      this.bridge.planningMapFocus = 'route';
+    }
     this.bridge.plan = this.plan;
 
     this.eventModal.close();
     this.resultsUI.hide();
     this.setDrivingMode('hidden');
-    this.stageWrapEl.classList.remove('driving-active', 'finale-active', 'dealer-active');
+    this.stageWrapEl.classList.remove('driving-active', 'finale-active', 'dealer-active', 'l4-active');
+    if (this.level.tour) this.stageWrapEl.classList.add('l4-active');
     this.plannerEl.classList.remove('hidden');
 
     this.stopAllGameplayScenes();
@@ -1679,6 +1726,11 @@ class ERoadtripController {
       this.refreshStageSize();
     });
   }
+}
+
+// Direct Scotland fixtures opt out of the shared score-summary request at page boot.
+if (isScotlandPreview(new URLSearchParams(window.location.search).get('erpreview'))) {
+  document.body.dataset.noLeaderboard = '1';
 }
 
 window.addEventListener('DOMContentLoaded', () => {

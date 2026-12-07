@@ -8,6 +8,7 @@ import {
   getEdgeById
 } from '../data/europeMap';
 import { MAP_BOUNDS } from '../data/europeGeoData.generated';
+import { SCOTLAND_CITIES } from '../data/scotlandMap';
 import {
   PIXEL_MAP_SCALE,
   ensureEuropePixelMapTexture,
@@ -525,7 +526,8 @@ export class EuropeMapScene extends Phaser.Scene {
   private drawCitiesAndLandmarks(): void {
     const pal = getMapThemePalette(this.currentIsLight);
     const levelCityIds = new Set<string>();
-    this.bridge.level.routeOptions.forEach(opt => {
+    const level = this.bridge.level;
+    [...level.routeOptions, ...(level.returnRouteOptions ?? [])].forEach(opt => {
       opt.legs.forEach(l => {
         const e = getEdgeById(l.edgeId);
         levelCityIds.add(e.fromCityId);
@@ -533,7 +535,8 @@ export class EuropeMapScene extends Phaser.Scene {
       });
     });
 
-    CITIES.forEach(city => {
+    const cities = level.tour ? [...CITIES, ...SCOTLAND_CITIES.filter(city => !CITIES.some(base => base.id === city.id))] : CITIES;
+    cities.forEach(city => {
       const isInLevel = levelCityIds.has(city.id);
       const radius = city.isMajor ? (isInLevel ? 5.2 : 4.0) : isInLevel ? 3.8 : 2.6;
       const activeCol = this.currentIsLight ? 0x0284c7 : 0x38bdf8;
@@ -733,7 +736,7 @@ export class EuropeMapScene extends Phaser.Scene {
     this.worldLayer.add(this.carMarker);
   }
 
-  public refreshDynamicState(forecast = evaluateTripPlan(this.bridge.level, this.bridge.plan)): void {
+  public refreshDynamicState(forecast = this.bridge.level.tour ? undefined : evaluateTripPlan(this.bridge.level, this.bridge.plan)): void {
     if (!this.dynamicOverlay || !this.rangeOverlay) return;
     const g = this.dynamicOverlay;
     const rg = this.rangeOverlay;
@@ -755,7 +758,7 @@ export class EuropeMapScene extends Phaser.Scene {
       { hi: 5, lo: 0, color: 0xef4444 }
     ];
     const selectedLeg = activeLegs[selectedLegIdx];
-    const sections = forecast.legForecasts[selectedLegIdx]?.socSections;
+    const sections = forecast?.legForecasts[selectedLegIdx]?.socSections;
     if (selectedLeg && sections) {
       const edge = getEdgeById(selectedLeg.edgeId);
       for (const band of socPalette) {
@@ -769,7 +772,8 @@ export class EuropeMapScene extends Phaser.Scene {
     const returnRoute = getReturnRouteOption(level, this.bridge.plan);
     const hasReturn = levelHasReturnRoutes(level);
     const outboundEdgeIds = new Set(routeOutboundLegs(level, activeRoute).map(l => l.edgeId));
-    level.routeOptions.forEach(opt => {
+    const returnEdgeIds = level.returnRouteOptions ? new Set(returnRoute.legs.map(leg => leg.edgeId)) : undefined;
+    (level.tour ? [] : level.routeOptions).forEach(opt => {
       if (opt.id === activeRoute.id || opt.id === returnRoute.id) return;
       g.lineStyle(3.5, opt.colorHex, 0.45);
       routeOutboundLegs(level, opt).forEach(leg => {
@@ -823,7 +827,7 @@ export class EuropeMapScene extends Phaser.Scene {
     activeLegs.forEach((leg, legIdx) => {
       const edge = getEdgeById(leg.edgeId);
       const isSelectedStage = legIdx === selectedLegIdx || (activeLegs[selectedLegIdx]?.edgeId === leg.edgeId && leg.reverse === activeLegs[selectedLegIdx]?.reverse);
-      const isReturnLeg = hasReturn && !!leg.reverse;
+      const isReturnLeg = returnEdgeIds ? returnEdgeIds.has(leg.edgeId) : hasReturn && !!leg.reverse;
       const corridorColor = isReturnLeg ? returnRoute.colorHex : activeRoute.colorHex;
       const sharesOutbound = isReturnLeg && outboundEdgeIds.has(leg.edgeId);
 

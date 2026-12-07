@@ -351,6 +351,7 @@ export default function register(test, game) {
     const controls = new GameControls({
       setPaused: value => { pauseChanges.push(value); return true; },
       reset: () => { resets += 1; },
+      boardId: () => 'eroadtrip_l1',
       touchEnabled: () => false,
       canOpenDealer: () => true
     });

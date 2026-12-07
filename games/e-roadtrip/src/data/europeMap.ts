@@ -4,6 +4,7 @@ import { ROAD_COORDINATES } from './europeRoadCoordinates';
 import { projectMapPoint } from './europeGeography';
 import { getPointAlongEdge } from './europeMapPath';
 import { ALPS_TO_GARDA_CHARGERS, ALPS_TO_GARDA_EDGES, ALPS_TO_GARDA_STOPS } from './routes/alpsToGarda';
+import { SCOTLAND_CITIES, SCOTLAND_EDGES } from './scotlandMap';
 
 const cityData: Omit<CityNode, 'mapX' | 'mapY'>[] = [
   // Core Germany & NRW / Niedersachsen
@@ -2871,11 +2872,11 @@ export const CHARGERS: ChargerStation[] = chargerData.map(station => {
 });
 
 export function getCityById(id: string): CityNode {
-  return CITIES.find(c => c.id === id) || CITIES[0];
+  return CITIES.find(c => c.id === id) || SCOTLAND_CITIES.find(c => c.id === id) || CITIES[0];
 }
 
 export function getEdgeById(id: string): HighwayEdge {
-  return HIGHWAY_EDGES.find(e => e.id === id) || HIGHWAY_EDGES[0];
+  return HIGHWAY_EDGES.find(e => e.id === id) || SCOTLAND_EDGES.find(e => e.id === id) || HIGHWAY_EDGES[0];
 }
 
 export function getChargerById(id: string): ChargerStation | undefined {

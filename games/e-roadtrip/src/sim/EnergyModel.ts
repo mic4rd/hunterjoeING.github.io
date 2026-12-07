@@ -11,6 +11,14 @@ const CHARGING_ENERGY_FACTOR = 1.04;
 export const CHARGE_SETUP_MINUTES = 2.5;
 export const CLIMB_ENERGY_KWH_PER_M = 0.0056;
 
+export function weatherConsumptionMultiplier(vehicle: VehicleSpec, weather: WeatherKind): number {
+  if (weather === 'rain') return 1.0 + 0.11 * vehicle.weatherSensitivity;
+  if (weather === 'fog') return 1.0 + 0.04 * vehicle.weatherSensitivity;
+  if (weather === 'storm') return 1.0 + 0.18 * vehicle.weatherSensitivity;
+  if (weather === 'snow') return 1.0 + 0.28 * vehicle.weatherSensitivity;
+  return 1.0;
+}
+
 export function computeConsumptionKwh100(
   vehicle: VehicleSpec,
   speedKmh: number,
@@ -29,11 +37,7 @@ export function computeConsumptionKwh100(
       ? 1 + (Math.pow(speedRatio, 1.82) - 1) * vehicle.aeroFactor * 0.62
       : 0.84 + 0.16 * speedRatio;
 
-  let weatherMult = 1.0;
-  if (weather === 'rain') weatherMult = 1.0 + 0.11 * vehicle.weatherSensitivity;
-  else if (weather === 'fog') weatherMult = 1.0 + 0.04 * vehicle.weatherSensitivity;
-  else if (weather === 'storm') weatherMult = 1.0 + 0.18 * vehicle.weatherSensitivity;
-  else if (weather === 'snow') weatherMult = 1.0 + 0.28 * vehicle.weatherSensitivity;
+  const weatherMult = weatherConsumptionMultiplier(vehicle, weather);
 
   // Potential energy delta per 100 km (~2000 kg EV -> ~0.55 kWh per 100m climb, 60% regen on descent)
   const netGainKwhPer100 =

@@ -15,6 +15,7 @@ import {
 } from '../types';
 import { getVehicleById } from '../data/vehicles';
 import { getChargerById, getChargersForEdge, getCityById, getEdgeById } from '../data/europeMap';
+import { asLevelLeg, scotlandDays } from '../data/routes/scotlandTour';
 import {
   computeConsumptionKwh100,
   computeSubscriptionTripCost,
@@ -336,24 +337,29 @@ export function getActiveRouteOption(level: LevelConfig, plan?: Pick<TripPlan, '
 }
 
 export function levelHasReturnRoutes(level: LevelConfig): boolean {
+  if (level.returnRouteOptions) return level.returnRouteOptions.length > 0;
   return level.startCityId === level.destinationCityId &&
     level.routeOptions.some(opt => opt.legs.some(leg => !!leg.reverse));
 }
 
 /** One-way itineraries can traverse edges in either direction. */
 export function routeOutboundLegs(level: LevelConfig, opt: RouteOption): LevelRouteLegSpec[] {
-  if (!levelHasReturnRoutes(level)) return opt.legs;
+  if (level.returnRouteOptions || !levelHasReturnRoutes(level)) return opt.legs;
   const forward = opt.legs.filter(leg => !leg.reverse);
   return forward.length > 0 ? forward : opt.legs.slice();
 }
 
 export function routeReturnLegs(level: LevelConfig, opt: RouteOption): LevelRouteLegSpec[] {
+  if (level.returnRouteOptions) return opt.legs;
   return levelHasReturnRoutes(level) ? opt.legs.filter(leg => !!leg.reverse) : [];
 }
 
 export function getReturnRouteOption(level: LevelConfig, plan?: Pick<TripPlan, 'selectedRouteId' | 'returnRouteId'>): RouteOption {
   const fallback = plan?.selectedRouteId || level.defaultRouteId;
   const id = plan?.returnRouteId || fallback;
+  if (level.returnRouteOptions?.length) {
+    return level.returnRouteOptions.find(r => r.id === id) || level.returnRouteOptions[0];
+  }
   return level.routeOptions.find(r => r.id === id) || getActiveRouteOption(level, plan);
 }
 
@@ -363,8 +369,9 @@ export function getReturnRouteOption(level: LevelConfig, plan?: Pick<TripPlan, '
  */
 export function getActiveRouteLegs(
   level: LevelConfig,
-  plan?: Pick<TripPlan, 'selectedRouteId' | 'returnRouteId'>
+  plan?: Pick<TripPlan, 'selectedRouteId' | 'returnRouteId' | 'scotland'>
 ): LevelRouteLegSpec[] {
+  if (level.tour && plan?.scotland) return scotlandDays(plan.scotland).flatMap(day => day.legs.map(asLevelLeg));
   const outbound = getActiveRouteOption(level, plan);
   if (!levelHasReturnRoutes(level)) {
     return outbound ? outbound.legs : level.routeLegs;
@@ -420,8 +427,10 @@ export function switchRouteInPlan(level: LevelConfig, plan: TripPlan, routeId: s
 
   plan.selectedRouteId = selectedRoute.id;
   if (levelHasReturnRoutes(level)) {
-    const returnStillValid = level.routeOptions.some(r => r.id === plan.returnRouteId);
-    if (!plan.returnRouteId || !returnStillValid) plan.returnRouteId = selectedRoute.id;
+    const options = level.returnRouteOptions ?? level.routeOptions;
+    if (!options.some(route => route.id === plan.returnRouteId)) {
+      plan.returnRouteId = options.find(route => route.id === selectedRoute.id)?.id ?? options[0].id;
+    }
   } else {
     plan.returnRouteId = '';
   }
@@ -430,7 +439,8 @@ export function switchRouteInPlan(level: LevelConfig, plan: TripPlan, routeId: s
 
 export function switchReturnRouteInPlan(level: LevelConfig, plan: TripPlan, routeId: string): TripPlan {
   if (!levelHasReturnRoutes(level)) return plan;
-  const selectedRoute = level.routeOptions.find(r => r.id === routeId) || level.routeOptions[0];
+  const options = level.returnRouteOptions ?? level.routeOptions;
+  const selectedRoute = options.find(r => r.id === routeId) || options[0];
   if (!selectedRoute) return plan;
   plan.returnRouteId = selectedRoute.id;
   return rebuildLegPlans(level, plan);

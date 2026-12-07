@@ -18,6 +18,9 @@ const modules = [
   'sim/AlpineDriving', 'sim/AlpineDescent', 'data/alpineEvents', 'phaser/AlpinePass', 'sim/AlpineRoad', 'sim/AlpineHazards',
   'sim/WinterDriving', 'sim/WinterCharging', 'data/winterEvents',
   'sim/WinterTunnel', 'phaser/DestinationFinale', 'phaser/InnsbruckFinaleScene', 'phaser/SirmioneFinaleScene', 'phaser/AlpinePassTraffic',
+  'data/caravans', 'data/crossings', 'data/distilleries', 'data/driveModes', 'data/routes/scotlandTour', 'data/weightFines',
+  'sim/CrossingRisk', 'sim/ScotlandLeaderboard', 'sim/ScotlandTour', 'sim/TourCharging', 'sim/TourDays', 'sim/TourRandom',
+  'sim/TourScoring', 'sim/Towing', 'sim/TrailerKinematics', 'sim/WeightCheck', 'ui/ScotlandPlanner', 'ui/ScotlandPlanningView',
   'sim/WinterCity', 'data/cityLayouts/muenchen', 'data/cityLayouts/innsbruck', 'phaser/CityTraffic',
   'sim/AachenCity', 'sim/MappedCity', 'data/cityLayouts/aachen', 'phaser/AachenLandmarks',
   'sim/RegionalCity', 'data/cityLayouts/hannover', 'data/cityLayouts/koeln', 'data/cityLayouts/hirtshals',
@@ -72,7 +75,7 @@ try {
   });
 
   const game = await import(pathToFileURL(bundle).href);
-  for (const name of ['simulation', 'traffic', 'workzone-controls', 'controller', 'interactions', 'finale', 'winter', 'winter-city', 'aachen-city',
+  for (const name of ['scotland', 'simulation', 'traffic', 'workzone-controls', 'controller', 'interactions', 'finale', 'winter', 'winter-city', 'aachen-city',
     'regional-city', 'montpellier', 'winter-tunnel', 'alpine', 'europe-map', 'releases', 'worker-validation', 'arcade-scores', 'leaderboard', 'charger-badges', 'charger-looks', 'formatting', 'ux-quick-wins', 'dealer', 'planner-steps', 'cockpit-showroom', 'showroom-interaction']) {
     const { default: register } = await import(`./${name}.test.mjs`);
     register(test, game);

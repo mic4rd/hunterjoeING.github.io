@@ -147,8 +147,9 @@ export default function register(test) {
       }
     });
     const { badgeHtml, latest, markSeen } = window.ArcadeUpdates;
-    const current = latest('eroadtrip');
-    assert.equal(current.version, '0.9.0');
+    assert.equal(latest('eroadtrip').version, releases.find(entry => entry.app === 'eroadtrip').version);
+    const current = releases.find(entry => entry.app === 'eroadtrip' && entry.version === '0.9.0');
+    assert.ok(current);
     assert.equal(current.type, 'feature');
     assert.equal(current.date, '2026-12-05');
     assert.equal(current.author, 'Joe');
