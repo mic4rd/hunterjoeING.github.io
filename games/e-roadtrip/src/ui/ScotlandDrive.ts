@@ -3,6 +3,8 @@ import type { DriveMode } from '../data/driveModes';
 import { getVehicleById } from '../data/vehicles';
 import { pressTouchPointer, releaseTouchPointer, resetTouchInput, type TouchControlKey } from '../phaser/GameBridge';
 import type { RoadStep, RoadView } from '../phaser/ScotlandRoad';
+import { livestock, passingInstruction, trafficName } from '../sim/SingleTrack';
+import { SoundFX } from '../phaser/SoundFX';
 import { TrailerRig } from '../phaser/TrailerRig';
 import { crossingSignal } from '../sim/CrossingRisk';
 import { DEG, forwardOnly, gradeManoeuvre } from '../sim/Manoeuvres';
@@ -68,6 +70,7 @@ export class ScotlandDrive {
         e.preventDefault();
         if (!e.repeat) pressTouchPointer(-1 - Object.keys(KEYS).indexOf(e.code), KEYS[e.code]);
       }
+      if (e.code === 'KeyH' && !e.repeat) this.act('traffic');
       if (e.code === 'KeyG' && !e.repeat) this.act('look');
     }, { signal });
     window.addEventListener('keyup', e => {
@@ -115,7 +118,10 @@ export class ScotlandDrive {
         this.advance({ km: this.elapsed * s.forecast.speedKmh / 60, mode: action as DriveMode });
       }
     } else if (rig) {
-      if (action === 'finish') this.advance({ log: rig.log });
+      if (action === 'traffic' && rig.traffic) {
+        if (livestock(rig.traffic.event) && rig.traffic.phase === 'approach') SoundFX.horn();
+        rig.traffic.action(rig.log);
+      } else if (action === 'finish') this.advance({ log: rig.log });
       else if (action === 'skip') {
         rig.log.skipped = true;
         this.advance({ log: rig.log });
@@ -150,7 +156,7 @@ export class ScotlandDrive {
         + (s.rain ? ' · Regen' : '') + (s.wind ? ' · Gegenwind' : '');
       this.foot.innerHTML = roadControls(s) + `<div class="l4-line"><button data-action="speed">Zeitraffer ${[1, 5, 15][this.rate]}×</button>
         <b id="l4-km"></b><button data-action="skip">Vorspulen ▸▸</button></div>`;
-      if (this.road) this.road.step = s;
+      if (this.road && this.road.step.leg.id === s.leg.id) this.road.step = s;
       else {
         this.road = { step: s, van: this.van, vehicleId: this.vehicle.id };
         this.host.road(this.road);
@@ -158,16 +164,19 @@ export class ScotlandDrive {
       this.updateRoad(s);
     } else if (s.type === 'yard') {
       this.road = undefined;
-      this.rig = new TrailerRig(s.kind, this.van, this.session.practice ? 3 : s.day);
+      this.rig = new TrailerRig(s.kind, this.van, this.session.practice ? 3 : s.day, s);
       this.rig.assist = this.assisted && !forwardOnly(s.kind) && s.kind !== 'couple';
       const [title, hint] = YARDS[s.kind];
-      instruction.innerHTML = '<b>' + (this.session.practice ? 'Übung · ' : '') + title + '</b> · ' + hint;
-      this.foot.innerHTML = `<div class="l4-line l4-tools"><button data-action="look" title="Aussteigen und schauen">G · Schauen +20 s</button>
+      const animal = s.encounter && livestock(s.encounter);
+      instruction.innerHTML = s.encounter ? '<b>Single-Track' + (animal ? ' · ' + trafficName[s.encounter.traffic] : '') +
+        '</b> · ' + passingInstruction(s.encounter) : '<b>' + (this.session.practice ? 'Übung · ' : '') + title + '</b> · ' + hint;
+      this.foot.innerHTML = animal ? '<b>Warten · +3 min</b><button data-action="traffic">H · Hupen · +1 min · +2 Stress</button>' :
+        `<div class="l4-line l4-tools"><button data-action="look" title="Aussteigen und schauen">G · Schauen +20 s</button>
         <button data-action="guide" aria-pressed="false">Hilfe +1 min</button>
         ${forwardOnly(s.kind) || s.kind === 'couple' ? '' : `<button data-action="assist" aria-pressed="${this.assisted}">Assistent</button>`}
         <button data-action="reset">Neu</button></div>
         ${buttons(!forwardOnly(s.kind))}
-        <div class="l4-line"><span class="l4-keys">Pfeile / WASD · Loslassen bremst</span>
+        <div class="l4-line">${s.encounter ? '<button data-action="traffic" disabled>H · Grüßen</button>' : '<span class="l4-keys">Pfeile / WASD · Loslassen bremst</span>'}
         <button data-action="skip">${this.session.practice ? 'Übung beenden' : 'Einparkservice · +2 Stress'}</button></div>`;
       this.host.yard(this.rig);
       this.updateRig(s, this.rig);
@@ -191,11 +200,16 @@ export class ScotlandDrive {
   private updateRoad(s: RoadStep) {
     const km = this.elapsed * s.forecast.speedKmh / 60;
     const time = s.time + this.elapsed;
+    if (this.road) this.road.minute = time;
     this.live(time, s.soc - km * s.forecast.consumption / this.vehicle.batteryKwh, Math.min(100, s.stress + s.stressRate * this.elapsed));
     this.foot.querySelector('#l4-km')!.textContent = Math.ceil(s.leg.distanceKm - s.km - km) + ' km';
     const info = this.head.querySelector<HTMLElement>('#l4-info')!;
     const check = s.checkIn;
-    if (check) {
+    if (s.upcoming && s.length - km < 6) {
+      const next = s.upcoming;
+      info.textContent = (next.following ? 'Pkw von hinten' : trafficName[next.traffic] +
+        (livestock(next) ? ' auf der Fahrbahn' : ' im Gegenverkehr')) + ' · in ' + Math.ceil(s.length - km) + ' km';
+    } else if (check) {
       const buffer = Math.floor(check.deadline - check.eta);
       info.className = 'l4-' + crossingSignal(buffer);
       info.textContent = '● Check-in ' + tourClock(check.deadline) + ' · noch ' + Math.max(0, Math.ceil(check.deadline - time))
@@ -217,9 +231,25 @@ export class ScotlandDrive {
       (angle >= critical && !rig.locked ? 'Kipppunkt · vorziehen!' : rig.guidance()) +
       (s.deadline ? ' · Frist ' + tourClock(s.deadline) + ' · ' + Math.ceil(s.deadline - time) + ' min' : '');
     if (s.deadline) info.className = 'l4-' + crossingSignal(s.deadline - time);
+    if (rig.traffic) {
+      const { phase, event } = rig.traffic;
+      const action = this.foot.querySelector<HTMLButtonElement>('[data-action=traffic]')!;
+      if (livestock(event)) {
+        info.textContent = rig.guidance();
+        action.disabled = phase !== 'approach';
+      } else {
+        action.disabled = log.waved || log.blocked || phase !== 'passing' && phase !== 'clear';
+        if (log.waved) action.textContent = 'Gegrüßt · −1';
+      }
+    }
     if (rig.done && !this.graded) {
       this.graded = true;
       resetTouchInput();
+      if (s.encounter && livestock(s.encounter)) {
+        this.foot.innerHTML = '<strong>Straße frei · ' + (log.horn ? '+1 min · +2 Stress' : '+3 min') +
+          '</strong><button data-action="finish" class="l4-primary">Weiter</button>';
+        return;
+      }
       const grade = gradeManoeuvre(log, this.van, s.paid, s.kind);
       this.foot.innerHTML = `<strong>${grade.label}</strong>
         <span>${decimal(grade.stress)} Stress · ${scotlandMoney(grade.eur)} Kaution · ${log.damage} Schadenspunkte</span>

@@ -1,3 +1,4 @@
+import { loadCaravan } from './ScotlandRoad';
 import { buildManoeuvreView } from './ManoeuvreView';
 import type { TrailerRig } from './TrailerRig';
 import * as Phaser from 'phaser';
@@ -238,6 +239,10 @@ export class CityDriveScene extends Phaser.Scene {
     this.wasInInter.clear();
     this.wasInZebra.clear();
     this.activeTimers = [];
+  }
+
+  preload() {
+    if (this.rig) loadCaravan(this, this.rig.van);
   }
 
   create(): void {

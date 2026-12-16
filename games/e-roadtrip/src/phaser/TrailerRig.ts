@@ -1,6 +1,8 @@
 import type { CaravanSpec } from '../data/caravans';
 import { along, driveRig, forwardOnly, impact, isPassing, makeYard, manoeuvreLog, PX_M, reachedTarget, rigBodies,
   type Manoeuvre, type RigPose, type Yard } from '../sim/Manoeuvres';
+import { livestock, PassingTraffic } from '../sim/SingleTrack';
+import type { YardContext } from '../sim/TourDrive';
 import { JACKKNIFE_RAD } from '../sim/TrailerKinematics';
 import { capsuleOverlapsRect, orientedCapsule, vehicleCapsule } from './CityCollision';
 
@@ -14,13 +16,12 @@ export class TrailerRig {
   done = false;
   look = 0;
   message = '';
-  oncomingY = -196;
-  private clearing = false;
+  traffic?: PassingTraffic;
   private messageTime = 0;
   private lastHit = -5;
   private correction?: number;
 
-  constructor(kind: Manoeuvre, readonly van: CaravanSpec, day = 0) {
+  constructor(kind: Manoeuvre, readonly van: CaravanSpec, day = 0, readonly context: YardContext & { time?: number } = {}) {
     this.yard = makeYard(kind, van);
     // Start with an aligned pitch. Later approaches need a small steering correction.
     if (day > 2 && (kind === 'pitch' || kind === 'hedge')) {
@@ -28,8 +29,13 @@ export class TrailerRig {
       this.yard.start.x *= day % 2 ? 1 : -1;
     }
     if (kind === 'visitor' && day % 3 === 0) this.yard.start.x = -34;
+    if (isPassing(kind)) {
+      this.traffic = new PassingTraffic(context.encounter ?? {
+        km: 0, traffic: 'car', following: false, side: kind === 'wait' ? 'right' : 'left',
+        reverse: kind === 'backtrack' ? 'rig' : 'neither', metres: kind === 'backtrack' ? 60 : 19
+      }, this.yard, !!context.encounter);
+    }
     this.pose = { ...this.yard.start };
-    if (kind === 'backtrack') this.oncomingY -= 600;
   }
 
   reset() {
@@ -38,8 +44,7 @@ export class TrailerRig {
     this.direction = 0;
     this.locked = false;
     this.correction = undefined;
-    this.clearing = false;
-    this.oncomingY = this.yard.kind === 'backtrack' ? -796 : -196;
+    if (this.traffic) this.traffic = new PassingTraffic(this.traffic.event, this.yard, this.traffic.interactive);
     this.notify('Neu angesetzt');
   }
 
@@ -64,13 +69,13 @@ export class TrailerRig {
     const carShape = vehicleCapsule(car.x, car.y, car.yaw);
     const trailerShape = orientedCapsule(trailer.x, trailer.y, trailer.yaw,
       this.van.widthM * PX_M / 2, (this.van.lengthM - 1) * PX_M / 2);
-    const obstacles = isPassing(kind) ? [...walls, { x: 2, y: this.oncomingY - 23, w: 27, h: 46 }] : walls;
+    const obstacles = this.traffic ? [...walls, this.traffic.obstacle] : walls;
     if (kind !== 'couple' && obstacles.some(rect => capsuleOverlapsRect(trailerShape, rect))) return 'trailer';
     if (obstacles.some(rect => capsuleOverlapsRect(carShape, rect))) return 'car';
-    if (Math.abs(p.x) > 155 || p.y > 245 || p.y < Math.min(-218, this.yard.start.y - 40)) return 'edge';
+    if (Math.abs(p.x) > 155 || p.y > Math.max(245, this.yard.start.y + 45) || p.y < Math.min(-218, this.yard.start.y - 40)) return 'edge';
     if (isPassing(kind)) {
       for (const point of [car, trailer]) {
-        if (point.x > 16 || point.x < (Math.abs(point.y) < 180 ? -55 : -16)) return 'edge';
+        if (point.x > 16 || point.x < (this.traffic?.event.side === 'left' && Math.abs(point.y) < 180 ? -55 : -16)) return 'edge';
       }
     }
   }
@@ -82,14 +87,14 @@ export class TrailerRig {
     this.look = Math.max(0, this.look - dt);
     this.messageTime -= dt;
     if (this.messageTime < 0) this.message = '';
-    if (isPassing(kind)) {
-      if (this.clearing) {
-        this.oncomingY += dt * (this.oncomingY < -180 ? 240 : 120);
-        this.done = this.oncomingY > 155;
+    if (this.traffic) {
+      const blocked = this.log.blocked;
+      const motion = this.traffic.tick(dt, this.pose, this.log, throttle);
+      if (!blocked && this.log.blocked) this.notify('Blockiert · +1 min · zurück zum Feld');
+      if (motion !== 'drive') {
+        this.done = motion === 'leave' || livestock(this.traffic.event) && this.traffic.phase === 'clear';
         return;
       }
-      if (kind === 'backtrack') this.oncomingY = Math.min(-145, this.pose.y - 105, this.oncomingY + dt * 65);
-      else this.oncomingY = Math.min(this.oncomingY + dt * 65, -145);
     }
     if (this.locked && throttle <= 0) return;
     for (let remaining = dt; remaining > 0; remaining -= 0.01) {
@@ -140,7 +145,9 @@ export class TrailerRig {
     }
     if (!this.correction && reachedTarget(this.yard, this.pose, this.van, this.direction)) {
       this.pose.speed = 0;
-      if (isPassing(kind)) this.clearing = true;
+      if (this.traffic) {
+        if (this.traffic.phase === 'waiting') this.traffic.release();
+      }
       else this.done = true;
     }
   }
@@ -149,7 +156,13 @@ export class TrailerRig {
     const { kind, target } = this.yard;
     const { front, trailer, car, hitch } = rigBodies(this.pose, this.van);
     if (this.locked) return 'Quergeschlagen! Gerade vorziehen.';
-    if (this.clearing) return 'Warten · Gegenverkehr fährt vorbei';
+    if (this.traffic) {
+      const { phase, event } = this.traffic;
+      if (livestock(event)) return this.log.horn ? 'Gehupt · +2 Stress' : event.traffic === 'sheep' ? 'Der Hund will hüten!' : 'Die Herde zieht weiter …';
+      if (phase === 'passing') return event.following ? 'Der Pkw überholt' : 'Warten · freie Fahrt nach dem Gruß';
+      if (phase === 'clear') return 'Frei · jetzt vorwärts weiter!';
+      if (phase === 'reverse' && !this.message) return 'Gegenverkehr setzt zurück · langsam folgen';
+    }
     if (this.correction !== undefined) return 'Einweiser · 1,5 m zurück, dann gerade vor';
     if (this.message) return this.message;
     if (this.done) return 'Ziel erreicht';

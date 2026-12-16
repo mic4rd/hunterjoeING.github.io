@@ -4,6 +4,7 @@ import type { CrossingChoice } from '../data/crossings';
 import { getDistillery } from '../data/distilleries';
 import type { DriveMode } from '../data/driveModes';
 import { LEVELS } from '../data/levels';
+import { passingKind, type Encounter } from '../sim/SingleTrack';
 import { HOLIDAY_DAYS, scotlandDays, type ScotlandPlan } from '../data/routes/scotlandTour';
 import { getVehicleById } from '../data/vehicles';
 import { readScotlandScores, recordScotlandScore, type ScotlandScoreEntry } from '../sim/ScotlandLeaderboard';
@@ -21,7 +22,8 @@ import { htmlText } from './TripDisplay';
 const SECTIONS = { combo: 'Gespann', crossing: 'Überfahrten', days: 'Tourtage' };
 type Section = keyof typeof SECTIONS;
 export const SCOTLAND_PREVIEWS = ['l4-combo', 'l4-crossing', 'l4-distillery', 'l4-summary',
-  'l4-drive', 'l4-ferry-deck', 'l4-pitch', 'l4-passing', 'l4-shuttle', 'l4-couple', 'l4-visitor',
+  'l4-campsite', 'l4-distillery-arrival', 'l4-motorway', 'l4-aroad', 'l4-highlands', 'l4-coast', 'l4-dounreay',
+  'l4-sheep', 'l4-cattle', 'l4-following', 'l4-reverse-ai', 'l4-assynt', 'l4-drive', 'l4-ferry-deck', 'l4-pitch', 'l4-passing', 'l4-shuttle', 'l4-couple', 'l4-visitor',
   'l4-backtrack', 'l4-hedge', 'l4-through', 'l4-charger', 'l4-gate', 'l4-kiosk', 'l4-exit', 'l4-wait'] as const;
 export type ScotlandPreview = typeof SCOTLAND_PREVIEWS[number];
 
@@ -92,14 +94,30 @@ export class ScotlandPlanner {
     if (this.preview === 'l4-distillery') this.openDistillery();
     if (!this.preview || ['l4-combo', 'l4-crossing', 'l4-distillery', 'l4-summary'].includes(this.preview)) return;
     const plan = this.plan!;
-    const target = this.preview === 'l4-ferry-deck' ? 'deck' : this.preview.slice(3);
+    const aliases: Record<string, string> = { 'ferry-deck': 'deck', campsite: 'pitch' };
+    const key = this.preview.slice(3);
+    const target = aliases[key] ?? key;
+    const roads: Record<string, string> = { motorway: 'edinburgh', aroad: 'perth', highlands: 'dounreay', coast: 'kyle', assynt: 'durness' };
+    const fixtures: Record<string, Partial<Encounter>> = {
+      passing: { traffic: 'motorhome' }, backtrack: { traffic: 'tractor', reverse: 'rig', metres: 60 },
+      wait: { traffic: 'post', side: 'right' }, following: { following: true }, 'reverse-ai': { reverse: 'traffic', side: 'right', metres: 60 },
+      sheep: { traffic: 'sheep' }, cattle: { traffic: 'cattle' }
+    };
+    if (target === 'distillery-arrival') plan.days[2].distilleryId = 'dalwhinnie';
     if (target === 'shuttle' || target === 'kiosk') plan.outbound = 'leshuttle';
     if (target === 'hedge') plan.days[1].powered = false;
     const tour = new TourSession(this.level, plan, SCOTLAND_PREVIEW_SEED);
     while (tour.step) {
       const step = tour.step;
-      if (step.type === 'yard' && step.kind === target ||
-          step.type === 'drive' && target === 'drive' && step.leg.country === 'NL') {
+      if (step.type === 'yard' && step.encounter && fixtures[target]) {
+        Object.assign(step.encounter, { traffic: 'car', side: 'left', reverse: 'neither', following: false, metres: 19 }, fixtures[target]);
+        step.kind = passingKind(step.encounter);
+        this.callbacks.onTour(tour);
+        break;
+      }
+      if (step.type === 'yard' && (step.kind === target || target === 'dounreay' && step.legend ||
+          target === 'distillery-arrival' && step.distillery?.id === 'dalwhinnie') ||
+          step.type === 'drive' && (target === 'drive' && step.leg.country === 'NL' || roads[target] === step.leg.from && step.leg.from !== step.leg.to)) {
         this.callbacks.onTour(tour);
         break;
       }

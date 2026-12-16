@@ -97,7 +97,9 @@ export function insideBay(p: Pose, width: number, length: number, box: Box): boo
 }
 
 export function reachedTarget(yard: Yard, p: RigPose, van: CaravanSpec, direction: number): boolean {
-  if (Math.abs(p.speed) > 6 || (yard.reverse ? direction !== -1 : direction !== 1)) return false;
+  if (Math.abs(p.speed) > 6) return false;
+  // A driver who missed a forward bay may still correct in reverse.
+  if (yard.reverse ? direction !== -1 : !isPassing(yard.kind) && direction !== 1) return false;
   const { kind, target } = yard;
   const { car, hitch, front, trailer } = rigBodies(p, van);
   const straight = (pose: Pose, degrees: number) => Math.cos(pose.yaw) >= Math.cos(degrees * DEG);
@@ -121,7 +123,7 @@ export function trailerImpact(speed: number, jackknife = false) {
 
 export function manoeuvreLog() {
   return { moves: 0, seconds: 0, contact: false, guided: false, assisted: false, extraSeconds: 0,
-    stress: 0, damage: 0, eur: 0, skipped: false };
+    blocked: false, waved: false, horn: false, stress: 0, damage: 0, eur: 0, skipped: false };
 }
 export type ManoeuvreLog = ReturnType<typeof manoeuvreLog>;
 export function impact(log: ManoeuvreLog, body: 'car' | 'trailer' | 'jackknife', speed: number) {
@@ -139,11 +141,11 @@ export function impact(log: ManoeuvreLog, body: 'car' | 'trailer' | 'jackknife',
 export function gradeManoeuvre(log: ManoeuvreLog, van: CaravanSpec, paid: number, kind: Manoeuvre) {
   const goal = van.lengthFactor > 1 ? 4 : 3;
   const slow = log.skipped || log.moves > goal + 3 || log.seconds > (kind === 'backtrack' ? 120 : 90);
-  const clean = !slow && !log.contact && !log.assisted && !log.guided && log.moves <= goal;
+  const clean = !slow && !log.blocked && !log.contact && !log.assisted && !log.guided && log.moves <= goal;
   const extra = kind === 'backtrack' && !log.skipped ? van.lengthFactor * 2 : 0;
   const stress = log.stress + ((slow ? 2 : 0) + extra) * (log.guided ? 0.5 : 1) - (clean ? 4 : 0);
   const eur = Math.min(log.eur, Math.max(0, DEPOSIT_LIMIT - paid));
   const label = clean ? 'Sauber! Die Frau lobt dich. „Wie ein Profi!“ Der Hund wedelt.'
-    : log.skipped ? 'Einparkservice' : slow ? 'Zäh · die Frau winkt ein' : log.contact ? 'Mit Kontakt' : 'Ordentlich';
+    : log.blocked ? 'Bucht blockiert · eine Minute verloren' : log.skipped ? 'Einparkservice' : slow ? 'Zäh · die Frau winkt ein' : log.contact ? 'Mit Kontakt' : 'Ordentlich';
   return { label, clean, stress, eur, minutes: (log.seconds + log.extraSeconds) / 60 + (log.skipped ? 1 : 0) };
 }

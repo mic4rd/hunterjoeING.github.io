@@ -1,4 +1,5 @@
-import { driveTourRoad, type Steps } from './TourDrive';
+import { livestock, trafficName } from './SingleTrack';
+import { driveTourRoad, type Steps, type YardContext } from './TourDrive';
 import { gradeManoeuvre, manoeuvreLog, type Manoeuvre } from './Manoeuvres';
 import { MAX_PROPERTY_DAMAGE_POINTS } from './PropertyDamage';
 import { CARAVANS } from '../data/caravans';
@@ -153,10 +154,17 @@ export function* tourSteps(level: LevelConfig, plan: ScotlandPlan, seed: number 
     const snapshot = () => ({ day: Math.max(calendarIndex, Math.floor(time / DAY_MINUTES)), title: result.title, time, soc: socPct, stress,
       budget: tourBudgetLeft(level.startBudgetEur, ledger) });
     const counts = { clean: 0, total: 0 };
-    function* park(kind: Manoeuvre, deadline?: number): Steps {
+    function* park(kind: Manoeuvre, deadline?: number, context?: YardContext): Steps {
       if (!live) return;
-      const action = yield { ...snapshot(), type: 'yard', kind, paid: depositPaid, deadline };
+      const action = yield { ...snapshot(), type: 'yard', kind, paid: depositPaid, deadline, ...context };
       const log = action?.log ?? { ...manoeuvreLog(), skipped: true };
+      if (context?.encounter && livestock(context.encounter)) {
+        const waiting = log.horn ? 1 : 3;
+        time += waiting;
+        addStress(log.horn ? 2 : 0);
+        result.events.push(trafficName[context.encounter.traffic] + (log.horn ? ' · gehupt, +2 Stress' : ' · gewartet') + ' · +' + waiting + ' Min.');
+        return;
+      }
       const grade = gradeManoeuvre(log, caravan!, depositPaid, kind);
       counts.total++;
       if (grade.clean) counts.clean++;
@@ -308,7 +316,7 @@ export function* tourSteps(level: LevelConfig, plan: ScotlandPlan, seed: number 
           const approach = spec && !rerouted ? { spec, deadline: terminalDay * DAY_MINUTES + spec.departureLocal - spec.checkInCloseMin,
             delay: approachDelayMin } : undefined;
           const actual = yield* driveTourRoad({ ...options, mode }, loadComfort, rest, plan.driveModes, approach, {
-            snapshot, park, drive: (minutes, soc, change, cost = 0) => {
+            snapshot, park, seed: seed ?? 0, drive: (minutes, soc, change, cost = 0) => {
               time += minutes;
               socPct = soc;
               addStress(change);
@@ -359,7 +367,7 @@ export function* tourSteps(level: LevelConfig, plan: ScotlandPlan, seed: number 
       result.events.push('In Brora geht es an Clynelish vorbei. Das Besucherzentrum ist geschlossen.');
     }
     const lastRoad = result.legs[result.legs.length - 1];
-    if (selected && !visitDayLost) yield* park('visitor');
+    if (selected && !visitDayLost) yield* park('visitor', undefined, { distillery: selected });
     result.arrival = time;
     if (selected) {
       const status = visitDayLost ? 'lost' : visits.includes(selected) ? 'already'

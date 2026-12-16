@@ -18,7 +18,7 @@ export const YARDS: Record<Manoeuvre, [string, string]> = {
   hedge: ['Camping · Heckenplatz', 'Rückwärts zwischen die Hecken. Auf die Ecken achten!'],
   through: ['Camping · Durchfahrt', 'Vorwärts ziehen, bis der Wohnwagen im Feld steht.'],
   passing: ['Single-Track · Gegenverkehr', 'Links in die Bucht fahren und mit dem ganzen Gespann warten.'],
-  backtrack: ['Single-Track · Zurücksetzen', '60 m rückwärts zur letzten linken Bucht. Dort warten.'],
+  backtrack: ['Single-Track · Zurücksetzen', 'Rückwärts zur letzten Bucht. Dort warten.'],
   wait: ['Single-Track · Bucht rechts', 'Links gegenüber der Bucht halten und den Gegenverkehr durchlassen.'],
   visitor: ['Destillerie · Parkplatz', 'Vorwärts auf den Gespannplatz. Der Wohnwagen gehört ins Feld.'],
   charger: ['Ladepark · Durchfahrtsbucht', 'Mit dem Wohnwagen vorwärts ins grüne Feld.'],

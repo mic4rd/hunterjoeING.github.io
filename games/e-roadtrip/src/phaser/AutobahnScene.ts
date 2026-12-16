@@ -1,5 +1,4 @@
-import { buildScotlandRoad, type RoadView } from './ScotlandRoad';
-import { isMotorway } from '../data/driveModes';
+import { buildScotlandRoad, loadCaravan, type RoadView } from './ScotlandRoad';
 import * as Phaser from 'phaser';
 import { getCityById, getEdgeById } from '../data/europeMap';
 import { getVehicleById } from '../data/vehicles';
@@ -148,20 +147,24 @@ export class AutobahnScene extends Phaser.Scene {
     this.eventCooldownSec = 4;
   }
 
+  preload() {
+    if (this.touring) loadCaravan(this, this.touring.van);
+  }
+
   create(): void {
     const w = this.scale.width;
     const h = this.scale.height;
     this.isMobilePerf =
       w < 640 || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && w < 900);
     this.layout(w);
-    this.roadGfx = this.add.graphics().setDepth(0);
-    this.drawRoad(w, h, false);
     if (this.touring) {
-      this.towFrame = buildScotlandRoad(this, this.touring, y => this.roadMid(y), y => this.tangent(y), () => this.laneSpacing);
+      this.towFrame = buildScotlandRoad(this, this.touring);
       this.towFrame(0);
       return;
     }
 
+    this.roadGfx = this.add.graphics().setDepth(0);
+    this.drawRoad(w, h, false);
     const treeCount = this.isMobilePerf ? 8 : 14;
     for (let i = 0; i < treeCount; i++) {
       const tree = this.add.image(0, (i / treeCount) * h, 'pixel_tree').setDepth(2);
@@ -347,10 +350,8 @@ export class AutobahnScene extends Phaser.Scene {
     const right: Array<{ x: number; y: number }> = [];
     const shoulderL: Array<{ x: number; y: number }> = [];
     const shoulderR: Array<{ x: number; y: number }> = [];
-    const country = this.touring && !isMotorway(this.touring.step.leg);
-    const single = this.touring?.step.leg.roadType === 'single_track';
-    const half = single ? 36 : country ? this.laneSpacing + 12 : this.roadHalfWidth();
-    for (let y = -20; y <= h + (this.touring ? 48 : 20); y += step) {
+    const half = this.roadHalfWidth();
+    for (let y = -20; y <= h + 20; y += step) {
       const mid = this.roadMid(y);
       const dx = this.curveAt(y + 8) - this.curveAt(y - 8);
       const len = Math.hypot(dx, 16) || 1;
@@ -398,11 +399,6 @@ export class AutobahnScene extends Phaser.Scene {
     const dash = 52;
     const phase = this.roadPhase % dash;
     for (let y = -dash + phase; y < h + dash; y += dash) {
-      if (single) continue;
-      if (country) {
-        g.fillRect(this.roadMid(y) - 1.5, y, 3, 24);
-        continue;
-      }
       const gaps = work ? [0] : [0, 1];
       for (const gap of gaps) {
         const x = (this.laneCenter(gap, y) + this.laneCenter(gap + 1, y)) / 2;
@@ -537,9 +533,6 @@ export class AutobahnScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     if (this.touring && this.towFrame) {
       const dt = this.bridge.paused ? 0 : Math.min(0.05, delta / 1000);
-      this.layout(this.scale.width);
-      this.roadPhase += dt * this.touring.step.forecast.speedKmh * 2;
-      this.drawRoad(this.scale.width, this.scale.height, false);
       this.towFrame(dt);
       return;
     }

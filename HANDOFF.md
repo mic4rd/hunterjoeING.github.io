@@ -15,7 +15,7 @@ Format: `🔒 in Arbeit: <Bereich/Dateien> · <Agent/Person> · <Branch> · <JJJ
 
 Hinweise älter als 2 Tage gelten als verwaist und dürfen nach kurzer Rückfrage beim Verantwortlichen übernommen oder entfernt werden.
 
-🔒 in Arbeit: games/e-roadtrip Level 4 · Michi / Codex CLI · gpt-6.3-astra high · codex/eroadtrip-l4-r2 · 2026-12-16
+🔒 in Arbeit: games/e-roadtrip Level 4 · Michi / Codex CLI · gpt-6.3-astra high · codex/eroadtrip-l4-r3 · 2026-12-16
 
 ---
 

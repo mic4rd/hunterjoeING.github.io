@@ -1,3 +1,4 @@
+import { SingleTrackScene } from './phaser/SingleTrackScene';
 import { ScotlandDrive } from './ui/ScotlandDrive';
 import { TOUR_SAVE_KEY, type TourSession } from './sim/TourSession';
 import * as Phaser from 'phaser';
@@ -382,7 +383,7 @@ class ERoadtripController {
         mode: Phaser.Scale.RESIZE,
         autoCenter: Phaser.Scale.CENTER_BOTH
       },
-      scene: [BootScene, ShowroomScene, EuropeMapScene, AutobahnScene, CityDriveScene, MontpellierBeachArrivalScene,
+      scene: [BootScene, ShowroomScene, EuropeMapScene, AutobahnScene, SingleTrackScene, CityDriveScene, MontpellierBeachArrivalScene,
         MontpellierFinaleScene, SirmioneFinaleScene]
     };
 
@@ -427,11 +428,11 @@ class ERoadtripController {
     this.tourDrive = new ScotlandDrive(session, this.stageWrapEl.querySelector('.er-stage-panel')!, {
       road: touring => {
         this.stopAllGameplayScenes();
-        this.game.scene.start('AutobahnScene', { bridge: this.bridge, touring });
+        this.game.scene.start(touring.step.leg.roadType === 'single_track' ? 'SingleTrackScene' : 'AutobahnScene', { bridge: this.bridge, touring });
       },
       yard: rig => {
         this.stopAllGameplayScenes();
-        this.game.scene.start('CityDriveScene', { bridge: this.bridge, rig });
+        this.game.scene.start(rig.traffic ? 'SingleTrackScene' : 'CityDriveScene', { bridge: this.bridge, rig });
       },
       exit: result => {
         this.endTour();
@@ -597,7 +598,7 @@ class ERoadtripController {
   }
 
   private stopAllGameplayScenes(): void {
-    ['ShowroomScene', 'EuropeMapScene', 'AutobahnScene', 'CityDriveScene', 'MontpellierBeachArrivalScene',
+    ['ShowroomScene', 'EuropeMapScene', 'AutobahnScene', 'SingleTrackScene', 'CityDriveScene', 'MontpellierBeachArrivalScene',
       'MontpellierFinaleScene', 'SirmioneFinaleScene'].forEach(k => {
       const sc = this.game.scene.getScene(k);
       if (
