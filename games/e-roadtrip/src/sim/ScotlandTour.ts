@@ -1,9 +1,12 @@
+import { driveTourRoad, type Steps } from './TourDrive';
+import { gradeManoeuvre, manoeuvreLog, type Manoeuvre } from './Manoeuvres';
+import { MAX_PROPERTY_DAMAGE_POINTS } from './PropertyDamage';
 import { CARAVANS } from '../data/caravans';
 import { CROSSINGS, GBP_TO_EUR, type CrossingSpec } from '../data/crossings';
 import { getDistillery, type DistillerySpec } from '../data/distilleries';
 import { CAMERA_STRESS, driveModeName, hasDriveModes, type DriveMode, type Fine } from '../data/driveModes';
 import {
-  HOLIDAY_DAYS, SCOTLAND_NODES, scotlandDays, type ScotlandPlan, type TourLeg
+  ARRIVAL_DAYS, IJMUIDEN_CALAIS, HOLIDAY_DAYS, SCOTLAND_NODES, scotlandDays, type ScotlandPlan, type TourLeg
 } from '../data/routes/scotlandTour';
 import { getVehicleById } from '../data/vehicles';
 import { EXCESS_SHIPPING_EUR } from '../data/weightFines';
@@ -59,6 +62,7 @@ export interface TourDayResult {
   events: string[];
   visit?: { distillery: DistillerySpec; status: ReturnType<typeof visitStatus> | 'lost' | 'already'; costEur: number };
   night?: { label: string; kwh: number; costEur: number };
+  manoeuvres?: { clean: number; total: number };
   endSocPct: number;
   stress: number;
 }
@@ -78,7 +82,20 @@ function roadConditions(leg: TourLeg, random: () => number) {
   return { weather: rain ? 'rain' as const : 'clear' as const, headwindKmh: exposed && random() < 0.22 ? 12 : 0 };
 }
 
-export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: number) {
+export interface ScotlandResult {
+  days: TourDayResult[]; visits: DistillerySpec[]; ledger: TourLedger; budgetLeftEur: number; distanceKm: number;
+  energyKwh: number; homeMinute: number; socPct: number; peakStress: number; score: ReturnType<typeof scoreScotlandTour>;
+  prizeEur: number; destinationName: string; damagePoints: number; depositPaid: number;
+}
+
+export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: number): ScotlandResult {
+  const tour = tourSteps(level, plan, seed, false);
+  const result = tour.next();
+  if (!result.done) throw new Error('Unexpected interactive forecast');
+  return result.value;
+}
+
+export function* tourSteps(level: LevelConfig, plan: ScotlandPlan, seed: number | undefined, live = true): Steps<ScotlandResult> {
   const vehicle = getVehicleById(plan.vehicleId);
   const caravan = CARAVANS.find(item => item.id === plan.caravanId);
   if (!caravan || comboStatus(vehicle, caravan).status === 'blocked') throw new Error('Ungültiges Gespann');
@@ -89,6 +106,7 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
   const random = seed === undefined ? () => 0.5 : tourRandom(seed);
   const ledger: TourLedger = { travelEur: caravan.rentPerDayEur * HOLIDAY_DAYS, visitsEur: 0,
     extrasEur: TOUR_ADULTS * TOUR_ETA_GBP_PER_PERSON * GBP_TO_EUR };
+  let depositPaid = 0, damagePoints = 0;
   let benchmarkEur = HOLIDAY_DAYS * 90;
   let benchmarkKwh = 0;
   let energyKwh = 0;
@@ -105,6 +123,7 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
   let lostVisit = false;
   let bottleBought = false;
   let harbourCheckPending = false;
+  let ferryArrival: TourCrossingResult | undefined;
   const visits: DistillerySpec[] = [];
   const days: TourDayResult[] = [];
   const addStress = (change: number) => {
@@ -112,7 +131,8 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
     peakStress = Math.max(peakStress, stress);
   };
 
-  for (const [index, day] of scotlandDays(plan).entries()) {
+  const itinerary = scotlandDays(plan);
+  for (const [index, day] of itinerary.entries()) {
     const input = plan.days[index];
     const departure = Math.max(readyMinute, (index + calendarOffset) * DAY_MINUTES + input.departureMinute);
     const calendarIndex = Math.floor(departure / DAY_MINUTES);
@@ -130,6 +150,24 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
       result.events.push('Langer Küstentag · +12 Stress');
     }
 
+    const snapshot = () => ({ day: Math.max(calendarIndex, Math.floor(time / DAY_MINUTES)), title: result.title, time, soc: socPct, stress,
+      budget: tourBudgetLeft(level.startBudgetEur, ledger) });
+    const counts = { clean: 0, total: 0 };
+    function* park(kind: Manoeuvre, deadline?: number): Steps {
+      if (!live) return;
+      const action = yield { ...snapshot(), type: 'yard', kind, paid: depositPaid, deadline };
+      const log = action?.log ?? { ...manoeuvreLog(), skipped: true };
+      const grade = gradeManoeuvre(log, caravan!, depositPaid, kind);
+      counts.total++;
+      if (grade.clean) counts.clean++;
+      addStress(grade.stress);
+      time += grade.minutes;
+      ledger.travelEur += grade.eur;
+      depositPaid += grade.eur;
+      damagePoints = Math.min(MAX_PROPERTY_DAMAGE_POINTS, damagePoints + log.damage);
+      if (grade.eur || log.damage) result.events.push('Rangierschaden · ' + grade.eur + ' € Kaution · −' + log.damage + ' Punkte');
+    }
+    if (live) result.manoeuvres = counts;
     const weigh = (checkpoint: Parameters<typeof checkWeight>[0]) => {
       const percent = overloadPct(vehicle, caravan, trailerKg);
       const check = checkWeight(checkpoint, percent, random);
@@ -149,7 +187,20 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
       const relief = left > 0 ? ` · ${left.toFixed(1)} kg ${shipped ? 'für 120 € nach Hause geschickt' : 'zurückgelassen'}` : '';
       result.events.push(`Gewichtskontrolle ${check.country} · ${fine} · Weiterfahrt erst nach Umladen · +${check.delayMinutes} Min.${relief}`);
     };
-    if (index === 0) weigh('aachen');
+    const inspection = function* (checkpoint: Parameters<typeof checkWeight>[0]): Steps {
+      const before = result.events.length;
+      weigh(checkpoint);
+      if (live && result.events.length > before) yield { ...snapshot(), type: 'notice',
+        title: 'Gewichtskontrolle', text: result.events[before] };
+    };
+    if (index === 0) yield* inspection('aachen');
+    if (ferryArrival) {
+      const { spec, weatherDelayMinutes } = ferryArrival;
+      yield { ...snapshot(), type: 'notice', title: spec.to + (spec.arrivalOffsetMinutes < 0 ? ' · Linksverkehr' : ' · Rechtsverkehr'),
+        text: 'Die Rampe ist frei. Vorwärts von Bord fahren.' + (weatherDelayMinutes ? ' Seegang · +' + weatherDelayMinutes + ' Min.' : '') };
+      yield* park('exit');
+      ferryArrival = undefined;
+    }
 
     const selected = day.distilleryIds.includes(input.distilleryId ?? '') ? getDistillery(input.distilleryId) : undefined;
     const tourLegs = [...day.legs];
@@ -163,34 +214,42 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
       });
     }
 
+    let approachDelayMin = 0;
+    let terminalDay = calendarIndex;
+    let rerouted = false;
     for (const [legIndex, leg] of tourLegs.entries()) {
       if (leg.country === 'UK' && !leg.crossingId) {
         if (harbourCheckPending) {
           harbourCheckPending = false;
-          weigh('northShields');
+          yield* inspection('northShields');
         }
         if (!checkedUkRoad) {
           checkedUkRoad = true;
-          weigh('ukRoad');
+          yield* inspection('ukRoad');
         }
       }
       const mode = hasDriveModes(leg) && plan.driveModes[leg.id] === 'fast' ? 'fast' : 'calm';
       const entry: TourLegResult = { leg, mode, modeName: driveModeName(leg, mode), departure: time, arrival: time };
       if (leg.crossingId) {
         const spec = CROSSINGS[leg.crossingId] as CrossingSpec;
-        const bookedDeparture = calendarIndex * DAY_MINUTES + spec.departureLocal;
+        const bookedDeparture = terminalDay * DAY_MINUTES + spec.departureLocal;
         const ticketCostEur = crossingTicketEur(spec, caravan.ferryLengthClass);
         const enteringUk = spec.arrivalOffsetMinutes < 0;
         const expectedArrival = bookedDeparture + spec.fixedMinutes + spec.arrivalOffsetMinutes;
         const treatment = expectedArrival - plan.tapewormHoursBeforeArrival * 60;
-        const delayMinutes = seed === undefined ? 0 : approachDelay(random);
-        const plannedArrival = time;
-        let actualArrival = time + delayMinutes;
+        const delayMinutes = live ? approachDelayMin : seed === undefined ? 0 : approachDelay(random);
+        yield* park(spec.kind === 'ferry' ? 'gate' : 'kiosk', bookedDeparture - spec.checkInCloseMin);
+        const plannedArrival = time - (live ? delayMinutes : 0);
+        let actualArrival = plannedArrival + delayMinutes;
         if (enteringUk && !petTreatmentValid(treatment, expectedArrival)) {
           actualArrival += VET_MIN;
           ledger.travelEur += VET_EUR;
           addStress(5);
           result.events.push(`Bandwurmbehandlung am Terminal · +${VET_MIN} Min. · ${VET_EUR} €`);
+        }
+        if (live && actualArrival > time) {
+          time = actualArrival;
+          yield { ...snapshot(), type: 'notice', title: 'Tierarzt am Terminal', text: result.events[result.events.length - 1] };
         }
         const crossing = resolveArrival(spec, actualArrival, random, bookedDeparture);
         if (enteringUk && petTreatmentValid(treatment, expectedArrival) && !petTreatmentValid(treatment, crossing.arrivalLocal)) {
@@ -201,11 +260,34 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
         }
         entry.crossing = { ...crossing, spec, plannedArrival, checkIn: bookedDeparture - spec.checkInCloseMin,
           buffer: bufferMinutes(spec, plannedArrival, bookedDeparture), actualArrival, delayMinutes, ticketCostEur };
+        if (live) {
+          const reroute = crossing.status === 'missed-ferry' && enteringUk;
+          const choice = yield { ...snapshot(), type: 'crossing', crossing: entry.crossing, reroute };
+          if (reroute && choice?.reroute) {
+            ledger.travelEur += ticketCostEur;
+            addStress(crossing.stress);
+            rerouted = true;
+            result.title = 'Aachen → IJmuiden → Calais';
+            result.events.push('DFDS verpasst · Ticket verfallen · Umweg über Calais · +25 Stress');
+            const tunnel = ARRIVAL_DAYS.leshuttle[0].legs;
+            tourLegs.push(...IJMUIDEN_CALAIS, ...tunnel.slice(tunnel.findIndex(part => !!part.crossingId)));
+            itinerary[1] = ARRIVAL_DAYS.leshuttle[1];
+            calendarOffset++;
+            lostVisit = true;
+            terminalDay++;
+            approachDelayMin = 0;
+            continue;
+          }
+          yield* park(spec.kind === 'ferry' ? 'deck' : 'shuttle');
+        }
         ledger.travelEur += ticketCostEur + crossing.addedCostEur;
         benchmarkEur += 600;
         addStress(crossing.stress);
         time = crossing.arrivalLocal;
         calendarOffset += crossing.lostDays;
+        if (live && spec.kind === 'ferry') ferryArrival = entry.crossing;
+        else if (live) yield { ...snapshot(), type: 'notice', title: spec.to + (enteringUk ? ' · Linksverkehr' : ' · Rechtsverkehr'),
+          text: 'Nach 35 Minuten durch den Tunnel geht es weiter.' };
         if (enteringUk && spec.kind === 'ferry') {
           lostVisit = crossing.lostDays > 0;
           harbourCheckPending = true;
@@ -216,23 +298,45 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
           kmToNextCharger: kmToNextTourCharger(tourLegs, legIndex + 1) };
         const calm = forecastTourRoad({ ...options, mode: 'calm' });
         const fast = hasDriveModes(leg) ? forecastTourRoad({ ...options, mode: 'fast' }) : calm;
-        const road = mode === 'fast' ? fast : calm;
+        let road = mode === 'fast' ? fast : calm;
         if (hasDriveModes(leg)) entry.comparison = { calm, fast };
+        if (live) {
+          const rest = tourLegs.slice(legIndex + 1);
+          const terminal = rest.find(next => next.crossingId);
+          const spec = terminal?.crossingId && CROSSINGS[terminal.crossingId];
+          if (rest[0]?.crossingId && !rerouted) approachDelayMin = approachDelay(random);
+          const approach = spec && !rerouted ? { spec, deadline: terminalDay * DAY_MINUTES + spec.departureLocal - spec.checkInCloseMin,
+            delay: approachDelayMin } : undefined;
+          const actual = yield* driveTourRoad({ ...options, mode }, loadComfort, rest, plan.driveModes, approach, {
+            snapshot, park, drive: (minutes, soc, change, cost = 0) => {
+              time += minutes;
+              socPct = soc;
+              addStress(change);
+              ledger.travelEur += cost;
+            }
+          });
+          road = actual.road;
+          entry.mode = actual.mode;
+          entry.modeName = actual.mixed ? 'Gemischt · ' + Math.round(100 * actual.fastShare) + ' % schnell' : driveModeName(leg, actual.mode);
+        } else {
+          socPct = road.endSocPct;
+          time += road.totalMinutes;
+          addStress(road.driveMinutes * towingStressPerMinute(vehicle, caravan, loadComfort, leg, mode));
+          for (const charge of road.charges) {
+            ledger.travelEur += charge.costEur;
+            if (charge.recovery) addStress(12);
+          }
+        }
         entry.road = road;
         entry.weather = conditions.weather;
         entry.headwindKmh = conditions.headwindKmh;
-        socPct = road.endSocPct;
         dogMinutes = road.dogMinutes;
-        time += road.totalMinutes;
-        addStress(road.driveMinutes * towingStressPerMinute(vehicle, caravan, loadComfort, leg, mode));
-        for (const charge of road.charges) {
-          ledger.travelEur += charge.costEur;
-          if (charge.recovery) addStress(12);
-        }
         if (road.fine && random() < road.cameraChance) {
           entry.fine = road.fine;
           ledger.travelEur += fineEur(road.fine);
           addStress(CAMERA_STRESS);
+          if (live) yield { ...snapshot(), type: 'notice', title: 'Blitzer · ' + leg.country,
+            text: road.fine.amount + ' ' + road.fine.currency + ' · +6 Stress. Die Frau sagt „Das war die Eile nicht wert.“' };
         }
         distanceKm += leg.distanceKm;
         energyKwh += leg.distanceKm * road.consumption / 100;
@@ -242,12 +346,20 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
       }
       entry.arrival = time;
       result.legs.push(entry);
+      if (rerouted && leg === IJMUIDEN_CALAIS[IJMUIDEN_CALAIS.length - 1]) {
+        ledger.travelEur += CAMPSITE.unpoweredEur;
+        time = Math.max(terminalDay * DAY_MINUTES + 540, time + CAMPSITE.hours * 60);
+        stress = nightRecovery(stress, caravan, loadComfort, false);
+        dogMinutes = 0;
+        yield { ...snapshot(), type: 'notice', title: 'Übernachtung in Calais', text: 'Weiter zum Autozug. Edinburgh erreicht ihr am dritten Tag.' };
+      }
     }
 
     if (day.legs.some(leg => leg.to === 'wick')) {
       result.events.push('In Brora geht es an Clynelish vorbei. Das Besucherzentrum ist geschlossen.');
     }
     const lastRoad = result.legs[result.legs.length - 1];
+    if (selected && !visitDayLost) yield* park('visitor');
     result.arrival = time;
     if (selected) {
       const status = visitDayLost ? 'lost' : visits.includes(selected) ? 'already'
@@ -269,6 +381,7 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
         }
       }
       result.visit = { distillery: selected, status, costEur };
+      if (live) yield { ...snapshot(), type: 'visit', visit: result.visit };
     }
     if (index === 1) lostVisit = false;
     result.endSocPct = socPct;
@@ -281,6 +394,7 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
         stress = nightRecovery(stress, caravan, loadComfort, false);
         readyMinute = time + 30;
       } else {
+        yield* park(!input.powered ? 'hedge' : index % 4 === 2 ? 'through' : 'pitch');
         const campingCost = CAMPSITE.poweredEur + CAMPSITE.hookupGbp * GBP_TO_EUR;
         const powered = input.powered && tourBudgetLeft(level.startBudgetEur, ledger) >= campingCost;
         const campsiteCost = powered ? campingCost : Math.min(CAMPSITE.unpoweredEur, Math.max(0, tourBudgetLeft(level.startBudgetEur, ledger)));
@@ -297,10 +411,14 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
           addStress(4);
           result.events.push('Windstiller Abend mit Midges · +4 Stress');
         }
+        result.stress = stress;
         stress = nightRecovery(stress, caravan, loadComfort, powered);
-        const nextMorning = (calendarIndex + 1) * DAY_MINUTES + plan.days[index + 1].departureMinute;
+        const nextMorning = (terminalDay + 1) * DAY_MINUTES + plan.days[index + 1].departureMinute;
         readyMinute = Math.max(nextMorning, time + CAMPSITE.hours * 60);
       }
+      if (live) yield { ...snapshot(), type: 'night', day: terminalDay, time: lastRoad?.crossing?.actualDeparture ?? time,
+        soc: result.endSocPct, stress: result.stress, night: result.night, clean: counts.clean, total: counts.total,
+        morningSoc: socPct, morningStress: stress, events: result.events };
     } else readyMinute = time;
   }
 
@@ -308,11 +426,9 @@ export function simulateScotland(level: LevelConfig, plan: ScotlandPlan, seed?: 
   if (plan.speyside && visits.some(visit => visit.region === 'speyside')) decisionPoints += 4;
   if (days.some(day => day.legs.some(leg => leg.road?.charges.some(charge => charge.legend)))) decisionPoints += 4;
   const score = scoreScotlandTour({ visits, homeMinute: readyMinute, ledger, benchmarkEur,
-    stress, peakStress, damagePoints: 0, energyKwh, benchmarkKwh, decisionPoints });
+    stress, peakStress, damagePoints, energyKwh, benchmarkKwh, decisionPoints });
   const prizeEur = Math.round(level.rewardBaseEur * (0.55 + score.total / 1000 * 0.95));
   return { days, visits, ledger, budgetLeftEur: tourBudgetLeft(level.startBudgetEur, ledger), distanceKm,
-    energyKwh, homeMinute: readyMinute, socPct, peakStress, score, prizeEur,
+    damagePoints, depositPaid, energyKwh, homeMinute: readyMinute, socPct, peakStress, score, prizeEur,
     destinationName: SCOTLAND_NODES.aachen[0] };
 }
-
-export type ScotlandResult = ReturnType<typeof simulateScotland>;

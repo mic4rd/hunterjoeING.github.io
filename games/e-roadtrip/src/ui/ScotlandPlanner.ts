@@ -1,3 +1,4 @@
+import { TourSession } from '../sim/TourSession';
 import { CARAVANS } from '../data/caravans';
 import type { CrossingChoice } from '../data/crossings';
 import { getDistillery } from '../data/distilleries';
@@ -19,7 +20,9 @@ import { htmlText } from './TripDisplay';
 
 const SECTIONS = { combo: 'Gespann', crossing: 'Überfahrten', days: 'Tourtage' };
 type Section = keyof typeof SECTIONS;
-export const SCOTLAND_PREVIEWS = ['l4-combo', 'l4-crossing', 'l4-distillery', 'l4-summary'] as const;
+export const SCOTLAND_PREVIEWS = ['l4-combo', 'l4-crossing', 'l4-distillery', 'l4-summary',
+  'l4-drive', 'l4-ferry-deck', 'l4-pitch', 'l4-passing', 'l4-shuttle', 'l4-couple', 'l4-visitor',
+  'l4-backtrack', 'l4-hedge', 'l4-through', 'l4-charger', 'l4-gate', 'l4-kiosk', 'l4-exit', 'l4-wait'] as const;
 export type ScotlandPreview = typeof SCOTLAND_PREVIEWS[number];
 
 export function isScotlandPreview(value: string | null): value is ScotlandPreview {
@@ -32,16 +35,21 @@ function localStorageIfAvailable(): Storage | undefined {
 
 export function completeScotlandPreview(level: LevelConfig, plan: ScotlandPlan, seed: number, storage?: Storage) {
   const result = simulateScotland(level, plan, seed);
+  return { result, entries: saveTourResult(plan, result, storage) };
+}
+
+export function saveTourResult(plan: ScotlandPlan, result: ScotlandResult, storage?: Storage) {
   const entry: ScotlandScoreEntry = {
     score: result.score.total, visits: result.visits.length,
     vehicle: getVehicleById(plan.vehicleId).shortName,
     caravan: CARAVANS.find(caravan => caravan.id === plan.caravanId)!.name
   };
-  return { result, entries: storage ? recordScotlandScore(entry, storage) : [entry] };
+  return storage ? recordScotlandScore(entry, storage) : [entry];
 }
 
 interface ScotlandPlannerCallbacks {
   onLevel: (id: string) => void;
+  onTour: (tour: TourSession) => void;
   onMap: (legId?: string) => void;
 }
 
@@ -53,6 +61,7 @@ export class ScotlandPlanner {
   private inbound = false;
   private crossLegId?: string;
   private preview?: ScotlandPreview;
+  private saved?: TourSession;
   private summary?: ScotlandResult;
   private scores: ScotlandScoreEntry[] = [];
 
@@ -61,6 +70,7 @@ export class ScotlandPlanner {
   open(level: LevelConfig, vehicle: VehicleSpec, preview?: ScotlandPreview) {
     this.level = level;
     this.preview = preview;
+    this.saved = this.isFixturePage() ? undefined : TourSession.restore(level, localStorageIfAvailable());
     this.summary = undefined;
     if (!this.plan || preview) {
       this.plan = createScotlandPlan(preview || !vehicle.towingCapacityKg ? getVehicleById('tesla_model_y_lr') : vehicle);
@@ -80,6 +90,21 @@ export class ScotlandPlanner {
 
   showInitialCard() {
     if (this.preview === 'l4-distillery') this.openDistillery();
+    if (!this.preview || ['l4-combo', 'l4-crossing', 'l4-distillery', 'l4-summary'].includes(this.preview)) return;
+    const plan = this.plan!;
+    const target = this.preview === 'l4-ferry-deck' ? 'deck' : this.preview.slice(3);
+    if (target === 'shuttle' || target === 'kiosk') plan.outbound = 'leshuttle';
+    if (target === 'hedge') plan.days[1].powered = false;
+    const tour = new TourSession(this.level, plan, SCOTLAND_PREVIEW_SEED);
+    while (tour.step) {
+      const step = tour.step;
+      if (step.type === 'yard' && step.kind === target ||
+          step.type === 'drive' && target === 'drive' && step.leg.country === 'NL') {
+        this.callbacks.onTour(tour);
+        break;
+      }
+      tour.advance();
+    }
   }
 
   render(unlockedLevel: number): void {
@@ -101,6 +126,11 @@ export class ScotlandPlanner {
       : this.section === 'combo' ? renderCombo(plan, vehicle, caravan)
       : this.section === 'crossing' ? renderCrossings(plan, forecast!, this.inbound, this.crossLegId)
       : renderTourDays(plan, forecast!, this.activeDay);
+    const practice = this.section === 'combo' && !blocked ? `<aside class="l4-card">
+      <strong>Rangieren üben</strong>
+      <p>Pfeile oder WASD zum Fahren. Rückwärts lenkt der Wohnwagen gegenläufig. Kurz gegenlenken, dann gerade ziehen.</p>
+      <p>Mit dem Assistenten steuerst du den Wohnwagen direkt. Einweisen halbiert den zusätzlichen Stress. Beide Hilfen kosten das Lob.</p>
+      <button type="button" id="l4-practice" class="plan-tab">Parzelle ausprobieren</button></aside>` : '';
     this.root.innerHTML = `<div class="plan-scroll l4-scroll">
       <div class="plan-level-row"><select id="er-level-select" class="er-select" aria-label="Level auswählen">
       ${LEVELS.map(level => `<option value="${level.id}"${level.id === this.level.id ? ' selected' : ''}>
@@ -111,11 +141,11 @@ export class ScotlandPlanner {
       ${this.summary ? content : `<div class="plan-step-bar"><div class="plan-tabs" role="group" aria-label="Planungsschritte">
         ${(Object.keys(SECTIONS) as Section[]).map(section => `<button class="plan-tab" type="button" data-l4-section="${section}"
           aria-pressed="${this.section === section}" ${blocked && section !== 'combo' ? 'disabled' : ''}>${SECTIONS[section]}</button>`).join('')}
-        </div></div><section class="plan-section"><h2 tabindex="-1">${SECTIONS[this.section]}</h2>${content}</section>`}
+        </div></div><section class="plan-section"><h2 tabindex="-1">${SECTIONS[this.section]}</h2>${content}${practice}</section>`}
       </div>
       <div class="plan-footer-cta l4-footer">
         ${this.summary ? '<button type="button" id="l4-back" class="plan-tab">Zurück zum Planer</button>' :
-          `<p>14 Tage · Simulation</p><button type="button" id="l4-start" class="plan-tab l4-primary"
+          `${this.saved ? `<button type="button" id="l4-resume" class="plan-tab">Weiterspielen · Tag ${this.saved.step!.day + 1}</button>` : '<p>14 Tage · Juni</p>'}<button type="button" id="l4-start" class="plan-tab l4-primary"
           ${blocked ? 'disabled' : ''}>Losfahren</button>`}
       </div>
       <dialog class="er-control-dialog l4-dialog" id="l4-dialog" aria-labelledby="l4-dialog-title">
@@ -159,6 +189,17 @@ export class ScotlandPlanner {
       }));
     };
     byId('er-level-select')?.addEventListener('change', event => this.callbacks.onLevel((event.target as HTMLSelectElement).value));
+    byId('l4-practice')?.addEventListener('click', () => {
+      const session = new TourSession(this.level, plan, SCOTLAND_PREVIEW_SEED);
+      session.practice = true;
+      this.callbacks.onTour(session);
+    });
+    byId('l4-resume')?.addEventListener('click', () => {
+      if (!this.saved) return;
+      Object.assign(plan, this.saved.plan);
+      this.callbacks.onMap();
+      this.callbacks.onTour(this.saved);
+    });
     byId('l4-start')?.addEventListener('click', () => this.confirmStart());
     byId('l4-back')?.addEventListener('click', () => {
       this.summary = undefined;
@@ -268,23 +309,31 @@ export class ScotlandPlanner {
     const { carKg, trailerKg } = packingTotals(vehicle, caravan, plan.itemLocations);
     const combo = comboStatus(vehicle, caravan);
     if (combo.status === 'blocked' || (combo.status === 'emptyOnly' && carKg > combo.carLuggageMaxKg)) return;
-    if (!overloadPct(vehicle, caravan, trailerKg)) {
+    const overloaded = overloadPct(vehicle, caravan, trailerKg) > 0;
+    if (!overloaded && !this.saved) {
       this.start();
       return;
     }
-    this.openDialog('Überladen losfahren?', `<p>Bei einer Kontrolle drohen Bußgeld, Umladen und Weiterfahrtverbot.
-      Du kannst zum Packen zurückgehen oder die Tour mit dieser Zuladung simulieren.</p>
+    this.openDialog(overloaded ? 'Überladen losfahren?' : 'Neue Tour starten?', `
+      ${overloaded ? '<p>Bei einer Kontrolle drohen Bußgeld, Umladen und Weiterfahrtverbot.</p>' : ''}
+      ${this.saved ? '<p>Losfahren ersetzt die gespeicherte Tour auf diesem Gerät.</p>' : ''}
       <form method="dialog" class="l4-segmented"><button type="submit" class="plan-tab" autofocus>Weiter packen</button>
       <button type="button" class="plan-tab l4-primary" id="l4-confirm-start">Trotzdem losfahren</button></form>`)
       ?.querySelector('#l4-confirm-start')?.addEventListener('click', () => this.start(), { once: true });
   }
 
   private start() {
+    this.root.querySelector<HTMLDialogElement>('#l4-dialog')?.close();
     const fixture = this.isFixturePage();
     const seed = fixture ? SCOTLAND_PREVIEW_SEED : Math.floor(Math.random() * 0x100000000);
-    const run = completeScotlandPreview(this.level, this.plan!, seed, fixture ? undefined : localStorageIfAvailable());
-    this.summary = run.result;
-    this.scores = run.entries;
+    const session = new TourSession(this.level, this.plan!, seed, fixture ? undefined : localStorageIfAvailable());
+    session.save();
+    this.callbacks.onTour(session);
+  }
+
+  finish(result: ScotlandResult) {
+    this.summary = result;
+    this.scores = saveTourResult(this.plan!, result, this.isFixturePage() ? undefined : localStorageIfAvailable());
     this.render(this.unlockedLevel);
     this.focusHeading();
   }

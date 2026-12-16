@@ -11,7 +11,7 @@ export const SCOTLAND_SCORE_LABELS = {
   whisky: 'Whisky', stress: 'Stress', cost: 'Kosten', efficiency: 'Effizienz', time: 'Zeit', decisions: 'Entscheidungen'
 };
 
-const VISIT_STATUS = {
+export const VISIT_STATUS = {
   visited: 'Besichtigt', closed: 'Geschlossen', late: 'Letzte Tour verpasst', budget: 'Reisekasse reicht nicht',
   lost: 'Tourtag ausgefallen', already: 'Stempel schon im Pass'
 };
@@ -74,6 +74,7 @@ function dayResult(day: TourDayResult): string {
       ${visit.costEur ? ` · ${scotlandMoney(visit.costEur)} Eintritt` : ''}</p>
       ${visit.status === 'visited' ? `<button type="button" class="plan-tab" data-l4-distillery-card="${visit.distillery.id}">Destillerie kennenlernen</button>` : ''}` : ''}
     ${day.night ? `<p>${htmlText(day.night.label)}${day.night.kwh > 0 ? ` · ${decimal(day.night.kwh)} kWh über Nacht` : ''}</p>` : ''}
+    ${day.manoeuvres ? `<p>Saubere Manöver: ${day.manoeuvres.clean} von ${day.manoeuvres.total}</p>` : ''}
     <p>Stress am Abend ${Math.round(day.stress)} / 100</p>`;
 }
 
@@ -85,6 +86,8 @@ export function renderScotlandScoreList(entries: ScotlandScoreEntry[]): string {
 
 export function renderScotlandSummary(result: ScotlandResult, scores: ScotlandScoreEntry[], preview: boolean): string {
   const { score } = result;
+  const total = result.days.reduce((sum, day) => sum + (day.manoeuvres?.total ?? 0), 0);
+  const clean = result.days.reduce((sum, day) => sum + (day.manoeuvres?.clean ?? 0), 0);
   const keys = Object.keys(score.weights) as (keyof typeof score.weights)[];
   const homeDay = Math.floor(result.homeMinute / DAY_MINUTES);
   return `<section class="plan-section l4-summary">
@@ -101,6 +104,7 @@ export function renderScotlandSummary(result: ScotlandResult, scores: ScotlandSc
     ${score.dalmoreBonus ? `<p>Dalmore-Privatführung · +${score.dalmoreBonus} Punkte</p>` : ''}
     <p>Reisekosten ${scotlandMoney(result.ledger.travelEur)} · Eintritte ${scotlandMoney(result.ledger.visitsEur)} ·
       Extras ${scotlandMoney(result.ledger.extrasEur)} · Restbudget ${scotlandMoney(result.budgetLeftEur)}</p>
+    ${total ? `<h3>Gespann-Fazit</h3><p>${clean} von ${total} Manövern sauber · ${scotlandMoney(result.depositPaid)} Kaution einbehalten · ${result.damagePoints} Schadenspunkte am Auto</p>` : ''}
     <h3>Whisky-Pass</h3>
     ${result.visits.length ? `<ul class="l4-stamps">${result.visits.map(visit => `<li>${htmlText(visit.name)}</li>`).join('')}</ul>`
       : '<p>Der Pass hat noch keinen Stempel.</p>'}

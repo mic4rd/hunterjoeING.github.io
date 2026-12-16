@@ -16,6 +16,7 @@ export const SCOTLAND_NODES = {
   bocholtz: ['Bocholtz', 'NL', 50.819, 5.991],
   ijmuiden: ['IJmuiden', 'NL', 52.464, 4.586],
   north_shields: ['North Shields', 'UK', 54.994, -1.454],
+  hazeldonk: ['Hazeldonk', 'BE', 51.49, 4.74],
   adinkerke: ['Adinkerke', 'FR', 51.076, 2.599],
   calais_terminal: ['Calais', 'FR', 50.935, 1.813],
   folkestone: ['Folkestone', 'UK', 51.096, 1.114],
@@ -271,3 +272,11 @@ export const SCOTLAND_LEGS = [...new Map(
     ...scotlandDays({ outbound: 'dfds', inbound: 'leshuttle', speyside: true, longCoastDay: true }), ...TOUR_DAYS]
     .flatMap(d => d.legs).map(leg => [leg.id, leg])
 ).values()];
+
+// Late DFDS fallback, with an overnight stop before the next day's shuttle.
+export const IJMUIDEN_CALAIS = [
+  road('ijmuiden', 'hazeldonk', 135, 'A4 / A16', 'motorway', 'NL', [site(65, 'Rotterdam')]),
+  road('hazeldonk', 'adinkerke', 157, 'E19 / E40', 'motorway', 'BE',
+    [site(20, 'Antwerpen', 175, true), site(111, 'Gent')]),
+  continentalTunnel[2]
+];

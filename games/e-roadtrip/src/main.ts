@@ -1,3 +1,5 @@
+import { ScotlandDrive } from './ui/ScotlandDrive';
+import { TOUR_SAVE_KEY, type TourSession } from './sim/TourSession';
 import * as Phaser from 'phaser';
 import {
   CampaignSave,
@@ -111,6 +113,7 @@ class ERoadtripController {
 
   private plannerEl: HTMLElement;
   private planningUI: PlanningUI;
+  private tourDrive?: ScotlandDrive;
   private scotlandUI: ScotlandPlanner;
   private pendingFollowUp: { eventId: string; chance: number } | null = null;
   private drivingHUD: DrivingHUD;
@@ -257,7 +260,8 @@ class ERoadtripController {
 
     this.scotlandUI = new ScotlandPlanner(this.plannerEl, {
       onLevel: id => this.returnToPlanning(id),
-      onMap: legId => this.refreshScotlandMap(legId)
+      onMap: legId => this.refreshScotlandMap(legId),
+      onTour: session => this.startTour(session)
     });
 
     if (new URLSearchParams(window.location.search).has('erpreview')) {
@@ -328,6 +332,11 @@ class ERoadtripController {
 
     this.controls = new GameControls({
       setPaused: paused => {
+        if (this.tourDrive) {
+          this.bridge.paused = paused;
+          this.tourDrive.setPaused(paused);
+          return true;
+        }
         const run = this.bridge.runState;
         if (!run || run.completed || (paused && this.bridge.paused)) return false;
         this.bridge.paused = paused;
@@ -407,6 +416,36 @@ class ERoadtripController {
       this.bridge.showChargerStations,
       previewOpenChargerLeg
     );
+  }
+
+  private startTour(session: TourSession): void {
+    this.stopAllGameplayScenes();
+    this.stageWrapEl.classList.add('driving-active', 'l4-driving');
+    this.plannerEl.classList.add('hidden');
+    this.controls.setDriving(true);
+    window.scrollTo(0, 0);
+    this.tourDrive = new ScotlandDrive(session, this.stageWrapEl.querySelector('.er-stage-panel')!, {
+      road: touring => {
+        this.stopAllGameplayScenes();
+        this.game.scene.start('AutobahnScene', { bridge: this.bridge, touring });
+      },
+      yard: rig => {
+        this.stopAllGameplayScenes();
+        this.game.scene.start('CityDriveScene', { bridge: this.bridge, rig });
+      },
+      exit: result => {
+        this.endTour();
+        this.returnToPlanning(SCOTLAND_LEVEL_ID);
+        if (result) this.scotlandUI.finish(result);
+      }
+    });
+    window.requestAnimationFrame(() => this.refreshStageSize());
+  }
+
+  private endTour(): void {
+    this.tourDrive?.destroy();
+    this.tourDrive = undefined;
+    this.stageWrapEl.classList.remove('l4-driving');
   }
 
   private refreshScotlandMap(legId?: string): void {
@@ -1633,6 +1672,8 @@ class ERoadtripController {
       this.plannerEl.classList.remove('hidden');
       this.renderPlanning(preview === 'plan-stopps-open' ? this.bridge.selectedLegIndex : undefined);
       this.maybeStartPreview();
+    } else if (hasTourSave()) {
+      this.returnToPlanning(SCOTLAND_LEVEL_ID);
     } else if (this.save.ownedVehicleId) {
       this.returnToPlanning(this.level.id);
     } else {
@@ -1641,7 +1682,7 @@ class ERoadtripController {
   }
 
   private canOpenDealer(): boolean {
-    return !this.dealerLevel && (!this.bridge.runState || !!this.bridge.runState.completed);
+    return !this.tourDrive && !this.dealerLevel && (!this.bridge.runState || !!this.bridge.runState.completed);
   }
 
   private openDealer(levelId = this.level.id, selectedId?: string, fixedYaw?: number): void {
@@ -1678,6 +1719,7 @@ class ERoadtripController {
   }
 
   private resetCampaign(): void {
+    if (this.tourDrive) this.endTour();
     this.save = resetCampaignSave(!new URLSearchParams(window.location.search).has('erpreview'));
     this.bridge.runState = null;
     this.dealerLevel = undefined;
@@ -1728,8 +1770,12 @@ class ERoadtripController {
   }
 }
 
+function hasTourSave(): boolean {
+  try { return !!window.localStorage.getItem(TOUR_SAVE_KEY); } catch { return false; }
+}
+
 // Direct Scotland fixtures opt out of the shared score-summary request at page boot.
-if (isScotlandPreview(new URLSearchParams(window.location.search).get('erpreview'))) {
+if (isScotlandPreview(new URLSearchParams(window.location.search).get('erpreview')) || (!window.location.search && hasTourSave())) {
   document.body.dataset.noLeaderboard = '1';
 }
 

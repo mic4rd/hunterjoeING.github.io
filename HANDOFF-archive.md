@@ -2,6 +2,18 @@
 
 Ältere Session-Einträge in ihrer damaligen Fassung. Zurück zum [aktuellen Handoff](HANDOFF.md).
 
+### 2026-12-06 – Joe / Antigravity – Windkraftanlage 3D (`games/wind-turbine/`) v0.3.0: RAL-7035-Optik, Kontur-Lesbarkeit, Self-Shadowing & Gondel-Details
+
+- **Stand** · Direkt auf `main` ab `686ba06` · Push auf `origin/main` (kein PR, nach Joes Anweisung).
+- **Erledigt** ·
+  1. **RAL 7035 Lichtgrau, PBR-Differenzierung & Licht-Setup (`wt-model.js`, `wt-studio.js`, `wt-landscape.js`):** Reinweiß (`#ffffff` / `#f1f5f9`) auf realistisches RAL-7035-Lichtgrau umgestellt: GFK-Gondel/Spinner (`roughness ~0.34–0.36`, `envMapIntensity: 0.65`), minimal dunklerer/kühlerer lackierter Stahlturm (`#c6ced6`, `roughness: 0.60`, abgesetzte Flanschringe `towerFlangeMat`), leicht hellere aerodynamische Rotorblätter mit Vorder-/Hinterkanten-Schattierung und roten Warnstreifen. `ACESFilmicToneMapping` Exposure auf `0.96`, `scene.environmentIntensity = 0.55`, Hemisphere-Fill reduziert (`0.44 / 0.62`), schräges Sonnenlicht `(18, 22, 9)` und `2048×2048` Self-Shadowing (`bias: -0.00025`, `normalBias: 0.022`).
+  2. **Mechanische Trennfugen (`wt-model.js`, `wt-nacelle-details.js`):** Dunkler, vertiefter Ringspalt zwischen rotierendem Spinner und feststehender Gondel, geteilter dunkler Azimut-Lagerring + Kragen zwischen Turmkopf und Gondelunterseite sowie dunkle Blattwurzel-Dichtringe & Pitch-Flansche an allen drei Blattaustritten.
+  3. **Gondel-Oberflächendetails & 4-Modi-Kompatibilität (`wt-nacelle.js`, `wt-nacelle-details.js`):** UV-Mapping & `nacelleProfile`-Export an der Gondelhülle ergänzt; neues Modul `wt-nacelle-details.js` mit prozeduralen GFK-Color-/Bump-/Roughness-Canvas-Texturen (Schalenfugen, Wartungsklappen, dezente Kanten-AO, schmale anthrazitgraue Seitenblende), seitlichen & Heck-Lüftungsgittern, aufgewertetem Kühler-/Wärmetauscher-Aufsatz, konturfolgendem Dachgeländer, Wartungsluke und Montagebasen für Warnfeuer & Messmast. Alle Außendetails sauber in `Außenansicht`, `01 Cutaway`, `02 X-Ray` und `03 Explosionsansicht` (inkl. `repair()`) integriert.
+  4. **Versionierung & Doku (`index.html`, `wt-*.js`, `shared/releases.js`, `games/wind-turbine/Architecture.md`):** Alle internen `?v=0.3.0`-Cache-Buster und Release-Eintrag `wind_turbine` v0.3.0 konsistent aktualisiert.
+- **Geprüft** · `node --check` auf alle geänderten/neuen JS-Dateien inkl. `shared/releases.js`; `node --test games/wind-turbine/tests/*.test.mjs games/e-roadtrip/tests/releases.test.mjs` (64/64 + Release-Test PASS); `node scripts/check-release-bump.mjs origin/main`; Headless-Chromium-WebGL-Sichtprüfung auf Desktop (`1280×800`: Außenansicht, Closeups, Cutaway, X-Ray, Explosionsansicht) und Mobile Portrait (`390×844`: Außenansicht, Cutaway, X-Ray) – **0 JS-/WebGL-Fehler**.
+- **GitHub** · `gh issue list` & `gh pr list` vor Arbeitsbeginn geprüft: 0 offene Issues, 0 offene PRs.
+- Version/Release-Eintrag geprüft (`shared/releases.js`, Regel 10): `wind_turbine` v0.3.0 (Feature).
+
 ### 2026-12-06 – Joe / Antigravity – USS Nimitz v0.5.0 (Android-WebGL-Recovery, Hero-3/4-CIWS, 0-Yaw-Snap-Aufzüge & Fangseil-Rückzug) & F-14D Super Tomcat v0.6.0 (Schwenkflügel-Hydraulik & Fox-3-Billboard-Rauch)
 
 - **Stand** · Direkt auf `main` ab `cc752a9` · Push auf `origin/main` (kein PR, nach Joes Anweisung).

@@ -12,6 +12,8 @@ const RESERVE_SOC_PCT = 10;
 const CHARGE_TARGET_SOC_PCT = 80;
 
 export interface TourCharge {
+  km: number;
+  target: number;
   name: string;
   minutes: number;
   kwh: number;
@@ -34,7 +36,7 @@ export interface TourRoadForecast {
   fine: ReturnType<typeof driveModeProfile>['fine'];
 }
 
-interface RoadForecastOptions {
+export interface RoadForecastOptions {
   vehicle: VehicleSpec;
   caravan: CaravanSpec;
   loadKg: number;
@@ -62,7 +64,7 @@ export function forecastTourRoad({ vehicle, caravan, loadKg, socPct, dogMinutes,
       // Preview recovery keeps the timeline going when a remote leg runs out of energy.
       required -= socPct;
       socPct = 60;
-      charges.push({ name: 'Ladehilfe', minutes: 90, kwh: vehicle.batteryKwh * 0.6, costEur: 100, recovery: true });
+      charges.push({ km: lastKm + km - required / socPerKm, target: 60, name: 'Ladehilfe', minutes: 90, kwh: vehicle.batteryKwh * 0.6, costEur: 100, recovery: true });
     }
     socPct -= required;
   };
@@ -97,7 +99,7 @@ function chargeAtSite(vehicle: VehicleSpec, site: TourChargeSite, from: number, 
   const uncouple = !site.pullThrough;
   // Replace the standard plug-in overhead with caravan arrival and uncoupling time.
   const setup = uncouple ? TOUR_UNCOUPLE_MINUTES : CHARGE_SETUP_MINUTES;
-  return { name: site.name, minutes: charge.durationMinutes - Math.round(CHARGE_SETUP_MINUTES) + setup,
+  return { name: site.name, km: site.km, target: to, minutes: charge.durationMinutes - Math.round(CHARGE_SETUP_MINUTES) + setup,
     kwh: charge.kwhAdded, costEur: charge.costEur, legend: site.legend, uncouple };
 }
 

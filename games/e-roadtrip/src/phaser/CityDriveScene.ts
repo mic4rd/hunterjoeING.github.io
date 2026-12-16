@@ -1,3 +1,5 @@
+import { buildManoeuvreView } from './ManoeuvreView';
+import type { TrailerRig } from './TrailerRig';
 import * as Phaser from 'phaser';
 import { ChargerStation, CityDrivePreset, CityPoliceOffense } from '../types';
 import { drivingGrip, passTravelHeading } from '../sim/AlpineDriving';
@@ -171,12 +173,17 @@ export class CityDriveScene extends Phaser.Scene {
   private resizeHandler?: (size: Phaser.Structs.Size) => void;
   private activeTimers: Phaser.Time.TimerEvent[] = [];
 
+  private rig?: TrailerRig;
+  private rigFrame?: (steer: number) => void;
+
   constructor() {
     super({ key: 'CityDriveScene' });
   }
 
-  init(data: { bridge: ERoadtripBridge; preset: CityDrivePreset; chargerId?: string; previewFx?: boolean }): void {
+  init(data: { bridge: ERoadtripBridge; rig?: TrailerRig; preset: CityDrivePreset; chargerId?: string; previewFx?: boolean }): void {
     this.bridge = data.bridge;
+    this.rig = data.rig;
+    this.rigFrame = undefined;
     this.preset = data.preset;
     if (this.preset === 'montpellier_finish' && this.bridge.runState) applyMontpellierWeather(this.bridge.runState);
     this.station = data.chargerId ? getChargerById(data.chargerId) : undefined;
@@ -234,6 +241,11 @@ export class CityDriveScene extends Phaser.Scene {
   }
 
   create(): void {
+    if (this.rig) {
+      this.rigFrame = buildManoeuvreView(this, this.rig, this.bridge.plan.vehicleId);
+      this.rigFrame(0);
+      return;
+    }
     const w0 = this.scale.width;
     this.isMobilePerf =
       w0 < 640 ||
@@ -1280,6 +1292,13 @@ export class CityDriveScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    if (this.rig && this.rigFrame) {
+      const { up, down, left, right } = this.bridge.touch;
+      const steer = Number(right) - Number(left);
+      if (!this.bridge.paused) this.rig.step(Math.min(0.05, delta / 1000), Number(up) - Number(down), steer);
+      this.rigFrame(steer);
+      return;
+    }
     const dt = Math.min(0.05, delta / 1000);
     if (this.bridge.paused || this.completed) {
       this.updateTurnSignal(0, 0);
